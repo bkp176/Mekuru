@@ -30,6 +30,11 @@ def ask(path):
     raise problem
 
 
+def without_level(name):
+    """'Beedrill G LV. 56' -> 'Beedrill G'. TCGdex writes the level behind the name of a few old cards."""
+    return re.sub(r'\s+LV\. ?\d+$', '', name) if name else name
+
+
 def every_card(language):
     """TCGdex's whole card list. In one piece it's so big that it sometimes stops halfway."""
     size, cards = 1500, {}

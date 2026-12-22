@@ -82,8 +82,8 @@ The site has its own list of every card, so search and sets work right away. In 
 | Sets | 206 | 207 |
 | Cards | 21,439 | 21,019 |
 | With their own picture | 20,700 | 4,006 |
-| Showing another card with the same art | 446 | 16,006 |
-| Without a picture | 293 | 1,007 |
+| Showing another card with the same art | 446 | 16,007 |
+| Without a picture | 293 | 1,006 |
 
 - **English:** most pictures come from TCGdex. For 900 cards it had none or a dead link, so those are links from the
   `pokemon-tcg-data` project. Some reprints show the card they were first printed as.

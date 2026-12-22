@@ -11,6 +11,8 @@ import re
 import unicodedata
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
+from common import without_level
+
 TOKEN = re.compile(r'''\s+|//[^\n]*|/\*.*?\*/|(?P<text>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|(?P<number>-?\d+(?:\.\d+)?)|(?P<word>[A-Za-z_$][\w$.]*)|(?P<mark>[{}\[\]:,])|(?P<other>.)''', re.S)
 ESCAPE = re.compile(r'\\(u\{[0-9a-fA-F]+\}|u[0-9a-fA-F]{4}|.)', re.S)
 ENERGY = {'Colorless': 'C', 'Grass': 'G', 'Fire': 'F', 'Water': 'W', 'Lightning': 'L', 'Electric': 'L', 'Psychic': 'P', 'Fighting': 'O', 'Darkness': 'D', 'Metal': 'M', 'Fairy': 'Y', 'Dragon': 'N'}
@@ -94,7 +96,7 @@ def tcgdex_card(path):
     if isinstance(versions, dict):                      # the older way to write them: { normal: true, reverse: false }
         versions = [{'type': kind} for kind, yes in versions.items() if yes is True]
     return {
-        'folder': path.parent.name, 'series': path.parent.parent.name, 'no': path.stem, 'ja': name.get('ja'), 'en': name.get('en'),
+        'folder': path.parent.name, 'series': path.parent.parent.name, 'no': path.stem, 'ja': name.get('ja'), 'en': without_level(name.get('en')),
         'cat': card.get('category'), 'rarity': card.get('rarity'), 'artist': card.get('illustrator'), 'dex': int(card['dexId'][0]) if card.get('dexId') else None,
         'hp': card.get('hp'), 'stage': STAGE.get(card.get('stage')), 'retreat': card.get('retreat'),
         'attacks': [[len(a.get('cost') or []), only_digits(a.get('damage'))] for a in card.get('attacks') or []],

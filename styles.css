@@ -335,6 +335,7 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .form{display:grid;gap:16px;max-width:420px;margin-top:20px}
 .form label,.fields label{display:grid;gap:5px;font-weight:700}
 .check{display:flex!important;align-items:center;gap:12px!important;font-weight:500!important;min-height:44px}
+.check .small{display:block}
 .error{color:var(--bad);font-weight:700}
 .named{display:grid;gap:5px;font-weight:700;width:100%}
 .join{display:grid;grid-template-columns:minmax(0,420px) minmax(0,420px);gap:72px;align-items:start}

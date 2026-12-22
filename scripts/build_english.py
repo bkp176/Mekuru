@@ -38,7 +38,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import sources
-from common import CACHE, ROOT, ask, download, folders, save, save_cards, version_words
+from common import CACHE, ROOT, ask, download, folders, save, save_cards, version_words, without_level
 from links import dead_links
 
 SCRIPT = 'build_english.py'
@@ -141,8 +141,8 @@ def large(link):
 
 
 def set_line(s, logo):
-    """The same as in TCGdex's list of sets, plus the code printed on the cards."""
-    row = {'id': s['id'], 'name': s['name'], 'code': (s.get('abbreviation') or {}).get('official'), 'logo': logo,
+    """The same as in TCGdex's list of sets, plus the code printed on the cards and the day it came out."""
+    row = {'id': s['id'], 'name': s['name'], 'code': (s.get('abbreviation') or {}).get('official'), 'logo': logo, 'date': s.get('releaseDate'),
            'cardCount': {k: s['cardCount'][k] for k in ('official', 'total')}}
     return json.dumps({k: v for k, v in row.items() if v}, separators=(',', ':'), ensure_ascii=False)
 
@@ -230,6 +230,9 @@ def main():
     sets = list(pool.map(ask, [f"/en/sets/{urllib.parse.quote(s['id'])}" for s in listed if not DIGITAL.fullmatch(s['id'])]))
     their_sets = their_sets.result()
     names = {s['id']: s['name'] for s in sets}
+    for s in sets:
+        for c in s['cards']:
+            c['name'] = without_level(c['name'])
     total = sum(len(s['cards']) for s in sets)
     print('Trying every picture link on TCGdex...')
     small = lambda card: f"{card['image']}/low.webp"
