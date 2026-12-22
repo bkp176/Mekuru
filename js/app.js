@@ -9,7 +9,7 @@ const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coar
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
-const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), page: 0, moving: null, slot: null, waiting: null, query: '', rarity: undefined, ready: false };
+const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), moving: null, slot: null, waiting: null, query: '', rarity: undefined, ready: false };
 
 /* ---------- tiny helpers ---------- */
 function h(tag, props = {}, ...kids) {
@@ -28,21 +28,26 @@ function icon(d) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s;
 }
-const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18' };
+const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2' };
 let toastTimer;
-function toast(text, action, fn) {
+// Each button is [label, what it does, true if it's the main one].
+function toast(text, ...buttons) {
   clearTimeout(toastTimer);
   const close = () => toastBox.replaceChildren();
-  toastBox.replaceChildren(h('div', {}, h('span', {}, text), action && h('button', { onclick: () => { close(); fn(); } }, action)));
+  toastBox.replaceChildren(h('div', {}, h('span', {}, text), buttons.map(([label, fn, main]) => h('button', { class: main ? 'btn' : null, onclick: () => { close(); fn(); } }, label))));
+  toastBox.dataset.at = location.hash;
   // The top layer hides everything outside an open dialog, so put the message in there.
   (sheet.open ? sheet : document.body).append(toastBox);
-  toastTimer = setTimeout(close, action ? 6000 : 4000);
+  toastTimer = setTimeout(close, [4000, 6000, 15000][buttons.length]);
 }
+// "Fill the next one" only makes sense on the page it came up on.
+const dropOffer = () => { if ($('#toast .btn')) toastBox.replaceChildren(); };
 const plain = e => /fetch|network|load failed/i.test(e && e.message || '') ? 'Can’t reach the server. Check your connection and try again.' : (e && e.message) || 'That didn’t work. Try again.';
 S.onError = e => { toast('Not saved. ' + plain(e)); render(); };
 const quiet = p => p && p.catch(() => {});       // store.js has already reported it
 const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const eur = n => n.toLocaleString('en-US', { style: 'currency', currency: 'EUR' });
+const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 
 function dialog(title, ...body) {
@@ -65,10 +70,13 @@ const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >
 function face(c, quality = 'low', now) {
   const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(c.set_id === 'manual' ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('div', {}, h('b', {}, c.name), h('i', {}, c.number), h('span', {}, c.set_name)));
   const links = API.pictures(c, quality); if (!links.length) return blank();
-  const img = h('img', { class: 'face', alt: '', loading: now || quality === 'high' ? null : 'lazy', decoding: now ? 'sync' : null, draggable: 'false' });
-  const next = () => { const src = links.shift(); if (src) img.src = src; else img.replaceWith(blank()); };
+  // Until the picture is here it's a soft blank card, or the small picture if the big one is on its way.
+  const small = quality === 'high' && API.pictures(c, 'low')[0];
+  const img = h('img', { class: 'face wait', style: small && { '--small': `url(${JSON.stringify(small)})`, animation: 'none' }, alt: '', loading: now || quality === 'high' ? null : 'lazy', decoding: now ? 'sync' : null, draggable: 'false' });
+  const next = () => { const src = links.shift(); if (!src) return img.replaceWith(blank()); img.src = src; if (img.complete) ready(); };
+  const ready = () => { if (img.naturalWidth && !API.isStandIn(img)) img.classList.remove('wait'); };
   img.addEventListener('error', next);
-  img.addEventListener('load', () => { if (API.isStandIn(img)) next(); });
+  img.addEventListener('load', () => { if (API.isStandIn(img)) next(); else ready(); });
   next(); return img;
 }
 const label = c => { const en = c.lang === 'ja' ? API.englishHint(c.name) : ''; return en ? `${c.name} (${en})` : c.name; };
@@ -77,24 +85,44 @@ const where = c => [numberOf(c), c.set_name].filter(Boolean).join(', ');
 const byHand = c => c.set_id === 'manual';
 const finishName = k => k.replace(/-/g, ' ').replace('holofoil', 'holo').replace(/^./, m => m.toUpperCase());
 function bestFinish(p) { const k = Object.keys(p && p.usd || {}); return ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil'].find(x => k.includes(x)) || k[0] || null; }
+// Some cards only have a euro price. Those are turned into dollars and marked with ≈. Today's rate is asked for
+// the first time one of them shows up.
+let euro = Number(mem.get('euro')) || CONFIG.dollarsPerEuro, asked;
+const freshEuro = () => asked ||= Date.now() - mem.get('euro-at', 0) < 864e5 ? Promise.resolve()
+  : API.dollarsPerEuro().then(rate => { mem.set('euro', euro = rate); mem.set('euro-at', Date.now()); paintStats(); }).catch(() => {});
+const money = w => (w.about ? '≈\u00a0' : '') + usd(w.usd);
+// In dollars. about: it was turned into dollars. at: when the price is from.
 function worth(c) {
   if (c.custom_usd != null) return { usd: Number(c.custom_usd), from: 'Your own price' };
   const p = c.prices; if (!p) return {};
   const f = c.finish && p.usd && p.usd[c.finish] ? c.finish : bestFinish(p);
-  if (f) return { usd: p.usd[f], from: `TCGplayer price, ${finishName(f).toLowerCase()}, ungraded` };
-  if (p.eur) return { eur: p.eur, from: 'Cardmarket price, ungraded' };
-  return {};
+  if (f) return { usd: p.usd[f], from: `TCGplayer price, ${finishName(f).toLowerCase()}, ungraded`, at: p.usd_at || p.at };
+  if (!p.eur) return {};
+  freshEuro(); return { usd: p.eur * euro, about: true, from: `Cardmarket price, ${eur(p.eur)}, ungraded`, at: p.eur_at || p.at };
 }
 function total(cards) {
-  let u = 0, e = 0, none = 0;
-  for (const c of cards) { const w = worth(c); if (w.usd != null) u += w.usd; else if (w.eur) e += w.eur; else none++; }
-  return { text: [u || !e ? usd(u) : null, e ? eur(e) : null].filter(Boolean).join(' + '), none };
+  const sum = { usd: 0, about: false }; let none = 0;
+  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd; sum.about ||= !!w.about; } }
+  return { text: money(sum), none };
+}
+// A price, the day it's from, and who it's from
+function priceBox(c, none) {
+  const el = h('div', {}), paint = () => {
+    const w = worth(c), on = w.at && day(w.at);
+    el.replaceChildren(...w.usd != null ? [h('p', { class: 'price' }, money(w), on && h('span', { class: 'soft' }, `as of ${on}`)), h('p', { class: 'soft small' }, w.from)] : none ? [h('p', { class: 'soft' }, none)] : []);
+  };
+  paint(); if (worth(c).about) freshEuro().then(paint);
+  return el;
 }
 const ownKey = c => c.lang + ':' + c.card_id;
 const owned = () => { const m = new Map(); for (const c of S.cards) m.set(ownKey(c), (m.get(ownKey(c)) || 0) + 1); return m; };
 // The binder new cards go into: the last one used. Null when there are no binders at all.
 const activeBinder = () => S.binders.find(b => b.id === ui.binder) || S.binders[0] || null;
-function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.page = 0; ui.moving = ui.slot = null; }
+function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.moving = ui.slot = null; }
+// The page each binder was last open on, kept in this browser. keepPage(id) forgets it.
+const lastPages = (() => { try { return JSON.parse(mem.get('pages', '{}')); } catch { return {}; } })();
+const pageAt = id => lastPages[id] || 0;
+function keepPage(id, page) { lastPages[id] = page; mem.set('pages', JSON.stringify(lastPages)); }
 const perPage = size => size.cols * size.rows;
 const sizeText = size => `${size.cols}×${size.rows}`;
 const pageOf = (b, position) => Math.floor(position / perPage(S.size(b)));
@@ -102,11 +130,14 @@ const pageOf = (b, position) => Math.floor(position / perPage(S.size(b)));
 function addCard(brief) {
   const b = activeBinder(), slot = ui.slot; ui.slot = null;
   if (!b) { ui.waiting = brief; location.hash = '#/new'; return; }      // make a binder first, then this card goes in
-  const { card, saved } = S.addCard(b.id, brief, slot);
-  const page = ui.page = pageOf(b, card.position);
-  if (slot != null) location.hash = '#/binder/' + b.id;
-  else redraw();
-  toast(`Added to ${b.name}, page ${page + 1}`, 'Undo', () => { quiet(S.removeCard(card.id)); redraw(); });
+  if (route().name === 'search') remember();
+  const { card, saved } = S.addCard(b.id, brief, slot), page = pageOf(b, card.position), undo = ['Undo', () => { quiet(S.removeCard(card.id)); redraw(); }];
+  keepPage(b.id, page);
+  if (slot == null) { redraw(); toast(`Added to ${b.name}, page ${page + 1}`, undo); }
+  else {          // they tapped a pocket, so go back to it and offer the next empty one
+    location.hash = '#/binder/' + b.id;
+    toast('Added', undo, ['Fill the next one', () => { ui.slot = S.freeSlot(b.id, card.position + 1); location.hash = '#/search'; }, true]);
+  }
   quiet(saved.then(() => refreshPrice([card])));
   return card;
 }
@@ -161,7 +192,14 @@ function pocket(c, pos, o) {
     c ? [face(c, o.quality, true), gradeTag(c)] : h('span', { class: 'plus' }, icon(I.plus)));
 }
 const gradeTag = c => c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || ''));
-function move(id, pos) { ui.moving = null; quiet(S.moveCard(id, pos)); render(); }
+function move(id, pos) {
+  const c = S.cards.find(x => x.id === id), from = c.position, other = S.inBinder(c.binder_id).find(x => x.position === pos); ui.moving = null;
+  if (pos !== from) {
+    quiet(S.moveCard(id, pos));
+    toast(other ? `Swapped ${c.name} and ${other.name}` : `Moved ${c.name}`, ['Undo', () => { quiet(S.moveCard(id, from)); render(); }]);
+  }
+  render();
+}
 
 // The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at.
 function book(b, cards, o) {
@@ -175,21 +213,28 @@ function book(b, cards, o) {
   const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
   const made = new Map(), make = p => h('div', { class: 'sheet' }, Array.from({ length: n }, (_, i) => pocket(byPos.get(p * n + i), p * n + i, how)));
   const page = p => made.get(p) || made.set(p, make(p)).get(p), blank = () => h('div', { class: 'sheet' }, Array.from({ length: n }, () => h('div', { class: 'pocket' })));
-  const halves = Array.from({ length: step }, () => h('div', { class: 'half' })), says = h('span', { class: 'count', 'aria-live': 'polite' });
+  const halves = Array.from({ length: step }, () => h('div', { class: 'half' }));
+  // Tap "Page 3 of 10" to see every page small and jump to one.
+  const jump = () => {
+    dialog('Go to a page', h('div', { class: 'pagelist' }, Array.from({ length: count }, (_, p) => h('button', { 'aria-current': p >= at && p < at + step ? 'page' : null, onclick: () => { sheet.close(); pages.go(p - p % step); } },
+      miniPage(size, i => { const c = byPos.get(p * n + i); return c && face(c); }), `Page ${p + 1}`))));
+    sheet.querySelector('[aria-current]').scrollIntoView({ block: 'center' });
+  };
+  const says = h('span', { 'aria-live': 'polite' }), counter = h('button', { class: 'count', 'aria-haspopup': 'dialog', disabled: count <= step, onclick: jump }, says, icon(I.down));
   const stage = h('div', { class: 'stage' }, halves, h('div', { class: 'rings' }, ['14%', '50%', '86%'].map(top => h('i', { style: { top } }))));
   const el = h('div', { class: `book ${material(b.color)}` + (step === 2 ? ' two' : '') + (ui.moving ? ' moving' : ''), style: { '--c': size.cols, '--r': size.rows, '--cover': b.color }, role: 'group', 'aria-label': 'Binder pages' }, stage);
-  const can = d => at + d * step >= 0 && at + d * step < count;
+  const can = p => p >= 0 && p < count;
   const prev = h('button', { class: 'step prev', 'aria-label': 'Previous page', onclick: () => pages.turn(-1) }, icon(I.left));
   const next = h('button', { class: 'step next', 'aria-label': 'Next page', onclick: () => pages.turn(1) }, icon(I.right));
   const show = () => {
     halves.forEach((half, i) => half.replaceChildren(page(at + i)));
     says.textContent = step === 2 ? `Pages ${at + 1}–${at + 2} of ${count}` : `Page ${at + 1} of ${count}`;
-    prev.disabled = !can(-1); next.disabled = !can(1);
+    prev.disabled = !can(at - step); next.disabled = !can(at + step);
     setTimeout(() => { if (el.isConnected) for (let p = at - step; p < at + 2 * step; p++) if (p >= 0 && p < count) page(p); }, 500);      // get the pages on either side ready
   };
   show();
-  pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: d => { at += d * step; o.setPage(at); show(); } });
-  return h('div', { class: 'reader' }, prev, el, next, says);
+  pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: p => { at = p; o.setPage(p); show(); dropOffer(); } });
+  return h('div', { class: 'reader' }, prev, el, next, counter);
 }
 function stats(cards, full) {
   const t = total(cards);
@@ -199,6 +244,7 @@ function paintStats() {
   for (const box of document.querySelectorAll('[data-stats]')) {
     box.replaceChildren(...stats(S.inBinder(box.dataset.stats), box.dataset.full));
   }
+  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = total(cards).text; }
 }
 const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
@@ -210,7 +256,7 @@ function binderPage(b) {
       h('div', { class: 'head-actions' }, h('a', { class: 'btn quiet', href: '#/edit/' + b.id }, 'Edit'), h('button', { class: 'btn quiet', onclick: () => shareBinder(b) }, 'Share')),
       h('div', { class: 'title' }, h('h1', {}, b.name), h('div', { class: 'stats', 'data-stats': b.id, 'data-full': true }))),
     moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
-    book(b, cards, { page: () => ui.page, setPage: p => { ui.page = p; } }),
+    book(b, cards, { page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
   paintStats();
@@ -237,14 +283,17 @@ function guestNote() {
   const g = S.guest(), what = plural(g.binders, 'binder') + (g.cards ? ` with ${plural(g.cards, 'card')}` : '');
   return h('div', { class: 'note' }, h('p', {}, `You made ${what} on this device before signing in.`), h('button', { class: 'btn', onclick: async e => {
     e.currentTarget.disabled = true;
-    try { const n = await S.importGuest(); toast(`Moved ${plural(n.binders, 'binder')} into your account`); } catch (x) { toast(plain(x)); }
+    try {
+      const moved = await S.importGuest();
+      if (moved) { for (const [old, id] of moved.ids) { keepPage(id, pageAt(old)); keepPage(old); } toast(`Moved ${plural(moved.binders, 'binder')} into your account`); }
+    } catch (x) { toast(plain(x)); }
     render();
   } }, 'Move to my account'));
 }
 
 /* ---------- make or edit a binder ---------- */
 const SIZES = [{ cols: 1, rows: 1 }, { cols: 2, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 3 }, { cols: 4, rows: 4 }];
-const miniPage = size => h('span', { class: 'mini', 'aria-hidden': 'true', style: { '--c': size.cols, '--r': size.rows } }, Array.from({ length: perPage(size) }, () => h('i')));
+const miniPage = (size, inside) => h('span', { class: 'mini', 'aria-hidden': 'true', style: { '--c': size.cols, '--r': size.rows } }, Array.from({ length: perPage(size) }, (_, i) => h('i', {}, inside && inside(i))));
 function makePage(b) {
   const was = S.size(b || {}), preset = SIZES.some(z => sizeText(z) === sizeText(was));
   const look = { name: b ? b.name : '', color: b ? b.color : COVERS[(S.binders.length + 3) % 7][0], ...was };
@@ -271,7 +320,7 @@ function makePage(b) {
     const row = { name: look.name.trim(), color: look.color, page_cols: look.cols, page_rows: look.rows };
     if (b) {
       // Stay with the same cards when the pages change size.
-      if (ui.binder === b.id) ui.page = Math.floor(ui.page * perPage(was) / perPage(look));
+      keepPage(b.id, Math.floor(pageAt(b.id) * perPage(was) / perPage(look)));
       quiet(S.updateBinder(b.id, row)); location.hash = '#/binder/' + b.id; return;
     }
     const { binder, saved } = S.addBinder(row); quiet(saved);
@@ -290,7 +339,7 @@ function makePage(b) {
       h('fieldset', {}, h('legend', {}, 'Page size, across × down'), sizes, sides, warning),
       h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paint(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
       h('div', { class: 'actions' }, h('button', { class: 'btn' }, b ? 'Save changes' : 'Make binder'),
-        b && h('button', { type: 'button', class: 'btn bad', onclick: () => confirmBox(`Delete ${b.name}?`, count ? `This removes the binder and the ${plural(count, 'card')} in it. It can’t be undone.` : 'This binder is empty. It can’t be undone.', 'Delete binder', async () => { await quiet(S.removeBinder(b.id)); mem.set('emptied', '1'); location.hash = '#/'; }) }, 'Delete binder'))));
+        b && h('button', { type: 'button', class: 'btn bad', onclick: () => confirmBox(`Delete ${b.name}?`, count ? `This removes the binder and the ${plural(count, 'card')} in it. It can’t be undone.` : 'This binder is empty. It can’t be undone.', 'Delete binder', async () => { await quiet(S.removeBinder(b.id)); keepPage(b.id); mem.set('emptied', '1'); location.hash = '#/'; }) }, 'Delete binder'))));
   fillSides(); paint();
   main.replaceChildren(...[(b || S.binders.length > 0) && back(b ? '#/binder/' + b.id : '#/', b ? 'Back to binder' : 'All binders'),
     h('h1', {}, b ? 'Edit binder' : S.binders.length ? 'New binder' : mem.get('emptied') ? 'Your shelf is empty' : 'Make your first binder'),
@@ -321,7 +370,7 @@ async function shine(el, c) {
   el.classList.toggle('shiny', finish ? isHolo(finish) : !byHand(c) && !!(await API.details(c.lang, c.card_id).catch(() => null) || {}).holo);
 }
 function editCard(c) {
-  const finishes = Object.keys(c.prices && c.prices.usd || {}), w = worth(c), big = art(c); shine(big, c);
+  const finishes = Object.keys(c.prices && c.prices.usd || {}), was = { binder_id: c.binder_id, position: c.position }, big = art(c); shine(big, c);
   const cert = h('input', { name: 'cert', value: c.cert, inputmode: 'numeric', pattern: '[0-9]*', maxlength: 14 });
   const certLink = h('a', { class: 'small', target: '_blank', rel: 'noopener' }, 'Look up this cert on PSA');
   const grader = h('select', { name: 'grader' }, h('option', { value: '' }, 'Not graded'), GRADERS.map(g => h('option', { value: g, selected: g === c.grader }, g)));
@@ -334,9 +383,13 @@ function editCard(c) {
     const moved = to && to !== c.binder_id && S.binders.find(b => b.id === to);
     if (moved) Object.assign(patch, { position: S.freeSlot(to), binder_id: to });
     quiet(S.updateCard(c.id, patch));
-    sheet.close(); render(); toast(moved ? `Moved to ${moved.name}` : 'Changes saved');
+    sheet.close(); render(); if (!moved) return toast('Changes saved');
+    toast(`Moved to ${moved.name}`, ['Undo', () => {
+      const taken = S.inBinder(was.binder_id).some(x => x.position === was.position);
+      quiet(S.updateCard(c.id, taken ? { ...was, position: S.freeSlot(was.binder_id) } : was)); render();
+    }]);
   } },
-    h('div', {}, h('p', {}, where(c)), h('p', { class: 'price' }, w.usd != null ? usd(w.usd) : w.eur ? eur(w.eur) : 'No price yet'), w.from && h('p', { class: 'soft small' }, w.from)),
+    h('div', {}, h('p', {}, where(c)), priceBox(c, 'No price yet')),
     finishes.length > 1 && h('label', {}, 'Finish', h('select', { name: 'finish', onchange: e => big.classList.toggle('shiny', isHolo(e.target.value)) }, finishes.map(k => h('option', { value: k, selected: k === (c.finish || bestFinish(c.prices)) }, `${finishName(k)}, ${usd(c.prices.usd[k])}`)))),
     h('label', {}, 'Grading', grader), extra,
     S.binders.length > 1 && h('label', {}, 'Binder', h('select', { name: 'binder' }, S.binders.map(b => h('option', { value: b.id, selected: b.id === c.binder_id }, b.name)))),
@@ -345,19 +398,17 @@ function editCard(c) {
       h('button', { type: 'button', class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
       h('button', { type: 'button', class: 'btn bad', onclick: () => {
         const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
-        toast(`Removed ${c.name}`, 'Undo', () => { const r = S.addCard(copy.binder_id, copy, copy.position); const { finish, grader, grade, cert, custom_usd, prices } = copy; quiet(r.saved.then(() => S.updateCard(r.card.id, { finish, grader, grade, cert, custom_usd, prices }))); render(); });
+        toast(`Removed ${c.name}`, ['Undo', () => { const r = S.addCard(copy.binder_id, copy, copy.position); const { finish, grader, grade, cert, custom_usd, prices } = copy; quiet(r.saved.then(() => S.updateCard(r.card.id, { finish, grader, grade, cert, custom_usd, prices }))); render(); }]);
       } }, 'Remove')));
   dialog(label(c), h('div', { class: 'cardview' }, big, form));
 }
 function viewCard(c, adding) {
-  const have = owned().get(ownKey(c)) || 0, price = h('div', {}), big = art(c);
-  const showPrice = p => { const w = worth({ ...c, prices: p }); price.replaceChildren(...(w.from ? [h('p', { class: 'price' }, w.usd != null ? usd(w.usd) : eur(w.eur)), h('p', { class: 'soft small' }, w.from)] : adding ? [h('p', { class: 'soft' }, 'No market price for this card')] : [])); };
+  const have = owned().get(ownKey(c)) || 0, price = adding ? h('p', { class: 'soft' }, 'Checking the price…') : priceBox(c), big = art(c);
   dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, h('p', {}, where(c)), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), price,
     adding && have > 0 && h('p', {}, `You have ${have} of these.`),
     adding && target(c), adding && h('div', {}, h('button', { class: 'btn', onclick: () => { sheet.close(); addCard(c); } }, have ? 'Add another' : 'Add to binder')))));
-  if (!adding) { shine(big, c); return showPrice(c.prices); }
-  price.replaceChildren(h('p', { class: 'soft' }, 'Checking the price…'));
-  API.details(c.lang, c.card_id).then(d => { showPrice(d && d.prices); shine(big, { ...c, prices: d && d.prices }); }, () => price.replaceChildren(h('p', { class: 'soft' }, 'Couldn’t check the price')));
+  if (!adding) return shine(big, c);
+  API.details(c.lang, c.card_id).then(d => { const now = { ...c, prices: d && d.prices }; price.replaceWith(priceBox(now, 'No market price for this card')); shine(big, now); }, () => { price.textContent = 'Couldn’t check the price'; });
 }
 
 /* ---------- search ---------- */
@@ -380,26 +431,42 @@ function searchPage() {
   const input = h('input', { type: 'search', id: 'q', value: ui.query, placeholder: 'Charizard 4/102', 'aria-label': 'Card name, set or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
     oninput: () => { ui.query = input.value; ui.rarity = undefined; paintSuggestions(); clearTimeout(typing); typing = setTimeout(runSearch, 400); } });
   main.replaceChildren(h('h1', {}, 'Find a card'),
-    h('form', { class: 'searchbar', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(typing); runSearch(); input.blur(); } }, langSwitch(() => { found = null; searchPage(); runSearch(); }), input),
+    h('form', { class: 'searchbar', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(typing); remember(); runSearch(); input.blur(); } }, langSwitch(() => { found = null; searchPage(); runSearch(); }), input),
     h('div', { id: 'suggest', role: 'group', 'aria-label': 'Suggestions' }),
     target(),
     h('div', { id: 'say', role: 'status' }), h('div', { id: 'results' }));
-  if (!coarse.matches || ui.slot != null) input.focus();
+  focusSearch();
   SEARCH.ready().then(paintSuggestions, () => {});
   // If there's a set newer than js/sets.js and this search didn't quite work out, try again.
   API.freshSets().then(({ newSet }) => { if (newSet && found && (found.short || found.fixed || !found.cards.length)) runSearch(); }, () => {});
   if (found) paintSearch(); else runSearch();
 }
+// The cursor goes in the box with the last search selected, so typing replaces it. On a phone that opens the
+// keyboard, so there it's only for filling a pocket.
+function focusSearch() { const q = $('#q'); if (!coarse.matches || ui.slot != null) { q.focus({ preventScroll: true }); q.select(); } }
+// Picked from a list: on a phone put the keyboard away, on a computer go back to the box.
+function searchFor(q) {
+  const box = $('#q'); ui.query = box.value = q; ui.rarity = undefined; clearTimeout(typing); remember(); runSearch();
+  if (coarse.matches) box.blur(); else box.focus();
+}
+// Recent searches: ones sent with Enter, picked from a list, or that a card was opened or added from
+const recent = () => { try { return JSON.parse(mem.get('recent', '[]')); } catch { return []; } };
+function remember() { const q = ui.query.trim(); if (q) mem.set('recent', JSON.stringify([q, ...recent().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 8))); }
+function recentList() {
+  const list = recent(); if (!list.length) return [];
+  return [h('div', { class: 'recent' }, h('h2', {}, 'Recent searches'), h('button', { class: 'link', onclick: () => { mem.set('recent', '[]'); runSearch(); focusSearch(); } }, 'Clear')),
+    h('ul', { class: 'recents' }, list.map(q => h('li', {}, h('button', { class: 'pick', onclick: () => searchFor(q) }, icon(I.clock), q))))];
+}
 function paintSuggestions() {
   const box = $('#suggest'); if (!box) return;
   const list = ui.lang === 'en' ? SEARCH.suggest(ui.query, found ? found.cards : []) : [];
-  box.replaceChildren(...list.map(s => h('button', { type: 'button', onclick: () => { ui.query = $('#q').value = s.text; ui.rarity = undefined; clearTimeout(typing); runSearch(); } }, s.name)));
+  box.replaceChildren(...list.map(s => h('button', { type: 'button', onclick: () => searchFor(s.text) }, s.name)));
   box.scrollLeft = 0;
 }
 async function runSearch() {
   const box = $('#results'), say = $('#say'), q = ui.query.trim(), lang = ui.lang, id = ++searchId; if (!box) return;
   if (q.length < 2 && q.toLowerCase() !== 'n') {        // there's a Trainer called N
-    found = null; box.replaceChildren(); say.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a number like 006/165, or both. English names work for Japanese cards too.' : 'Type a name, a set, a number, or a mix, like “umbreon evolving skies” or “OBF 125”.')); return;
+    found = null; box.classList.remove('busy'); box.replaceChildren(...recentList()); say.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a number like 006/165, or both. English names work for Japanese cards too.' : 'Type a name, a set, a number, or a mix, like “umbreon evolving skies” or “OBF 125”.')); return;
   }
   say.replaceChildren(h('p', { class: 'soft' }, 'Searching…')); box.classList.add('busy');
   try {
@@ -428,7 +495,7 @@ function filters(inSet) {
 }
 function tile(c) {
   return h('li', { class: 'tile' },
-    h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => viewCard(c, true) }, face(c)),
+    h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => { remember(); viewCard(c, true); } }, face(c)),
     h('div', { class: 'foot' }, h('div', { class: 'meta' }, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': ownKey(c) })),
       h('button', { class: 'add', 'aria-label': `Add ${label(c)} ${numberOf(c)} to binder`, onclick: () => addCard(c) }, icon(I.plus))));
 }
@@ -512,9 +579,8 @@ function accountPage() {
   if (!sb) return main.replaceChildren(h('h1', {}, 'Accounts aren’t connected yet'), h('p', { style: { 'max-width': '56ch', 'margin-top': '10px' } }, 'Everything else works, and your cards are saved in this browser. To let people sign up, follow step 2 in README.md.'));
   if (mode === 'newpass' && S.user) return passwordForm();
   if (S.user) {
-    const all = total(S.cards);
     return main.replaceChildren(h('h1', {}, S.profile && S.profile.display_name || 'Your account'), h('p', { class: 'soft' }, S.user.email),
-      h('p', { style: { margin: '16px 0 24px' } }, `${plural(S.cards.length, 'card')} in ${plural(S.binders.length, 'binder')}, worth ${all.text}`),
+      h('p', { style: { margin: '16px 0 24px' } }, `${plural(S.cards.length, 'card')} in ${plural(S.binders.length, 'binder')}, worth `, h('span', { 'data-total': true }, total(S.cards).text)),
       nameForm(),
       h('div', { class: 'panel' }, h('button', { class: 'btn quiet', onclick: () => { mode = 'newpass'; accountPage(); } }, 'Change password'), h('button', { class: 'btn quiet', onclick: () => sb.auth.signOut({ scope: 'local' }) }, 'Sign out')),
       h('div', { class: 'panel' }, h('button', { class: 'btn bad', style: { 'padding-left': '0' }, onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => { try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast(plain(e)); } }) }, 'Delete account')));
@@ -568,7 +634,7 @@ async function sharedPage(id) {
   const d = shared.data;
   if (!d) return main.replaceChildren(h('h1', {}, 'This binder isn’t shared anymore'), h('p', { style: { 'margin-top': '10px' } }, 'Ask the owner for a new link, or ', h('a', { href: '#/' }, 'start your own binder'), '.'));
   document.title = `${d.name} on ${CONFIG.siteName}`;
-  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, plural(d.cards.length, 'card') + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', {}, total(d.cards).text))),
+  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, plural(d.cards.length, 'card') + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, total(d.cards).text))),
     !S.user && h('div', { class: 'head-actions' }, h('a', { class: 'btn', href: '#/' }, 'Start your own'))),
     book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }));
   if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
@@ -600,13 +666,14 @@ let last = route(), shelfY = 0;
 const onShelf = id => $(`.shelf a[href="#/binder/${CSS.escape(id)}"] .cover`);
 addEventListener('hashchange', () => {
   if (sheet.open) sheet.close();
+  if (toastBox.dataset.at !== location.hash) dropOffer();
   const from = last, to = last = route(), leaving = $('.shelf');
   // A binder opens from where its cover was, and goes back there.
   const opens = to.name === 'binder' && from.name !== 'edit' && (onShelf(to.a) || $('.preview .cover')), closes = from.name === 'binder' && to.name === 'home' && $('.book');
   const spot = opens ? opens.getBoundingClientRect() : closes ? MOTION.closed(closes) : null;
   if (leaving) shelfY = scrollY;
   render(); scrollTo(0, closes ? shelfY : 0); main.focus({ preventScroll: true });
-  if (to.name === 'search' && !coarse.matches) $('#q').focus();
+  if (to.name === 'search') focusSearch();
   MOTION.clear();
   const b = S.binders.find(b => b.id === (opens ? to.a : from.a));
   if (opens && b && $('.book')) MOTION.open($('.book'), cover(b), spot);

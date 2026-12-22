@@ -79,41 +79,48 @@
 
   /* ---------- turning pages ---------- */
   // halves: where pages lie. One on a phone, two on a computer.
-  // at() is the first page showing, page(n) and blank() make pages, can(d) says if there's a page that way,
-  // and turned(d) is called when one has gone over (d is 1 for forward, -1 for back).
+  // at() is the first page showing, page(n) and blank() make pages, can(n) says if the binder can lie open at page n,
+  // and turned(n) is called when it does.
   function pager({ book, stage, halves, cols, at, page, blank, can, turned }) {
     const step = halves.length, left = halves[0], right = halves[step - 1], GONE = step === 2 ? 1 : .6;     // on a phone a turned page leaves the screen
     let now = null, grab = null, dragged = false;
 
-    function lift(d) {
-      const a = d > 0 ? at() : at() - step, f = measure(right.firstElementChild, cols);
-      const leaf = step === 2 ? makeLeaf(page(a + 1), page(a + 2), f, measure(left.firstElementChild, cols), cols) : makeLeaf(page(a), blank(), f, mirror(f, cols), cols);
+    function lift(to) {
+      const d = to > at() ? 1 : -1, low = Math.min(to, at()), high = Math.max(to, at()), f = measure(right.firstElementChild, cols);
+      const leaf = step === 2 ? makeLeaf(page(low + 1), page(high), f, measure(left.firstElementChild, cols), cols) : makeLeaf(page(low), blank(), f, mirror(f, cols), cols);
       // The page being turned stays where it was, hidden, so the finger on it isn't lost. The next one goes underneath.
       const half = d > 0 ? right : step === 2 ? left : null, old = half && half.firstElementChild, shade = div('shade');
-      if (half) { old.style.visibility = 'hidden'; half.append(page(d > 0 ? a + 2 * step - 1 : a)); }
+      if (half) { old.style.visibility = 'hidden'; half.append(page(d > 0 ? to + step - 1 : to)); }
       leaf.el.style.left = step === 2 ? '50%' : '0'; stage.append(shade, leaf.el);
-      const from = d > 0 ? 0 : GONE, to = d > 0 ? GONE : 0;
-      now = { d, leaf, half, old, shade, from, to, t: from, draw() {
+      const from = d > 0 ? 0 : GONE;
+      now = { to, leaf, half, old, shade, from, end: GONE - from, t: from, draw() {
         leaf.draw(this.t, step === 2 ? 1 : clamp((GONE - this.t) / .12)); shade.style.opacity = Math.sin(Math.PI * clamp(this.t / GONE)).toFixed(3);
       } };
       now.draw();
     }
     function land(over) {          // over: the page went across. If not, it fell back.
-      const { d, leaf, half, old, shade } = now; now = null;
+      const { to, leaf, half, old, shade } = now; now = null;
       if (half) { old.style.visibility = ''; if (!over) half.lastElementChild.remove(); }
-      if (over) turned(d);
+      if (over) turned(to);
       leaf.el.remove(); shade.remove();
     }
-    function glide(over, ms, ease) {
-      const n = now, from = n.t, to = over ? n.to : n.from;
-      n.skip = play(ms, ease, u => { n.t = from + (to - from) * u; n.draw(); }, () => land(over));
+    function glide(over, ms, ease, then) {
+      const n = now, a = n.t, b = over ? n.end : n.from;
+      n.skip = play(ms, ease, u => { n.t = a + (b - a) * u; n.draw(); }, () => { land(over); if (then) then(); });
     }
-    const hurry = () => { if (now && now.skip) now.skip(); };      // finish the last turn right away
-    function turn(d) {
-      hurry(); if (now || !can(d)) return;
-      if (calm.matches) return turned(d);
-      lift(d); glide(true, step === 2 ? 640 : 460, smooth);
+    const hurry = () => { while (now && now.skip) now.skip(); };      // finish what's still turning right away
+    // Turn to another page. If it's far away, a few pages fly past first.
+    function go(to) {
+      hurry(); const first = at(), away = (to - first) / step; if (now || !away || !can(to)) return;
+      if (calm.matches) return turned(to);
+      const turns = Math.min(4, Math.abs(away)); let i = 0;
+      const next = () => {
+        lift(first + step * Math.round(away * ++i / turns));
+        if (i < turns) glide(true, 170, t => t, next); else glide(true, step === 2 ? 640 : 460, turns > 1 ? slowing : smooth);
+      };
+      next();
     }
+    const turn = d => { hurry(); go(at() + d * step); };
 
     book.addEventListener('pointerdown', e => {
       dragged = false;
@@ -127,11 +134,11 @@
         const dx = e.clientX - g.x, dy = e.clientY - g.y, d = dx < 0 ? 1 : -1;
         if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
         hurry(); dragged = true;
-        if (now || !can(d) || calm.matches) { grab = null; if (!now) turn(d); return; }
+        if (now || !can(at() + d * step) || calm.matches) { grab = null; if (!now) turn(d); return; }
         const r = right.getBoundingClientRect(); let hold = d > 0 ? g.x - r.left : step === 2 ? r.left - g.x : 0;
         if (hold < r.width * .45) hold = r.width * .85;            // too close to the spine to pull on, so hold the outer edge
         Object.assign(g, { d, hold, start: e.clientX, base: d > 0 ? hold : step === 2 ? -hold : 0 });
-        book.setPointerCapture(g.id); lift(d); follow(now);
+        book.setPointerCapture(g.id); lift(at() + d * step); follow(now);
       }
       const ms = e.timeStamp - g.time; if (ms > 0) { g.speed = g.speed * .4 + (e.clientX - g.last) / ms * .6; g.last = e.clientX; g.time = e.timeStamp; }
       now.want = Math.min(GONE, now.leaf.reach(g.base + e.clientX - g.start, g.hold));
@@ -147,7 +154,7 @@
     }
     book.addEventListener('pointerup', drop); book.addEventListener('pointercancel', drop);
     book.addEventListener('click', e => { if (dragged) { e.preventDefault(); e.stopPropagation(); dragged = false; } }, true);      // letting go isn't a tap
-    return { turn, busy: () => !!now };
+    return { turn, go, busy: () => !!now };
   }
 
   /* ---------- opening and closing a binder ---------- */

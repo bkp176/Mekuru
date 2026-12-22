@@ -70,6 +70,19 @@ the cards go back to the plain version and nothing else breaks.
 TCGdex also has almost no Japanese cards from about 2010 to 2016, and some cards have no price.
 People can add missing cards themselves with "Add it yourself".
 
+## Prices
+
+Prices come with the card data: TCGplayer in dollars or, for cards that only have a euro price, Cardmarket. They're saved
+with each card, refreshed about once a day, and shown with the day they're from.
+
+Euro prices are turned into dollars and marked with ≈. The exchange rate comes from [Frankfurter](https://frankfurter.dev),
+which is free and needs no key. It's only asked for when a card needs it, at most once a day. If it can't be reached,
+the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't one yet.
+
+## Kept on each device
+
+The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account.
+
 ## Covers
 
 Each cover color is a material: silk, denim, leather, linen, waves, corduroy or nylon. Only the color is saved with a binder.
@@ -82,8 +95,8 @@ To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles
 
 | File | What it does |
 |---|---|
-| `config.js` | Site name, Supabase keys, and the Japanese switch |
-| `js/api.js` | Everything that talks to the card database: cards, sets, prices, pictures |
+| `config.js` | Site name, Supabase keys, the Japanese switch, and a backup exchange rate |
+| `js/api.js` | Everything that talks to the card database: cards, sets, prices, pictures. Also the exchange rate |
 | `js/search.js` | Works out what someone typed and puts the best match first |
 | `js/pictures.js` | Pictures the card database is missing. Made by the script below |
 | `js/sets.js` | The list of English sets. Made by the same script |

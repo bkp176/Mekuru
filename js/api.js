@@ -189,7 +189,7 @@
   }
 
   /* ---------- prices ---------- */
-  // Boil the price data down to what we store with each card.
+  // Boil the price data down to what we store with each card. usd_at and eur_at are when each price was last updated.
   function prices(card) {
     const out = { at: new Date().toISOString(), usd: {}, eur: null };
     const tp = card.pricing && card.pricing.tcgplayer, cm = card.pricing && card.pricing.cardmarket;
@@ -198,6 +198,8 @@
       if (price > 0) out.usd[k] = price;
     }
     if (cm) out.eur = [cm.trend, cm.avg, cm['trend-holo'], cm['avg-holo']].find(n => n > 0) ?? null;
+    if (tp && tp.updated) out.usd_at = tp.updated;
+    if (cm && cm.updated) out.eur_at = cm.updated;
     return out;
   }
   async function details(lang, id, fresh) {
@@ -205,6 +207,13 @@
     if (fresh) mem.delete(path);
     const c = await get(path);
     return c && { prices: prices(c), holo: !!(c.variants && c.variants.holo && !c.variants.normal) };      // holo: it was only ever printed shiny
+  }
+
+  // Today's exchange rate. Free, and needs no key (https://frankfurter.dev).
+  async function dollarsPerEuro() {
+    const r = await fetch('https://api.frankfurter.dev/v2/rate/EUR/USD'), { rate } = await r.json();
+    if (!(rate > .5 && rate < 2)) throw new Error('No exchange rate');
+    return rate;
   }
 
   /* ---------- pictures ---------- */
@@ -221,5 +230,5 @@
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, freshSets, set, list, knownCode, setsByCode, search, details, pictures, isStandIn, englishHint, fold, species };
+  window.API = { sets, freshSets, set, list, knownCode, setsByCode, search, details, dollarsPerEuro, pictures, isStandIn, englishHint, fold, species };
 })();

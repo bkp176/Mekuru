@@ -75,7 +75,8 @@
   }
 
   S.inBinder = id => S.cards.filter(c => c.binder_id === id).sort((a, b) => a.position - b.position);
-  S.freeSlot = id => { const used = new Set(S.inBinder(id).map(c => c.position)); let i = 0; while (used.has(i)) i++; return i; };
+  // The first empty pocket, or the first one from a certain pocket on
+  S.freeSlot = (id, from = 0) => { const used = new Set(S.inBinder(id).map(c => c.position)); let i = from; while (used.has(i)) i++; return i; };
 
   S.addBinder = look => {
     const binder = newBinder(look); S.binders.push(binder);
@@ -124,7 +125,7 @@
     catch (e) { await sb.from('binders').delete().in('id', binders.map(b => b.id)); throw e; }
     localStorage.removeItem(KEY);
     await S.load();
-    return { binders: binders.length, cards: cards.length };
+    return { binders: binders.length, cards: cards.length, ids };        // ids: old binder ID to new
   };
 
   S.setName = async name => { await ok(sb.from('profiles').update({ display_name: name }).eq('id', S.user.id)); S.profile = { ...S.profile, display_name: name }; };
