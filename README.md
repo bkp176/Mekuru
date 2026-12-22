@@ -1,6 +1,6 @@
 # Mekuru
 
-An online binder for a trading card collection. English and Japanese cards, phone and computer.
+An online binder for a trading card collection. English cards, phone and computer.
 
 The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html` and `manifest.webmanifest`.
 
@@ -41,17 +41,45 @@ people can't save binders until you do.
 - Write a privacy policy. You are storing emails.
 - Check the rules on using card images and names, and on showing price data, before charging money.
 
-## What the card database is missing
+## Searching
 
-Cards come from TCGdex, which is free and open source. As of December 2026 it has almost no Japanese cards from
-about 2010 to 2016 (the HGSS, Black & White and XY years), and gaps in early Japanese Sword & Shield.
-Some cards have no picture or price. People can add missing cards themselves with "Add it yourself".
+People can type a name, a set, a number, or any mix: `umbreon evolving skies`, `OBF 125`, `4/102`, `charizard SIR`.
+Spelling mistakes are fixed, and words the card data doesn't know are ignored, and the page says which.
+Nicknames (Moonbreon), rarity short forms (SIR) and words to skip (alt art) are lists at the top of `js/search.js`.
+
+**Japanese cards** are turned off for now. Set `japanese: true` in `config.js` to bring back the switch.
+Japanese cards people already saved always show.
+
+## Pictures
+
+Cards come from TCGdex, which is free and open source. In December 2026 it had no picture for 1,629 of its 21,439
+English cards. `js/pictures.js` fills in 890 of those with links from the `pokemon-tcg-data` project, which leaves 739.
+Most of those are trainer kits, energy cards and the newest promos. They show as a plain card with the name, number and set.
+
+When a new set comes out, run this and commit the two files it writes, `js/pictures.js` and `js/sets.js`:
+
+    python scripts/find_pictures.py
+
+It needs Python 3.9 or newer and takes under a minute. It checks every picture link and leaves out dead ones.
+`js/sets.js` is the list of sets, so the first search doesn't have to wait for it. Newer sets still show up without it,
+just a moment later.
+
+The pictures sit on other people's servers (`images.pokemontcg.io` and `images.scrydex.com`). If those ever go away,
+the cards go back to the plain version and nothing else breaks.
+
+TCGdex also has almost no Japanese cards from about 2010 to 2016, and some cards have no price.
+People can add missing cards themselves with "Add it yourself".
 
 ## Where things are
 
 | File | What it does |
 |---|---|
-| `js/api.js` | Card search, sets and prices |
+| `config.js` | Site name, Supabase keys, and the Japanese switch |
+| `js/api.js` | Everything that talks to the card database: cards, sets, prices, pictures |
+| `js/search.js` | Works out what someone typed and puts the best match first |
+| `js/pictures.js` | Pictures the card database is missing. Made by the script below |
+| `js/sets.js` | The list of English sets. Made by the same script |
+| `scripts/find_pictures.py` | Makes those two files |
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |
 | `js/names.js` | English and Japanese Pokémon names, used by search |
@@ -70,6 +98,6 @@ There is no build step. Edit a file, refresh the page.
 
 ## Credits
 
-Card data: TCGdex (MIT). Species names: `pokemon` npm package (MIT). Font: Zen Maru Gothic (SIL OFL). See `licenses/`.
+Card data: TCGdex (MIT). Missing pictures: links from [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Species names: `pokemon` npm package (MIT). Font: Zen Maru Gothic (SIL OFL). See `licenses/`.
 
 Unofficial. Not made or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company.

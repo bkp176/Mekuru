@@ -6,7 +6,8 @@ const GRADERS = ['PSA', 'BGS', 'CGC', 'SGC'];
 const wide = matchMedia('(min-width:900px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
-const ui = { lang: mem.get('lang', 'en') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), page: 0, moving: null, slot: null, waiting: null, query: '', ready: false };
+const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
+const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), page: 0, moving: null, slot: null, waiting: null, query: '', rarity: undefined, ready: false };
 
 /* ---------- tiny helpers ---------- */
 function h(tag, props = {}, ...kids) {
@@ -60,14 +61,15 @@ const TINTS = ['#f2c4b0', '#f0dc93', '#cbdf9f', '#a3d8cc', '#aecdf0', '#c8c0ee',
 const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 function face(c, quality = 'low') {
   const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(c.set_id === 'manual' ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('b', {}, c.name), h('i', {}, c.number), h('span', {}, c.set_name));
-  const src = API.image(c.image, quality);
-  if (!src) return blank();
-  const img = h('img', { class: 'face', src, alt: '', loading: quality === 'low' ? 'lazy' : null, draggable: 'false' });
-  img.addEventListener('error', () => img.replaceWith(blank()), { once: true });
-  return img;
+  const links = API.pictures(c, quality); if (!links.length) return blank();
+  const img = h('img', { class: 'face', alt: '', loading: quality === 'low' ? 'lazy' : null, draggable: 'false' });
+  const next = () => { const src = links.shift(); if (src) img.src = src; else img.replaceWith(blank()); };
+  img.addEventListener('error', next);
+  img.addEventListener('load', () => { if (API.isStandIn(img)) next(); });
+  next(); return img;
 }
 const label = c => { const en = c.lang === 'ja' ? API.englishHint(c.name) : ''; return en ? `${c.name} (${en})` : c.name; };
-const numberOf = c => c.number + (c.set_total && /^\d+$/.test(c.number) ? '/' + c.set_total : '');     // promos like SWSH050 have no total
+const numberOf = c => c.number + (c.set_total && /^\d+$/.test(c.number) && !/Promos$/.test(c.set_name) ? '/' + c.set_total : '');     // promos have no total on the card
 const where = c => [numberOf(c), c.set_name].filter(Boolean).join(', ');
 const byHand = c => c.set_id === 'manual';
 const finishName = k => k.replace(/-/g, ' ').replace('holofoil', 'holo').replace(/^./, m => m.toUpperCase());
@@ -100,11 +102,15 @@ function addCard(brief) {
   const { card, saved } = S.addCard(b.id, brief, slot);
   const page = ui.page = pageOf(b, card.position);
   if (slot != null) location.hash = '#/binder/' + b.id;
-  else if (route().name === 'search') paintSearch(); else render();
-  toast(`Added to ${b.name}, page ${page + 1}`, 'Undo', () => { quiet(S.removeCard(card.id)); render(); });
+  else redraw();
+  toast(`Added to ${b.name}, page ${page + 1}`, 'Undo', () => { quiet(S.removeCard(card.id)); redraw(); });
   quiet(saved.then(() => refreshPrice([card])));
   return card;
 }
+
+// Search results stay put when a card is added. Only the "You have 2" lines change.
+const redraw = () => route().name === 'search' ? paintOwned() : render();
+function paintOwned() { const own = owned(); for (const el of document.querySelectorAll('[data-own]')) { const n = own.get(el.dataset.own); el.textContent = n ? `You have ${n}` : ''; } }
 
 /* Prices are kept with each card and refreshed about once a day. */
 async function refreshPrice(cards, fresh) {
@@ -370,42 +376,79 @@ function pickBinder(c) {          // c: the card being looked at, if any
     h('i', { style: { '--c': b.color } }), h('b', {}, b.name), h('span', { class: 'soft' }, plural(S.inBinder(b.id).length, 'card'))))),
     h('div', {}, h('button', { class: 'btn quiet', onclick: () => { if (c) ui.waiting = c; location.hash = '#/new'; } }, 'New binder')));
 }
-const langSwitch = go => h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { ui.lang = k; mem.set('lang', k); go(); } }, t)));
+const langSwitch = go => JAPANESE && h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { ui.lang = k; mem.set('lang', k); go(); } }, t)));
 function searchPage() {
-  const input = h('input', { type: 'search', id: 'q', value: ui.query, placeholder: 'Charizard 4/102', 'aria-label': 'Card name or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
-    oninput: () => { ui.query = input.value; clearTimeout(typing); typing = setTimeout(runSearch, 400); } });
+  const input = h('input', { type: 'search', id: 'q', value: ui.query, placeholder: 'Charizard 4/102', 'aria-label': 'Card name, set or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
+    oninput: () => { ui.query = input.value; ui.rarity = undefined; paintSuggestions(); clearTimeout(typing); typing = setTimeout(runSearch, 400); } });
   main.replaceChildren(h('h1', {}, 'Find a card'),
     h('form', { class: 'searchbar', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(typing); runSearch(); input.blur(); } }, langSwitch(() => { found = null; searchPage(); runSearch(); }), input),
+    h('div', { id: 'suggest', role: 'group', 'aria-label': 'Suggestions' }),
     target(),
-    h('div', { id: 'results', 'aria-live': 'polite' }));
+    h('div', { id: 'say', role: 'status' }), h('div', { id: 'results' }));
   if (!matchMedia('(pointer:coarse)').matches || ui.slot != null) input.focus();
+  SEARCH.ready().then(paintSuggestions, () => {});
+  // If there's a set newer than js/sets.js and this search didn't quite work out, try again.
+  API.freshSets().then(({ newSet }) => { if (newSet && found && (found.short || found.fixed || !found.cards.length)) runSearch(); }, () => {});
   if (found) paintSearch(); else runSearch();
 }
+function paintSuggestions() {
+  const box = $('#suggest'); if (!box) return;
+  const list = ui.lang === 'en' ? SEARCH.suggest(ui.query, found ? found.cards : []) : [];
+  box.replaceChildren(...list.map(s => h('button', { type: 'button', onclick: () => { ui.query = $('#q').value = s.text; ui.rarity = undefined; clearTimeout(typing); runSearch(); } }, s.name)));
+  box.scrollLeft = 0;
+}
 async function runSearch() {
-  const box = $('#results'), q = ui.query.trim(), lang = ui.lang, id = ++searchId; if (!box) return;
-  if (q.length < 2) { found = null; box.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a number like 006/165, or both. English names work for Japanese cards too.' : 'Type a name, a number like 4/102, or both. The number is at the bottom of the card.')); return; }
-  box.replaceChildren(h('p', { class: 'soft' }, 'Searching…'));
+  const box = $('#results'), say = $('#say'), q = ui.query.trim(), lang = ui.lang, id = ++searchId; if (!box) return;
+  if (q.length < 2 && q.toLowerCase() !== 'n') {        // there's a Trainer called N
+    found = null; box.replaceChildren(); say.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a number like 006/165, or both. English names work for Japanese cards too.' : 'Type a name, a set, a number, or a mix, like “umbreon evolving skies” or “OBF 125”.')); return;
+  }
+  say.replaceChildren(h('p', { class: 'soft' }, 'Searching…')); box.classList.add('busy');
   try {
-    const r = await API.search(lang, q);
+    const r = lang === 'ja' ? await API.search(lang, q) : await SEARCH.find(q, ui.rarity);
     if (id !== searchId) return;
-    found = { ...r, q, lang, show: 60 };
-    paintSearch();
-  } catch (e) { if (id === searchId && box.isConnected) box.replaceChildren(h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.'), h('button', { class: 'btn', onclick: () => runSearch() }, 'Try again')); }
+    found = { ...r, q, lang, show: 60, set: found && found.q === q ? found.set : '' };
+    paintSearch(); paintSuggestions();
+  } catch (e) { if (id === searchId && box.isConnected) { found = null; say.replaceChildren(h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.')); box.classList.remove('busy'); box.replaceChildren(h('button', { class: 'btn', onclick: () => runSearch() }, 'Try again')); } }
+}
+// "Showing results for Charizard", and which words were left out
+function sayFound(n) {
+  const f = found, words = (f.ignored || []).map(w => `“${w}”`), list = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words[0];
+  return [f.fixed && h('p', {}, 'Showing results for ', h('b', {}, f.fixed)),
+    f.nick && h('p', {}, `“${f.nick}” is a nickname for ${label(f.cards[0])} ${numberOf(f.cards[0])}.`),
+    n > 0 && f.short && h('p', {}, 'No exact match, so these are the closest.', list && ` Ignored ${list}.`),
+    n > 0 && !f.short && list && h('p', {}, `Ignored ${list}, because the card data doesn’t mention ${words.length > 1 ? 'them' : 'it'}.`),
+    n > 0 && h('p', { class: 'soft' }, plural(n, 'card'))];
+}
+function filters(inSet) {
+  const sets = new Map(), pick = (name, value, options, go) => h('select', { 'aria-label': name, onchange: e => go(e.target.value) }, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+  for (const c of found.cards) sets.set(c.set_id, { name: c.set_name, n: (sets.get(c.set_id) || { n: 0 }).n + 1 });
+  if (found.cards.length < 2 && !found.rarity) return null;
+  return h('div', { class: 'filters' },
+    pick('Set', inSet, [['', 'All sets'], ...[...sets].map(([id, s]) => [id, `${s.name} (${s.n})`])], v => { found.set = v; found.show = 60; paintSearch(); }),
+    found.lang === 'en' && pick('Rarity', found.rarity, [['', 'Any rarity'], ...SEARCH.rarities.map(r => [r.id, r.name])], v => { ui.rarity = v; runSearch(); }));
+}
+function tile(c) {
+  return h('li', { class: 'tile' },
+    h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => viewCard(c, true) }, face(c)),
+    h('div', { class: 'foot' }, h('div', { class: 'meta' }, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': ownKey(c) })),
+      h('button', { class: 'add', 'aria-label': `Add ${label(c)} ${numberOf(c)} to binder`, onclick: () => addCard(c) }, icon(I.plus))));
 }
 function paintSearch() {
   const box = $('#results'); if (!box || !found) return;
-  const own = owned(), { cards, sets, lang, show } = found, other = lang === 'ja' ? 'en' : 'ja', otherName = lang === 'ja' ? 'English' : 'Japanese';
+  const { sets, lang, show } = found, inSet = found.cards.some(c => c.set_id === found.set) ? found.set : '';
+  const cards = inSet ? found.cards.filter(c => c.set_id === inSet) : found.cards, rarity = found.rarity && SEARCH.rarities.find(r => r.id === found.rarity);
+  const other = lang === 'ja' ? 'en' : 'ja', otherName = lang === 'ja' ? 'English' : 'Japanese';
+  $('#say').replaceChildren(...sayFound(cards.length).filter(Boolean)); box.classList.remove('busy');
   box.replaceChildren(...[
-    sets.length > 0 && h('p', { class: 'setlinks' }, sets.length > 1 ? 'Sets: ' : 'Set: ', sets.map((s, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, s.name)])),
-    !cards.length && !sets.length && h('p', {}, `No ${lang === 'ja' ? 'Japanese' : 'English'} cards match that.`),
-    cards.length > 0 && h('ul', { class: 'grid' }, cards.slice(0, show).map(c => { const n = own.get(ownKey(c)) || 0; return h('li', { class: 'tile' },
-      h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => viewCard(c, true) }, face(c)),
-      h('div', { class: 'meta' }, h('p', {}, h('b', {}, label(c))), h('p', { class: 'soft small' }, where(c))),
-      h('button', { class: 'btn' + (n ? ' quiet' : ''), 'aria-label': `Add ${label(c)} ${numberOf(c)} to binder`, onclick: () => addCard(c) }, n ? `Have ${n}, add another` : 'Add to binder')); })),
+    sets.length > 0 && h('p', { class: 'setlinks' }, sets.length > 1 ? 'Sets: ' : 'Set: ', sets.slice(0, cards.length ? 4 : 12).map((s, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, s.name)])),
+    filters(inSet),
+    !cards.length && !sets.length && h('p', {}, rarity ? `None of these come in ${rarity.name}.` : JAPANESE ? `No ${lang === 'ja' ? 'Japanese' : 'English'} cards match that.` : 'No cards match that. Check the spelling, or try just the name.'),
+    cards.length > 0 && h('ul', { class: 'grid' }, cards.slice(0, show).map(tile)),
     h('div', { class: 'actions after' },
       cards.length > show && h('button', { class: 'btn', onclick: () => { found.show += 60; paintSearch(); } }, `Show more (${(cards.length - show).toLocaleString()} left)`),
-      !cards.length && h('button', { class: 'btn', onclick: () => { ui.lang = other; mem.set('lang', other); found = null; searchPage(); } }, `Search ${otherName} cards`),
+      JAPANESE && !cards.length && h('button', { class: 'btn', onclick: () => { ui.lang = other; mem.set('lang', other); found = null; searchPage(); } }, `Search ${otherName} cards`),
       h('button', { class: 'btn quiet', onclick: addByHand }, cards.length ? 'Not here? Add it yourself' : 'Add it yourself'))].filter(Boolean));
+  paintOwned();
 }
 // For cards the database doesn't have (many Japanese ones from about 2010 to 2016)
 function addByHand() {
@@ -437,7 +480,10 @@ async function setsPage() {
     const mine = hit.filter(s => have.has(s.id)), rest = hit.filter(s => !have.has(s.id));
     list.replaceChildren(...[mine.length && h('section', {}, h('h2', {}, 'Sets you’ve started'), h('ul', { class: 'setlist' }, mine.map(row))), rest.length && h('section', { class: mine.length ? 'section' : '' }, mine.length > 0 && h('h2', {}, 'All other sets'), h('ul', { class: 'setlist' }, rest.map(row))), !hit.length && h('p', {}, 'No set has that name.')].filter(Boolean));
   };
-  try { sets = await API.sets(lang); if (list.isConnected) paint(); }
+  try {
+    sets = await API.sets(lang); if (list.isConnected) paint();
+    if (lang === 'en' && (await API.freshSets().catch(() => ({}))).changed && list.isConnected) { sets = await API.sets(lang); paint(); }
+  }
   catch { list.replaceChildren(h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.'), h('button', { class: 'btn', onclick: setsPage }, 'Try again')); }
 }
 let setFilter = 'all';
@@ -534,7 +580,7 @@ function render() {
   if (r.name !== 'search') ui.slot = null;
   if (r.name !== 'new') ui.waiting = null;
   if (r.name === 'search') return searchPage();
-  if (r.name === 'sets') return r.b ? setPage(r.a === 'ja' ? 'ja' : 'en', r.b) : setsPage();
+  if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
   if (r.name === 'new') return makePage();

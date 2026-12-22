@@ -5,13 +5,16 @@
   const IMG = 'https://assets.tcgdex.net/';
   const mem = new Map();
 
+  async function ask(path) {
+    const r = await fetch(BASE + path, { signal: AbortSignal.timeout?.(12000) });
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('Card database returned ' + r.status);
+    return r.json();
+  }
   function get(path) {
     if (!mem.has(path)) {
-      const p = fetch(BASE + path).then(r => {
-        if (r.status === 404) return null;
-        if (!r.ok) throw new Error('Card database returned ' + r.status);
-        return r.json();
-      });
+      // Now and then an answer never comes. After 12 seconds, ask once more.
+      const p = ask(path).catch(e => { if (e.name === 'TimeoutError') return ask(path); throw e; });
       mem.set(path, p);
       p.catch(() => mem.delete(path));
     }
@@ -24,9 +27,18 @@
   const isDigital = (lang, setId) => lang === 'en' && /^([A-Z]\d+[a-z]?|P-[A-Z])$/.test(setId);
   const setIdOf = c => c.id.slice(0, c.id.length - c.localId.length - 1);
 
-  async function sets(lang) {                       // newest first
+  async function liveSets(lang) {                   // newest first
     const all = await get(`/${lang}/sets?sort:field=releaseDate&sort:order=DESC`) || [];
     return all.filter(s => !isDigital(lang, s.id));
+  }
+  // The English sets come with the site (js/sets.js), because waiting for the live list made the first search slow.
+  let english = window.SETS;
+  const sets = async lang => lang === 'en' && english || liveSets(lang);
+  // Gets the live list behind the scenes, and says if anything in it is newer than what we had.
+  async function freshSets() {
+    const was = english || [], now = await liveSets('en'), look = all => all.map(s => [s.id, s.cardCount.total, s.logo].join()).sort().join();
+    english = now;
+    return { changed: look(was) !== look(now), newSet: now.some(s => !was.some(x => x.id === s.id)) };
   }
   async function set(lang, id) {
     const s = await get(`/${lang}/sets/${encodeURIComponent(id)}`);
@@ -41,6 +53,24 @@
       set_total: set && set.cardCount && set.cardCount.official || null,
       image: c.image || null,
     };
+  }
+
+  // Any mix of the card list's filters, like { name: 'like:charizard', rarity: 'like:special illustration' }.
+  // The list only has names, numbers and pictures. Rarity can be asked for, but isn't in the answer.
+  async function list(filters) {
+    const p = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
+    const cards = (await get(`/en/cards?${p}`) || []).filter(c => !isDigital('en', setIdOf(c)));
+    const known = async () => new Map((await sets('en')).map(s => [s.id, s]));
+    let set = await known();
+    if (cards.some(c => !set.has(setIdOf(c)))) { await freshSets().catch(() => {}); set = await known(); }       // from a brand-new set
+    return cards.map(c => brief(c, 'en', set.get(setIdOf(c))));
+  }
+  // The code printed on the card, like OBF. Sub-sets share it: BRS:TG is the Trainer Gallery in BRS.
+  const knownCode = code => (window.SETS || []).filter(s => s.code === code.toUpperCase()).map(s => s.id);
+  async function setsByCode(code) {
+    const known = knownCode(code); if (known.length) return known;
+    const found = await get('/en/sets?abbreviation.official=eq:' + encodeURIComponent(code.toUpperCase()));
+    return (found || []).map(s => s.id).filter(id => !isDigital('en', id));
   }
 
   /* ---------- names ---------- */
@@ -101,7 +131,7 @@
     return { probes, fits };
   }
 
-  /* ---------- search ---------- */
+  /* ---------- Japanese search (English search is in search.js) ---------- */
   const tidy = q => q.normalize('NFKC').replace(/[|,*#]/g, ' ').replace(/\s+/g, ' ').trim();
   const num = s => /^\d+$/.test(s) ? String(parseInt(s, 10)) : String(s).toLowerCase();
 
@@ -177,7 +207,19 @@
     return c && { prices: prices(c) };
   }
 
-  const image = (url, quality) => url && url.startsWith(IMG) ? `${url}/${quality}.webp` : null;
+  /* ---------- pictures ---------- */
+  // Links to try, best first. js/pictures.js fills in English cards TCGdex has no picture of. It's looked up here,
+  // each time a card is drawn, so cards that were saved without a picture get one too.
+  function pictures(card, quality) {
+    const links = [], extra = card.lang === 'en' && (window.PICTURES || {})[card.card_id];
+    if (card.image && card.image.startsWith(IMG)) links.push(`${card.image}/${quality}.webp`);
+    if (extra && quality === 'high') links.push(extra.replace(/\.png$/, '_hires.png').replace(/\/small$/, '/large'));
+    if (extra) links.push(extra);
+    return links;
+  }
+  // When the second kind of link is dead, we're sent the back of a card instead of an error.
+  // No real picture has any of these sizes.
+  const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, set, search, details, image, englishHint };
+  window.API = { sets, freshSets, set, list, knownCode, setsByCode, search, details, pictures, isStandIn, englishHint, fold, species };
 })();
