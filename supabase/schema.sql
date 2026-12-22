@@ -36,11 +36,13 @@ create table if not exists public.cards (
   cert text check (cert ~ '^[0-9]{1,14}$'),
   custom_usd numeric check (custom_usd >= 0 and custom_usd < 100000000),
   prices jsonb check (pg_column_size(prices) < 4000),
+  missing boolean not null default false,       -- they still need this card: it only keeps the pocket free
   created_at timestamptz not null default now()
 );
 -- "create table if not exists" skips tables that are already there, so anything added later needs its own line.
 alter table public.binders add column if not exists page_cols smallint not null default 3 check (page_cols between 1 and 5);
 alter table public.binders add column if not exists page_rows smallint not null default 3 check (page_rows between 1 and 5);
+alter table public.cards add column if not exists missing boolean not null default false;
 
 create index if not exists cards_user on public.cards (user_id);
 create index if not exists cards_binder on public.cards (binder_id);
@@ -92,7 +94,7 @@ language sql stable security definer set search_path = '' as $$
     'cards', coalesce((select jsonb_agg(jsonb_build_object(
         'id', c.id, 'card_id', c.card_id, 'lang', c.lang, 'name', c.name, 'number', c.number,
         'set_id', c.set_id, 'set_name', c.set_name, 'set_total', c.set_total, 'image', c.image,
-        'position', c.position, 'finish', c.finish, 'grader', c.grader, 'grade', c.grade)
+        'position', c.position, 'finish', c.finish, 'grader', c.grader, 'grade', c.grade, 'missing', c.missing)
         || case when b.share_values then jsonb_build_object('prices', c.prices, 'custom_usd', c.custom_usd) else '{}'::jsonb end
         order by c.position)
       from public.cards c where c.binder_id = b.id), '[]'::jsonb))

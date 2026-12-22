@@ -9,7 +9,7 @@ const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coar
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
-const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), moving: null, slot: null, waiting: null, query: '', rarity: undefined, ready: false };
+const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), moving: null, slot: null, waiting: null, marking: null, query: '', rarity: undefined, ready: false };
 
 /* ---------- tiny helpers ---------- */
 function h(tag, props = {}, ...kids) {
@@ -28,7 +28,7 @@ function icon(d) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s;
 }
-const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2' };
+const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', check: 'M5 12.500l4.500 4.500L19 7.500' };
 let toastTimer;
 // Each button is [label, what it does, true if it's the main one].
 function toast(text, ...buttons) {
@@ -47,8 +47,10 @@ S.onError = e => { toast('Not saved. ' + plain(e)); render(); };
 const quiet = p => p && p.catch(() => {});       // store.js has already reported it
 const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const eur = n => n.toLocaleString('en-US', { style: 'currency', currency: 'EUR' });
-const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
+const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
+const listed = (words, and = 'and') => words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] || '';
+const wait = ms => new Promise(done => setTimeout(done, ms));
 
 function dialog(title, ...body) {
   sheet.replaceChildren(h('div', { class: 'dlg' }, h('div', { class: 'dlg-head' }, h('h2', { id: 'dlg-t' }, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => sheet.close() }, icon(I.close))), ...body));
@@ -57,7 +59,7 @@ function dialog(title, ...body) {
   sheet.scrollTop = 0;
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
-sheet.addEventListener('close', () => { document.body.append(toastBox); sheet.replaceChildren(); });
+sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheet.replaceChildren(); });      // open: another window took its place already
 function confirmBox(title, text, label, fn, safe) {
   dialog(title, h('p', {}, text), h('div', { class: 'actions' }, h('button', { class: 'btn' + (safe ? '' : ' bad solid'), onclick: async e => { e.currentTarget.disabled = true; await fn(); if (sheet.open) sheet.close(); } }, label), h('button', { class: 'btn quiet', onclick: () => sheet.close() }, 'Cancel')));
 }
@@ -68,8 +70,14 @@ const TINTS = ['#dba58d', '#dcc07a', '#afc286', '#8fbcae', '#98b3d2', '#b3a8cd',
 const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 // now: load it right away, even if it isn't on screen yet
 function face(c, quality = 'low', now) {
-  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(c.set_id === 'manual' ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('div', {}, h('b', {}, c.name), h('i', {}, c.number), h('span', {}, c.set_name)));
-  const links = API.pictures(c, quality); if (!links.length) return blank();
+  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(byHand(c) ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('div', {}, h('b', {}, label(c)), h('i', {}, c.number), h('span', {}, setName(c))));
+  const links = API.pictures(c, quality);
+  if (!links.length) {
+    const el = blank();
+    // Which card it can borrow a picture from is in the card lists. They may not be here yet.
+    if (!byHand(c) && !CARDS.ready(c.lang)) CARDS.load(c.lang).then(() => el.replaceWith(face(c, quality, now)), () => {});
+    return el;
+  }
   // Until the picture is here it's a soft blank card, or the small picture if the big one is on its way.
   const small = quality === 'high' && API.pictures(c, 'low')[0];
   const img = h('img', { class: 'face wait', style: small && { '--small': `url(${JSON.stringify(small)})`, animation: 'none' }, alt: '', loading: now || quality === 'high' ? null : 'lazy', decoding: now ? 'sync' : null, draggable: 'false' });
@@ -79,43 +87,105 @@ function face(c, quality = 'low', now) {
   img.addEventListener('load', () => { if (API.isStandIn(img)) next(); else ready(); });
   next(); return img;
 }
-const label = c => { const en = c.lang === 'ja' ? API.englishHint(c.name) : ''; return en ? `${c.name} (${en})` : c.name; };
-const numberOf = c => c.number + (c.set_total && /^\d+$/.test(c.number) && !/Promos$/.test(c.set_name) ? '/' + c.set_total : '');     // promos have no total on the card
-const where = c => [numberOf(c), c.set_name].filter(Boolean).join(', ');
+// Search results and sets are drawn again a lot. The pictures that were there stay, so nothing flickers.
+let faces = new Map(), oldFaces = new Map();
+const keptFace = c => { const k = ownKey(c), el = oldFaces.get(k) || h('span', { class: 'kept' }, face(c)); faces.set(k, el); return el; };
+// Draws a part of the page again, with whatever make() gives back. You stay where you were, with a keyboard too.
+function refill(box, make) {
+  const all = () => [...box.querySelectorAll('button,a,select,input')], at = all().indexOf(document.activeElement), y = scrollY;
+  oldFaces = faces; faces = new Map(); box.replaceChildren(...make().filter(Boolean));
+  const el = at >= 0 && !box.contains(document.activeElement) && all()[at]; if (el) el.focus({ preventScroll: true });
+  if (scrollY !== y) scrollTo(0, y);
+}
 const byHand = c => c.set_id === 'manual';
-const finishName = k => k.replace(/-/g, ' ').replace('holofoil', 'holo').replace(/^./, m => m.toUpperCase());
-function bestFinish(p) { const k = Object.keys(p && p.usd || {}); return ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil'].find(x => k.includes(x)) || k[0] || null; }
+// Japanese cards go by their English name here, with the Japanese one under it.
+const label = c => c.lang === 'ja' ? (CARDS.get('ja', c.card_id) || {}).en || API.englishHint(c.name) || c.name : c.name;
+const original = c => c.lang === 'ja' && label(c) !== c.name && c.name;
+const setName = c => c.lang === 'ja' && (API.setOf('ja', c.set_id) || {}).name || c.set_name;
+// As it's printed on the card: 4/102, 095/069 or 012/SV-P. English promos have no total on them.
+function numberOf(c) {
+  if (c.lang === 'ja' && /^[a-z]+-P$/i.test(c.set_id)) return c.number && `${c.number}/${c.set_id}`;
+  return c.number + (c.set_total && /^\d+$/.test(c.number) && !/Promos$/.test(c.set_name) ? '/' + String(c.set_total).padStart(c.number.length, '0') : '');
+}
+const where = c => [numberOf(c), setName(c)].filter(Boolean).join(', ');
+// Which version it is: { key, name, shiny } (see js/versions.js)
+function versionOf(c) { const key = VERSIONS.clean(c.finish); return !byHand(c) && CARDS.versions(c).find(v => v.key === key) || { key, name: VERSIONS.name(key), shiny: !!key }; }
+const about = c => label(c) + ', ' + where(c) + (VERSIONS.tag(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '') + (c.missing ? ', still needed' : '');
+// The card whose picture this one borrows, if it does
+const borrowed = c => !byHand(c) && !API.hasPicture(c) && CARDS.twin(c);
+const has = cards => cards.filter(c => !c.missing);
+
+/* ---------- prices ---------- */
 // Some cards only have a euro price. Those are turned into dollars and marked with ≈. Today's rate is asked for
 // the first time one of them shows up.
 let euro = Number(mem.get('euro')) || CONFIG.dollarsPerEuro, asked;
 const freshEuro = () => asked ||= Date.now() - mem.get('euro-at', 0) < 864e5 ? Promise.resolve()
   : API.dollarsPerEuro().then(rate => { mem.set('euro', euro = rate); mem.set('euro-at', Date.now()); paintStats(); }).catch(() => {});
 const money = w => (w.about ? '≈\u00a0' : '') + usd(w.usd);
+// What one version of a card goes for: { usd, eur, tp, cm } (see prices() in js/api.js). Prices that were saved before
+// versions had their own go by TCGplayer's words.
+function priceOf(c, key = VERSIONS.clean(c.finish)) {
+  const p = c.prices; if (!p) return {}; if (p.of) return p.of[key] || {};
+  const old = p.usd || {}, k = key ? [key, key + '-holofoil'] : ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil', ...Object.keys(old)];
+  return { usd: old[k.find(k => old[k])], eur: key ? null : p.eur };
+}
 // In dollars. about: it was turned into dollars. at: when the price is from.
-function worth(c) {
-  if (c.custom_usd != null) return { usd: Number(c.custom_usd), from: 'Your own price' };
-  const p = c.prices; if (!p) return {};
-  const f = c.finish && p.usd && p.usd[c.finish] ? c.finish : bestFinish(p);
-  if (f) return { usd: p.usd[f], from: `TCGplayer price, ${finishName(f).toLowerCase()}, ungraded`, at: p.usd_at || p.at };
-  if (!p.eur) return {};
-  freshEuro(); return { usd: p.eur * euro, about: true, from: `Cardmarket price, ${eur(p.eur)}, ungraded`, at: p.eur_at || p.at };
+function worth(c, key) {
+  if (c.custom_usd != null && key === undefined) return { usd: Number(c.custom_usd), from: 'Your own price' };
+  const p = c.prices, one = priceOf(c, key), kind = VERSIONS.clean(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '';
+  if (one.usd) return { usd: one.usd, from: `TCGplayer price${kind}, ungraded`, at: p.usd_at || p.at };
+  if (!one.eur) return {};
+  freshEuro(); return { usd: one.eur * euro, about: true, from: `Cardmarket price${kind}, ${eur(one.eur)}, ungraded`, at: p.eur_at || p.at };
 }
 function total(cards) {
-  const sum = { usd: 0, about: false }; let none = 0;
-  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd; sum.about ||= !!w.about; } }
-  return { text: money(sum), none };
+  const sum = { usd: 0, about: false }; let none = 0, at = '';
+  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd; sum.about ||= !!w.about; if (w.at > at) at = w.at; } }
+  return { text: money(sum), none, at };
 }
-// A price, the day it's from, and who it's from
+// A price, the day it's from, who it's from, and where to see what's for sale this minute
 function priceBox(c, none) {
-  const el = h('div', {}), paint = () => {
+  const el = h('div', { class: 'prices' }), paint = () => {
     const w = worth(c), on = w.at && day(w.at);
-    el.replaceChildren(...w.usd != null ? [h('p', { class: 'price' }, money(w), on && h('span', { class: 'soft' }, `as of ${on}`)), h('p', { class: 'soft small' }, w.from)] : none ? [h('p', { class: 'soft' }, none)] : []);
+    el.replaceChildren(...[...w.usd != null ? [h('p', { class: 'price' }, money(w), on && h('span', { class: 'soft' }, `as of ${on}`)), h('p', { class: 'soft small' }, w.from)] : none ? [h('p', { class: 'soft' }, none)] : [], !byHand(c) && shops(c)].filter(Boolean));
   };
   paint(); if (worth(c).about) freshEuro().then(paint);
   return el;
 }
+function shops(c) {
+  const { tp, cm } = priceOf(c), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
+  const links = [tp && ['TCGplayer', `https://www.tcgplayer.com/product/${tp}`], cm && ['Cardmarket', `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${cm}`], ['eBay sales', `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1 })}`]].filter(Boolean);
+  return h('p', { class: 'shops small' }, h('span', { class: 'soft' }, 'Right now on'), links.map(([name, href]) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)));
+}
+
+// Prices are kept with each card. TCGdex gets new ones once a day, so a card is looked up again when its prices are more
+// than a day old. A card nobody has a price for is only tried once a week.
+const HOUR = 36e5, since = at => Date.now() - (Date.parse(at) || 0);
+const isStale = c => { if (byHand(c)) return false; const p = c.prices; return !p || !p.of || since(p.at) > HOUR && (p.usd_at || p.eur_at ? since(p.usd_at || p.eur_at) > 24 * HOUR : since(p.at) > 168 * HOUR); };
+const asking = new Set();
+let due = new Map(), working = 0, lookups = 0;
+const updating = cards => working > 0 && cards.some(isStale);
+// Looks up the prices of these cards, before any that were still waiting. At most 500 cards per visit, 6 at a time.
+function wantPrices(cards) {
+  due = new Map([...cards.filter(c => isStale(c) && !asking.has(ownKey(c))).map(c => [ownKey(c), c]), ...due]);
+  while (working < 6 && due.size && lookups < 500) work();
+}
+async function work() {
+  working++;
+  for (let next; (next = due.entries().next().value) && lookups < 500;) {
+    const [key, c] = next; due.delete(key); if (!isStale(c)) continue; lookups++; asking.add(key);
+    try { const p = await API.details(c, true) || { at: new Date().toISOString(), of: {} }; await S.setPrices(c.lang, c.card_id, p); paintSoon(); } catch {}
+    asking.delete(key);
+  }
+  if (!--working) paintSoon();
+}
+let painting = 0;
+const paintSoon = () => { painting ||= setTimeout(() => { painting = 0; paintStats(); }, 400); };
+// Every card someone has, starting with the binder they used last. A card they still need is looked up when they open it.
+const refreshPrices = () => wantPrices(has(S.cards).sort((a, b) => (b.binder_id === ui.binder) - (a.binder_id === ui.binder)));
+
+/* ---------- putting cards in ---------- */
 const ownKey = c => c.lang + ':' + c.card_id;
-const owned = () => { const m = new Map(); for (const c of S.cards) m.set(ownKey(c), (m.get(ownKey(c)) || 0) + 1); return m; };
+const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) m.set(ownKey(c), (m.get(ownKey(c)) || 0) + 1); return m; };
 // The binder new cards go into: the last one used. Null when there are no binders at all.
 const activeBinder = () => S.binders.find(b => b.id === ui.binder) || S.binders[0] || null;
 function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.moving = ui.slot = null; }
@@ -127,54 +197,105 @@ const perPage = size => size.cols * size.rows;
 const sizeText = size => `${size.cols}×${size.rows}`;
 const pageOf = (b, position) => Math.floor(position / perPage(S.size(b)));
 
-function addCard(brief) {
-  const b = activeBinder(), slot = ui.slot; ui.slot = null;
-  if (!b) { ui.waiting = brief; location.hash = '#/new'; return; }      // make a binder first, then this card goes in
+const versionKey = c => ownKey(c) + '|' + VERSIONS.clean(c.finish);
+// Puts cards into a binder. briefs: cards from js/cards.js, with a finish if they aren't the regular version.
+// A card the binder was still missing takes the pocket that was kept free for it.
+function put(b, briefs, slot) {
+  const needed = new Map(), fresh = [], filled = [];
+  if (briefs.length > 1 || slot == null) for (const c of S.inBinder(b.id)) if (c.missing && !needed.has(versionKey(c))) needed.set(versionKey(c), c);
+  for (const c of briefs) { const spot = needed.get(versionKey(c)); if (spot) { needed.delete(versionKey(c)); filled.push(spot); } else fresh.push(c); }
+  const { cards, saved } = fresh.length ? S.addCards(b.id, fresh, slot) : { cards: [] }, ids = filled.map(c => c.id); quiet(saved);
+  if (ids.length) quiet(S.updateCards(ids, { missing: false }));
+  const all = [...filled, ...cards]; wantPrices(all);
+  return { all, filled, undo() { if (cards.length) quiet(S.removeCards(cards.map(c => c.id))); if (ids.length) quiet(S.updateCards(ids, { missing: true })); } };
+}
+// Puts cards into the binder in use, and says so.
+function addCards(briefs) {
+  const b = activeBinder(), slot = ui.slot, one = briefs.length === 1, from = location.hash; ui.slot = null;
+  if (!b) { ui.waiting = briefs; location.hash = '#/new'; return; }      // make a binder first, then these go in
   if (route().name === 'search') remember();
-  const { card, saved } = S.addCard(b.id, brief, slot), page = pageOf(b, card.position), undo = ['Undo', () => { quiet(S.removeCard(card.id)); redraw(); }];
-  keepPage(b.id, page);
-  if (slot == null) { redraw(); toast(`Added to ${b.name}, page ${page + 1}`, undo); }
-  else {          // they tapped a pocket, so go back to it and offer the next empty one
+  const { all, filled, undo } = put(b, briefs, slot), at = all.map(c => pageOf(b, c.position)), first = Math.min(...at), last = Math.max(...at), takeBack = ['Undo', () => { undo(); redraw(); }];
+  keepPage(b.id, first); stopPicking();
+  if (one && slot != null) {          // they tapped a pocket, so go back to it and offer the next empty one
     location.hash = '#/binder/' + b.id;
-    toast('Added', undo, ['Fill the next one', () => { ui.slot = S.freeSlot(b.id, card.position + 1); location.hash = '#/search'; }, true]);
+    return toast('Added', takeBack, ['Fill the next one', () => { ui.slot = S.freeSlot(b.id, all[0].position + 1); location.hash = from; }, true]);
   }
-  quiet(saved.then(() => refreshPrice([card])));
-  return card;
+  redraw();
+  const page = `page${first === last ? '' : 's'} ${first + 1}${first === last ? '' : ` to ${last + 1}`}`;
+  if (one) return toast(filled.length ? `Got it. It was still missing from ${b.name}, ${page}` : `Added to ${b.name}, ${page}`, takeBack);
+  toast(`Added ${plural(all.length, 'card')} to ${b.name}, ${page}`, takeBack, ['Open binder', () => { location.hash = '#/binder/' + b.id; }, true]);
 }
 
 // Search results stay put when a card is added. Only the "You have 2" lines change.
-const redraw = () => route().name === 'search' ? paintOwned() : render();
+const redraw = () => { const { name, b } = route(); if (name === 'search') $('.pickbar') ? paintSearch() : paintOwned(); else if (name === 'sets' && b && paintSet) paintSet(); else render(); };
 function paintOwned() { const own = owned(); for (const el of document.querySelectorAll('[data-own]')) { const n = own.get(el.dataset.own); el.textContent = n ? `You have ${n}` : ''; } }
 
-/* Prices are kept with each card and refreshed about once a day. */
-async function refreshPrice(cards, fresh) {
-  const groups = new Map();
-  for (const c of cards) if (!byHand(c)) (groups.get(ownKey(c)) || groups.set(ownKey(c), []).get(ownKey(c))).push(c);
-  const queue = [...groups.values()]; let changed = false;
-  await Promise.all(Array.from({ length: 4 }, async () => {
-    for (let g; (g = queue.shift());) {
-      try {
-        const d = await API.details(g[0].lang, g[0].card_id, fresh); if (!d) continue;
-        for (const c of g) if (S.cards.some(x => x.id === c.id)) { await S.updateCard(c.id, { prices: d.prices }); changed = true; }
-      } catch {}
-    }
-  }));
-  if (changed) paintStats();
+/* ---------- picking many cards ---------- */
+// On a set's page and in search results: tap every card you want, then add them all in one go.
+// finish: the version being picked. picks: "en:swsh7-215|reverse-holofoil" -> the card, with that finish
+const many = { on: false, finish: '', picks: new Map(), last: null, order: new Map() };
+const pickKey = c => ownKey(c) + '|' + many.finish;
+function stopPicking() { Object.assign(many, { on: false, finish: '', last: null }); many.picks.clear(); }
+const pick = (c, on) => { if (on) many.picks.set(pickKey(c), { ...c, finish: many.finish || null }); else many.picks.delete(pickKey(c)); };
+// The versions these cards come in: [{ key, level, name, n }], the most common first
+function kinds(cards) {
+  const m = new Map(); for (const c of cards) for (const v of CARDS.versions(c)) if (v.level < 4) { const k = m.get(v.key) || { key: v.key, level: v.level, name: v.key ? v.name : 'Regular', n: 0 }; k.n++; m.set(v.key, k); }
+  return [...m.values()].sort((a, b) => !b.key - !a.key || b.n - a.n);
 }
-function refreshStale() {
-  const old = Date.now() - 864e5;
-  const stale = S.cards.filter(c => !byHand(c) && (!c.prices || Date.parse(c.prices.at) < old)).slice(0, 100);
-  if (stale.length) refreshPrice(stale, true);
+// While picking a certain version, only the cards that have it
+function pickable(cards) {
+  const come = () => cards.filter(c => !many.finish || CARDS.versions(c).some(v => v.key === many.finish)); if (!many.on) return cards;
+  if (!come().length) many.finish = ''; return come();
+}
+// Do they have this card? While picking a certain version, only that version counts.
+function gotten() { const own = owned(), exact = many.on && many.finish ? new Set(has(S.cards).map(versionKey)) : null; return c => exact ? exact.has(pickKey(c)) : own.has(ownKey(c)); }
+const pickButton = paint => h('button', { class: 'btn quiet', onclick: () => { if (many.on) stopPicking(); else many.on = true; paint(); } }, many.on ? 'Cancel' : 'Add many');
+// While picking: which version, and all of them at once, minus the ones they have already. cards: the ones on the page
+// now. all: before picking a version.
+function pickTools(cards, all, paint) {
+  if (!many.on) return null;
+  const list = kinds(all), got = gotten(), lack = cards.filter(c => !got(c)), some = lack.length > 0 && lack.length < cards.length, those = some ? lack : cards;
+  const every = those.length > 0 && those.every(c => many.picks.has(pickKey(c)));
+  return [list.length > 1 && h('select', { 'aria-label': 'Version', onchange: e => { many.finish = e.target.value; many.last = null; paint(); } }, list.map(v => h('option', { value: v.key, selected: v.key === many.finish }, `${v.name} (${v.n.toLocaleString()})`))),
+    h('button', { class: 'btn quiet', disabled: !cards.length, onclick: () => { for (const c of every ? cards : those) pick(c, !every); paint(); } }, every ? 'Pick none' : some ? `Pick the ${those.length.toLocaleString()} you don’t have` : `Pick all ${those.length.toLocaleString()}`)];
+}
+// A card you can pick. With a computer, hold Shift to pick everything in between.
+function pickTile(c, cards, caption) {
+  return h('li', { class: 'tile', 'data-pick': pickKey(c) }, h('button', { class: 'open', role: 'checkbox', 'aria-label': `${label(c)}, ${where(c)}`, onclick: e => {
+    const i = cards.indexOf(c), from = e.shiftKey && many.last != null ? many.last : i, on = !many.picks.has(pickKey(c));
+    for (let k = Math.min(i, from); k <= Math.max(i, from); k++) pick(cards[k], on);
+    many.last = i; paintPicks();
+  } }, keptFace(c), h('span', { class: 'tick' }, icon(I.check))), caption);
+}
+// What's picked, in the order it's on the page, whatever order it was tapped in. Versions of a card go together.
+function picked() {
+  const at = c => many.order.get(ownKey(c)) ?? 1e6, nth = c => CARDS.versions(c).findIndex(v => v.key === VERSIONS.clean(c.finish));
+  return [...many.picks.values()].sort((a, b) => at(a) - at(b) || nth(a) - nth(b));
+}
+// The bar at the bottom: where they go, and how many. all: every card on the page
+function pickBar(all) {
+  if (!many.on) return null;
+  many.order = new Map(all.map((c, i) => [ownKey(c), i]));
+  return h('div', { class: 'pickbar' }, target(), h('button', { class: 'btn', 'data-picked': true, onclick: () => addCards(picked()) }));
+}
+function paintPicks() {
+  for (const el of document.querySelectorAll('[data-pick]')) { const on = many.picks.has(el.dataset.pick); el.classList.toggle('picked', on); el.firstElementChild.setAttribute('aria-checked', String(on)); }
+  const add = $('[data-picked]'), n = many.picks.size; if (add) { add.disabled = !n; add.textContent = n ? `Add ${plural(n, 'card')}` : 'Add cards'; }
 }
 
 /* ---------- binder ---------- */
 let pages = null;          // the pages on screen (see js/motion.js)
+// o.marking: tapping a card says if they have it. o.mixed: there are Japanese and English cards in this binder.
 function pocket(c, pos, o) {
-  const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
-  if (o.readOnly) {
-    if (!c) return h('div', { class: 'pocket' });
-    return h('button', { ...props, 'aria-label': `${label(c)}, ${where(c)}`, onclick: () => viewCard(c) }, face(c, o.quality, true), gradeTag(c));
-  }
+  const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
+  const tag = c && [o.mixed && c.lang === 'ja' && 'JP', VERSIONS.tag(c.finish)].filter(Boolean).join(' ');
+  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag)];
+  if (!c && (o.readOnly || o.marking)) return h('div', { class: 'pocket' });
+  if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
+  if (o.marking) return h('button', { ...props, role: 'checkbox', 'aria-checked': String(!c.missing), 'aria-label': about({ ...c, missing: false }), onclick: e => {
+    const got = !!c.missing, el = e.currentTarget; quiet(S.updateCards([c.id], { missing: !got }));
+    el.classList.toggle('missing', !got); el.setAttribute('aria-checked', String(got)); wantPrices(has([c])); paintStats();
+  } }, inside, h('span', { class: 'tick' }, icon(I.check)));
   const drag = {
     ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
     ondragleave: e => e.currentTarget.classList.remove('drop'),
@@ -185,18 +306,15 @@ function pocket(c, pos, o) {
     if (c) return editCard(c);
     ui.slot = pos; location.hash = '#/search';
   };
-  const nth = pos % perPage(o.size) + 1;
-  const name = ui.moving ? `Move here, pocket ${nth}` : c ? `${label(c)}, ${where(c)}` : `Add a card to pocket ${nth}`;
+  const nth = pos % perPage(o.size) + 1, name = ui.moving ? `Move here, pocket ${nth}` : c ? about(c) : `Add a card to pocket ${nth}`;
   return h('button', { ...props, ...drag, 'aria-label': name, onclick: click, draggable: c ? 'true' : null,
-    ondragstart: c && (e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; }) },
-    c ? [face(c, o.quality, true), gradeTag(c)] : h('span', { class: 'plus' }, icon(I.plus)));
+    ondragstart: c && (e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; }) }, inside || h('span', { class: 'plus' }, icon(I.plus)));
 }
-const gradeTag = c => c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || ''));
 function move(id, pos) {
   const c = S.cards.find(x => x.id === id), from = c.position, other = S.inBinder(c.binder_id).find(x => x.position === pos); ui.moving = null;
   if (pos !== from) {
     quiet(S.moveCard(id, pos));
-    toast(other ? `Swapped ${c.name} and ${other.name}` : `Moved ${c.name}`, ['Undo', () => { quiet(S.moveCard(id, from)); render(); }]);
+    toast(other ? `Swapped ${label(c)} and ${label(other)}` : `Moved ${label(c)}`, ['Undo', () => { quiet(S.moveCard(id, from)); render(); }]);
   }
   render();
 }
@@ -210,7 +328,7 @@ function book(b, cards, o) {
   let at = Math.min(Math.floor(o.page() / step) * step, count - step); if (at < 0) at = 0;
   o.setPage(Math.max(at, Math.min(o.page(), at + step - 1)));
   // Big pockets on sharp screens need the big pictures.
-  const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
+  const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), mixed: new Set(cards.map(c => c.lang)).size > 1, quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
   const made = new Map(), make = p => h('div', { class: 'sheet' }, Array.from({ length: n }, (_, i) => pocket(byPos.get(p * n + i), p * n + i, how)));
   const page = p => made.get(p) || made.set(p, make(p)).get(p), blank = () => h('div', { class: 'sheet' }, Array.from({ length: n }, () => h('div', { class: 'pocket' })));
   const halves = Array.from({ length: step }, () => h('div', { class: 'half' }));
@@ -236,39 +354,56 @@ function book(b, cards, o) {
   pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: p => { at = p; o.setPage(p); show(); dropOffer(); } });
   return h('div', { class: 'reader' }, prev, el, next, counter);
 }
+// "23 of 161 cards"
+const howMany = cards => (has(cards).length < cards.length ? `${has(cards).length.toLocaleString()} of ` : '') + plural(cards.length, 'card');
+// How many cards and what they're worth. full: there's room to say how new the prices are.
 function stats(cards, full) {
-  const t = total(cards);
-  return [h('span', { class: 'soft' }, plural(cards.length, 'card') + (t.none && full ? `, ${t.none} without a price` : '')), cards.length ? h('b', {}, t.text) : ''];
+  const mine = has(cards), t = total(mine), late = updating(mine);
+  return [h('span', { class: 'soft' }, howMany(cards) + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), mine.length > t.none && h('b', {}, t.text),
+    full && (late || t.at) && h('span', { class: 'soft small' }, late ? 'Updating prices…' : `Prices from ${day(t.at)}`)].filter(Boolean);
 }
 function paintStats() {
-  for (const box of document.querySelectorAll('[data-stats]')) {
-    box.replaceChildren(...stats(S.inBinder(box.dataset.stats), box.dataset.full));
-  }
-  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = total(cards).text; }
+  for (const box of document.querySelectorAll('[data-stats]')) box.replaceChildren(...stats(S.inBinder(box.dataset.stats), 'full' in box.dataset));
+  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = total(has(cards)).text; }
 }
 const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
-  const cards = S.inBinder(b.id);
+  const cards = S.inBinder(b.id), marking = ui.marking === b.id && cards.length > 0;
   if (ui.moving && !S.cards.some(c => c.id === ui.moving)) ui.moving = null;
   const moving = S.cards.find(c => c.id === ui.moving);
   main.replaceChildren(
     ...[h('div', { class: 'binder-head' }, back('#/', 'All binders'),
       h('div', { class: 'head-actions' }, h('a', { class: 'btn quiet', href: '#/edit/' + b.id }, 'Edit'), h('button', { class: 'btn quiet', onclick: () => shareBinder(b) }, 'Share')),
       h('div', { class: 'title' }, h('h1', {}, b.name), h('div', { class: 'stats', 'data-stats': b.id, 'data-full': true }))),
+    marking && markBar(b, cards),
     moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
-    book(b, cards, { page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
+    book(b, cards, { marking, page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
+    has(cards).length < cards.length && !marking && h('p', { class: 'hint' }, h('button', { class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark the cards you have')),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
-  paintStats();
+  wantPrices(has(cards)); paintStats();
+}
+// For binders of a whole set: tap a card to say you have it, or that you still need it.
+function startMarking(b) { ui.marking = b.id; ui.moving = null; if (route().name === 'binder') render(); else location.hash = '#/binder/' + b.id; }
+function markBar(b, cards) {
+  const step = wide.matches ? 2 : 1, n = perPage(S.size(b)) * step;
+  const flip = list => {
+    const got = list.some(c => c.missing), ids = list.filter(c => !!c.missing === got).map(c => c.id); if (!ids.length) return;
+    quiet(S.updateCards(ids, { missing: !got })); render();
+    toast(`${plural(ids.length, 'card')} marked as ${got ? 'yours' : 'still needed'}`, ['Undo', () => { quiet(S.updateCards(ids, { missing: got })); render(); }]);
+  };
+  return h('div', { class: 'note marking' }, h('p', {}, 'Tap the cards you have. The rest stay faded.'), h('div', { class: 'actions' },
+    h('button', { class: 'btn quiet', onclick: () => { const at = Math.floor(pageAt(b.id) / step) * n; flip(cards.filter(c => c.position >= at && c.position < at + n)); } }, step > 1 ? 'Both pages' : 'Whole page'),
+    h('button', { class: 'btn quiet', onclick: () => flip(cards) }, 'Every card'), h('button', { class: 'btn', onclick: () => { ui.marking = null; render(); } }, 'Done')));
 }
 
 /* ---------- shelf ---------- */
 // A closed binder: its material, the first card showing through a window, and a paper strip around it.
 // Thicker with more pages in use, and shaped like its pages.
 function cover(b, cards = S.inBinder(b.id)) {
-  const size = S.size(b), used = cards.length ? pageOf(b, cards.at(-1).position) + 1 : 0;
+  const size = S.size(b), used = cards.length ? pageOf(b, cards.at(-1).position) + 1 : 0, front = has(cards)[0] || cards[0];
   return h('span', { class: 'cover ' + material(b.color), style: { '--cover': b.color, '--shape': Math.min(.98, Math.max(.64, .735 * size.cols / size.rows)), '--thick': Math.min(8, 2 + Math.ceil(used / 2)) } },
-    h('span', { class: 'window', 'aria-hidden': 'true' }, cards.length > 0 && face(cards[0], 'low', true)),
+    h('span', { class: 'window', 'aria-hidden': 'true' }, front && face(front, 'low', true)),
     h('span', { class: 'strip' }, h('b', {}, b.name || 'Your binder'), h('span', { class: 'stats', 'data-stats': b.id }, stats(cards))));
 }
 const chip = b => h('i', { class: 'chip ' + material(b.color), style: { '--cover': b.color } });
@@ -294,28 +429,105 @@ function guestNote() {
 /* ---------- make or edit a binder ---------- */
 const SIZES = [{ cols: 1, rows: 1 }, { cols: 2, rows: 2 }, { cols: 3, rows: 3 }, { cols: 4, rows: 3 }, { cols: 4, rows: 4 }];
 const miniPage = (size, inside) => h('span', { class: 'mini', 'aria-hidden': 'true', style: { '--c': size.cols, '--r': size.rows } }, Array.from({ length: perPage(size) }, (_, i) => h('i', {}, inside && inside(i))));
-function makePage(b) {
+const option = (name, on, title, side, note, go) => h('label', { class: 'option' }, h('input', { type: 'radio', name, checked: on, onchange: go }), h('b', {}, title), side && h('span', { class: 'soft' }, side), note && h('span', { class: 'soft small' }, note));
+
+// Every set in a list, to choose one from
+function chooseSet(done) {
+  const list = h('div', { class: 'setpick' }), box = h('input', { type: 'search', placeholder: 'Set name or code', 'aria-label': 'Set name or code', autocomplete: 'off', oninput: () => paint() });
+  const paint = () => {
+    const lang = ui.lang, hit = API.findSets(lang, box.value).filter(s => !CARDS.ready(lang) || CARDS.inSet(lang, s.id).length);
+    list.replaceChildren(...hit.map(s => h('button', { type: 'button', class: 'pick', onclick: () => { sheet.close(); done(lang, s.id); } }, logo(s), h('span', {}, h('b', {}, s.name), h('span', { class: 'soft small' }, setNote(lang, s))))), hit.length ? '' : h('p', {}, 'No set has that name.'));
+  };
+  const draw = () => { dialog('Which set?', h('div', { class: 'toolbar' }, langSwitch(draw), box), list); paint(); if (!coarse.matches) box.focus(); };
+  draw();
+}
+
+// Filling a new binder with a whole set. fill: { lang, id, extra: with the smaller sets that come inside it, level }
+const LEVELS = [, 'One of each card', 'Master set', 'Grandmaster set'];
+const cardsOf = fill => [API.setOf(fill.lang, fill.id), ...fill.extra ? API.subsets(fill.lang, API.setOf(fill.lang, fill.id)) : []].flatMap(s => CARDS.inSet(fill.lang, s.id));
+// Each card with its versions next to it, up to a level (see js/versions.js): 1 is one of each card, 2 adds the reverse
+// holos and patterns, 3 every other version.
+const upTo = (level, cards) => cards.flatMap(c => CARDS.versions(c).filter(v => v.level <= level).map(v => ({ ...c, finish: v.key || null })));
+// Only the levels that make a difference: [{ level, n, adds }]
+function levelsOf(cards) {
+  const all = kinds(cards).filter(k => k.key), out = [];
+  for (const level of [1, 2, 3]) {
+    const n = upTo(level, cards).length, names = all.filter(k => k.level === level).map(k => VERSIONS.words(k.key)), more = names.length - 3;
+    if (!out.length || n > out.at(-1).n) out.push({ level, n, adds: names.length ? `Adds ${listed(more > 1 ? [...names.slice(0, 3), `${more} more kinds`] : names)}` : '' });
+  }
+  return out;
+}
+// The cards someone already has, for a list of cards: its place in the list -> their card
+function already(cards) {
+  const mine = new Map(), out = new Map();
+  for (const c of has(S.cards)) { const k = versionKey(c); if (mine.has(k)) mine.get(k).push(c); else mine.set(k, [c]); }
+  cards.forEach((c, i) => { const one = (mine.get(versionKey(c)) || []).shift(); if (one) out.set(i, one); });
+  return out;
+}
+
+// b: the binder to edit, or nothing for a new one. lang and setId: a set to fill it with.
+function makePage(b, lang, setId) {
   const was = S.size(b || {}), preset = SIZES.some(z => sizeText(z) === sizeText(was));
   const look = { name: b ? b.name : '', color: b ? b.color : COVERS[(S.binders.length + 3) % 7][0], ...was };
-  let custom = !preset;
+  let custom = !preset, whole = false, fill = null, cards = [], ours = '';       // cards: what goes in from the start. ours: the name we filled in ourselves
   const count = b ? S.inBinder(b.id).length : 0, waiting = !b && ui.waiting;
-  const preview = h('div', { class: 'preview', 'aria-hidden': 'true' }), warning = h('p', { class: 'soft small', role: 'status' }), sizes = h('div', { class: 'sizes' }), sides = h('div', { class: 'sides' });
+  const preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), warning = h('p', { class: 'soft small', role: 'status' }), sizes = h('div', { class: 'sizes' }), sides = h('div', { class: 'sides' }), go = h('button', { class: 'btn' });
   const resized = () => count > 0 && sizeText(look) !== sizeText(was);
+  const paintCover = () => preview.firstElementChild.replaceWith(cover({ ...look, id: b && b.id, page_cols: look.cols, page_rows: look.rows }, cards.length ? cards : undefined));
   const paint = () => {
-    preview.replaceChildren(cover({ ...look, id: b && b.id, page_cols: look.cols, page_rows: look.rows }), miniPage(look));
+    paintCover(); preview.lastElementChild.replaceWith(miniPage(look, i => cards[i] && face(cards[i], 'low', true)));
     warning.textContent = resized() ? `Your ${plural(count, 'card')} will move to different pockets.` : '';
     sides.hidden = !custom;
     const own = sizes.querySelector('[data-custom]'); if (own) own.replaceChildren(miniPage(custom ? look : { cols: 5, rows: 3 }));
+    go.disabled = !!(whole && fill && !fill.failed && !CARDS.ready(fill.lang));
+    go.textContent = b ? 'Save changes' : cards.length ? `Make binder with ${plural(cards.length, 'card')}` : 'Make binder';
   };
-  const option = (value, on, picture, title, note) => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value, checked: on, onchange: () => {
+  const size = (value, on, picture, title, note) => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value, checked: on, onchange: () => {
     custom = value === 'custom';
     if (!custom) [look.cols, look.rows] = value.split('×').map(Number);
     fillSides(); paint();
   } }), picture, h('b', {}, title), note && h('span', { class: 'soft small' }, note));
-  sizes.append(...SIZES.map(z => option(sizeText(z), !custom && sizeText(z) === sizeText(was), miniPage(z), sizeText(z), perPage(z) + '-pocket')),
-    option('custom', custom, h('span', { 'data-custom': true }), 'Custom', '1 to 5 each way'));
+  sizes.append(...SIZES.map(z => size(sizeText(z), !custom && sizeText(z) === sizeText(was), miniPage(z), sizeText(z), perPage(z) + '-pocket')),
+    size('custom', custom, h('span', { 'data-custom': true }), 'Custom', '1 to 5 each way'));
   const fillSides = () => sides.replaceChildren(...[['cols', 'Across'], ['rows', 'Down']].map(([k, t]) => h('div', { class: 'side-row' }, h('span', { id: 'side-' + k }, t), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'side-' + k },
     [1, 2, 3, 4, 5].map(n => h('button', { type: 'button', 'aria-pressed': String(look[k] === n), onclick: () => { look[k] = n; fillSides(); paint(); sides.querySelectorAll('.seg')[k === 'cols' ? 0 : 1].children[n - 1].focus(); } }, n))))));
+
+  // A whole set: which one, which versions of its cards, and if they're all here already
+  const setPart = h('div', { class: 'fields' }), moving = h('div');
+  async function useSet(lang, id) {
+    const s = API.setOf(lang, id); if (!s) return;
+    whole = true; fill = { lang, id, extra: true, level: 1, have: false, move: null };
+    if (!look.name.trim() || look.name === ours) form.elements.name.value = look.name = ours = s.name.slice(0, 60);
+    drawSet(); if (CARDS.ready(lang)) return;
+    const loaded = await CARDS.load(lang).then(() => true, () => false);
+    if (fill && fill.id === id && form.isConnected) { fill.failed = !loaded; drawSet(); }
+  }
+  const recount = () => {
+    cards = whole && fill && CARDS.ready(fill.lang) ? upTo(fill.level, cardsOf(fill)).map((c, position) => ({ ...c, position })) : [];
+    const here = cards.length ? [...already(cards).values()] : [], mine = here.length, sets = new Set(cards.map(c => c.set_id));
+    // Did they start this set in a binder of its own? Then those cards come along, unless they say no.
+    if (fill) fill.come = mine > 0 && (fill.move ?? (mine < cards.length && [...new Set(here.map(c => c.binder_id))].every(id => S.inBinder(id).every(c => c.lang === fill.lang && sets.has(c.set_id)))));
+    moving.replaceChildren(...mine ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: fill.come, onchange: e => { fill.move = fill.come = e.target.checked; } }), h('span', {}, mine === 1 ? 'Move in the one you already have' : `Move in the ${mine.toLocaleString()} you already have`, h('span', { class: 'soft small' }, mine === 1 ? 'It leaves the binder it’s in now.' : 'They leave the binders they’re in now.')))] : []);
+    paint();
+  };
+  function drawSet() {
+    setPart.hidden = !whole; for (const el of form.querySelectorAll('[name=whole]')) el.checked = (el.value === 'set') === whole;
+    if (!fill) setPart.replaceChildren(h('div', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => chooseSet(useSet) }, 'Pick a set')));
+    else {
+      const s = API.setOf(fill.lang, fill.id), inside = API.subsets(fill.lang, s), ready = CARDS.ready(fill.lang), levels = ready ? levelsOf(cardsOf(fill)) : [];
+      if (levels.length) fill.level = levels.filter(x => x.level <= fill.level).at(-1).level;
+      setPart.replaceChildren(...[h('button', { type: 'button', class: 'target setbtn', onclick: () => chooseSet(useSet) }, logo(s), h('span', {}, h('b', {}, s.name), h('span', { class: 'soft small' }, setNote(fill.lang, s))), h('u', {}, 'Change')),
+        !ready && (fill.failed ? h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection, then pick the set again.') : h('p', { class: 'soft' }, 'Loading the cards…')),
+        ready && !levels[0].n && h('p', {}, 'There’s no list of the cards in this set yet. Pick another one, or start with an empty binder.'),
+        inside.length > 0 && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'extra', checked: fill.extra, onchange: e => { fill.extra = e.target.checked; drawSet(); setPart.querySelector('[name=extra]').focus(); } }), `With the ${listed(inside.map(x => x.name.replace(s.name + ' ', '')))} (${plural(inside.reduce((n, x) => n + x.cardCount.total, 0), 'card')})`),
+        levels.length === 1 && levels[0].n > 0 && h('p', { class: 'soft small' }, 'The card data has just one version of each of these, so this is the whole grandmaster set.'),
+        levels.length > 1 && h('fieldset', {}, h('legend', {}, 'Which cards?'), h('div', { class: 'options' }, levels.map(x => option('level', x.level === fill.level, LEVELS[x.level], x.n.toLocaleString(), x.adds, () => { fill.level = x.level; recount(); }))),
+          cardsOf(fill).some(c => CARDS.versions(c).some(v => v.level > 3)) && h('p', { class: 'soft small' }, 'Jumbo cards, misprints and tournament prizes are left out.')),
+        h('fieldset', {}, h('legend', {}, 'Do you have them all?'), h('div', { class: 'options two' }, option('have', !fill.have, 'Still collecting', null, 'Cards start faded. Tap the ones you have.', () => { fill.have = false; }), option('have', fill.have, 'I have them all', null, 'Every card counts as yours.', () => { fill.have = true; }))), moving].filter(Boolean));
+    }
+    recount();
+  }
+
   const save = () => {
     const row = { name: look.name.trim(), color: look.color, page_cols: look.cols, page_rows: look.rows };
     if (b) {
@@ -324,26 +536,40 @@ function makePage(b) {
       quiet(S.updateBinder(b.id, row)); location.hash = '#/binder/' + b.id; return;
     }
     const { binder, saved } = S.addBinder(row); quiet(saved);
-    useBinder(binder.id); ui.waiting = null; location.hash = '#/binder/' + binder.id;
-    if (waiting) addCard(waiting);
+    useBinder(binder.id); ui.waiting = null;
+    if (cards.length) {
+      const mine = fill.come ? already(cards) : new Map(), rest = cards.filter((_, i) => !mine.has(i)).map(c => ({ ...c, missing: !fill.have }));
+      if (mine.size) quiet(S.placeCards(binder.id, [...mine].map(([i, c]) => [c.id, i])));
+      if (rest.length) quiet(S.addCards(binder.id, rest).saved);
+      if (!fill.have) ui.marking = binder.id;
+    }
+    if (waiting) put(binder, waiting);
+    location.hash = '#/binder/' + binder.id;
   };
   const form = h('form', { class: 'make', onsubmit: e => {
-    e.preventDefault(); if (!look.name.trim()) return form.elements.name.focus();
+    e.preventDefault(); if (whole && !cards.length) return chooseSet(useSet); if (!look.name.trim()) return form.elements.name.focus();
     if (!resized()) return save();
     const pages = size => plural(Math.floor(S.inBinder(b.id).at(-1).position / perPage(size)) + 1, 'page');
     confirmBox(`Change to ${sizeText(look)} pages?`, `Your ${plural(count, 'card')} will stay in the same order but move to different pockets, from ${pages(was)} to ${pages(look)}. You can change the size back later.`, 'Change page size', save, true);
   } },
     preview,
     h('div', { class: 'fields' },
-      h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, placeholder: '30th Celebration', autocomplete: 'off', oninput: e => { look.name = e.target.value; paint(); } })),
+      !b && h('fieldset', {}, h('legend', {}, 'What goes in it?'), h('div', { class: 'options two' },
+        option('whole', true, 'My own cards', null, 'Starts empty. You add them.', () => { whole = false; drawSet(); }),
+        option('whole', false, 'A whole set', null, 'The pages fill themselves.', () => { whole = true; drawSet(); if (!fill) chooseSet(useSet); }))),
+      !b && setPart,
+      h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, placeholder: '30th Celebration', autocomplete: 'off', oninput: e => { look.name = e.target.value; paintCover(); } })),
       h('fieldset', {}, h('legend', {}, 'Page size, across × down'), sizes, sides, warning),
-      h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paint(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
-      h('div', { class: 'actions' }, h('button', { class: 'btn' }, b ? 'Save changes' : 'Make binder'),
+      h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paintCover(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
+      h('div', { class: 'actions' + (b ? '' : ' stick') }, go, count > 0 && h('button', { type: 'button', class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark which cards you have'),
         b && h('button', { type: 'button', class: 'btn bad', onclick: () => confirmBox(`Delete ${b.name}?`, count ? `This removes the binder and the ${plural(count, 'card')} in it. It can’t be undone.` : 'This binder is empty. It can’t be undone.', 'Delete binder', async () => { await quiet(S.removeBinder(b.id)); keepPage(b.id); mem.set('emptied', '1'); location.hash = '#/'; }) }, 'Delete binder'))));
-  fillSides(); paint();
+  form.querySelectorAll('[name=whole]').forEach((el, i) => { el.value = i ? 'set' : 'own'; });
+  fillSides(); if (b) paint(); else drawSet();
   main.replaceChildren(...[(b || S.binders.length > 0) && back(b ? '#/binder/' + b.id : '#/', b ? 'Back to binder' : 'All binders'),
     h('h1', {}, b ? 'Edit binder' : S.binders.length ? 'New binder' : mem.get('emptied') ? 'Your shelf is empty' : 'Make your first binder'),
-    waiting ? h('p', { class: 'soft' }, `${label(waiting)} will go in first.`) : !b && !S.binders.length && h('p', { class: 'soft' }, mem.get('emptied') ? 'Make a new binder to start again.' : 'Give it a name, pick a page size and a cover, then fill it with cards.'), form].filter(Boolean));
+    waiting ? h('p', { class: 'soft' }, waiting.length === 1 ? `${label(waiting[0])} will go in first.` : `Your ${plural(waiting.length, 'card')} will go in first.`)
+      : !b && !S.binders.length && h('p', { class: 'soft' }, mem.get('emptied') ? 'Make a new binder to start again.' : 'Start empty and add your own cards, or pick a set and the pages fill themselves.'), form].filter(Boolean));
+  if (setId) useSet(lang === 'ja' && JAPANESE ? 'ja' : 'en', setId);
 }
 const home = () => location.href.split(/[?#]/)[0];
 function shareBinder(b) {
@@ -363,14 +589,42 @@ function shareBinder(b) {
 
 /* ---------- card windows ---------- */
 // The big card. Drag it to tilt it. Holo cards also get a foil shine.
-function art(c) { const el = h('div', { class: 'art' }, h('div', { class: 'leans' }, face(c, 'high'), h('span', { class: 'foil' }))); MOTION.tilt(el); return el; }
-const isHolo = finish => /holofoil/.test(finish || '');
-async function shine(el, c) {
-  const finish = c.finish || bestFinish(c.prices);
-  el.classList.toggle('shiny', finish ? isHolo(finish) : !byHand(c) && !!(await API.details(c.lang, c.card_id).catch(() => null) || {}).holo);
+const shine = (el, c) => el.classList.toggle('shiny', versionOf(c).shiny);
+function art(c) { const el = h('div', { class: 'art' }, h('div', { class: 'leans' }, face(c, 'high'), h('span', { class: 'foil' }))); shine(el, c); MOTION.tilt(el); return el; }
+// Versions and prices need the card list. It's nearly always here already.
+const listFor = c => byHand(c) || CARDS.ready(c.lang) ? null : Promise.race([CARDS.load(c.lang).catch(() => {}), wait(1500)]);
+function facts(c, version) {
+  const twin = borrowed(c), set = twin && API.setOf('en', twin.set_id);
+  return h('div', { class: 'facts' }, original(c) && h('p', { lang: 'ja' }, c.name), h('p', {}, where(c)), version && versionOf(c).key && h('p', {}, versionOf(c).name),
+    twin && h('p', { class: 'soft small' }, c.lang === 'ja' ? 'The picture is of the English card.' : `The picture is of the same card in ${set ? set.name : 'another set'}.`));
 }
-function editCard(c) {
-  const finishes = Object.keys(c.prices && c.prices.usd || {}), was = { binder_id: c.binder_id, position: c.position }, big = art(c); shine(big, c);
+// Which version of the card it is, with what each one goes for. Nothing if there's only one.
+function versionPicker(c, go) {
+  const key = VERSIONS.clean(c.finish), list = byHand(c) ? [] : CARDS.versions(c), all = list.some(v => v.key === key) ? list : [versionOf(c), ...list]; if (all.length < 2) return null;
+  return h('label', {}, 'Version', h('select', { name: 'finish', onchange: e => go(e.target.value || null) }, all.map(v => { const w = worth(c, v.key); return h('option', { value: v.key, selected: v.key === key }, v.name + (w.usd != null ? ', ' + money(w) : '')); })));
+}
+// Prices and versions of the card in the window. now: the card, as it's picked in there. Gives back [versions, prices, paint].
+function cardPrices(now, big, none) {
+  const price = h('div'), versions = h('div'), pay = () => price.replaceChildren(priceBox(now, none));
+  const paint = text => {
+    if (text) none = text; pay(); const v = versionPicker(now, key => { now.finish = key; shine(big, now); pay(); }), rate = euro; versions.hidden = !v; versions.replaceChildren(v || '');
+    if (asked) asked.then(() => { if (euro !== rate) paint(); });       // today's rate came in after this was drawn
+  };
+  paint(); return [versions, price, paint];
+}
+async function editCard(c) {
+  await listFor(c);
+  const was = { binder_id: c.binder_id, position: c.position }, now = { ...c }, big = art(c), [versions, price, paint] = cardPrices(now, big, 'No price yet');
+  if (!byHand(c) && since(c.prices && c.prices.at) > HOUR) API.details(c, true).then(p => { if (p) { quiet(S.setPrices(c.lang, c.card_id, p)); now.prices = p; paint(); paintSoon(); } }, () => {});
+  const more = [h('button', { type: 'button', class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
+    h('button', { type: 'button', class: 'btn bad', onclick: () => {
+      const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
+      toast(`Removed ${label(c)}`, ['Undo', () => { quiet(S.addCard(copy.binder_id, copy, copy.position).saved); render(); }]);
+    } }, 'Remove')];
+  if (c.missing) return dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, true), h('p', {}, h('b', {}, 'You still need this one.')), price, h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => {
+    quiet(S.updateCards([c.id], { missing: false })); sheet.close(); render();
+    toast(`${label(c)} is yours`, ['Undo', () => { quiet(S.updateCards([c.id], { missing: true })); render(); }]);
+  } }, 'I have this card'), more))));
   const cert = h('input', { name: 'cert', value: c.cert, inputmode: 'numeric', pattern: '[0-9]*', maxlength: 14 });
   const certLink = h('a', { class: 'small', target: '_blank', rel: 'noopener' }, 'Look up this cert on PSA');
   const grader = h('select', { name: 'grader' }, h('option', { value: '' }, 'Not graded'), GRADERS.map(g => h('option', { value: g, selected: g === c.grader }, g)));
@@ -379,7 +633,7 @@ function editCard(c) {
   grader.addEventListener('change', sync); cert.addEventListener('input', sync); sync();
   const form = h('form', { class: 'fields', onsubmit: e => {
     e.preventDefault(); const f = new FormData(form), g = f.get('grader') || null, own = f.get('custom'), to = f.get('binder');
-    const patch = { finish: f.get('finish') || c.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: own === '' ? null : Number(own) };
+    const patch = { finish: now.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: own === '' ? null : Number(own) };
     const moved = to && to !== c.binder_id && S.binders.find(b => b.id === to);
     if (moved) Object.assign(patch, { position: S.freeSlot(to), binder_id: to });
     quiet(S.updateCard(c.id, patch));
@@ -389,26 +643,20 @@ function editCard(c) {
       quiet(S.updateCard(c.id, taken ? { ...was, position: S.freeSlot(was.binder_id) } : was)); render();
     }]);
   } },
-    h('div', {}, h('p', {}, where(c)), priceBox(c, 'No price yet')),
-    finishes.length > 1 && h('label', {}, 'Finish', h('select', { name: 'finish', onchange: e => big.classList.toggle('shiny', isHolo(e.target.value)) }, finishes.map(k => h('option', { value: k, selected: k === (c.finish || bestFinish(c.prices)) }, `${finishName(k)}, ${usd(c.prices.usd[k])}`)))),
-    h('label', {}, 'Grading', grader), extra,
+    facts(c), price, versions, h('label', {}, 'Grading', grader), extra,
     S.binders.length > 1 && h('label', {}, 'Binder', h('select', { name: 'binder' }, S.binders.map(b => h('option', { value: b.id, selected: b.id === c.binder_id }, b.name)))),
     h('label', {}, 'Your own price in USD', h('input', { name: 'custom', type: 'number', min: 0, max: 99999999, step: '0.01', inputmode: 'decimal', value: c.custom_usd, placeholder: byHand(c) ? 'What it’s worth' : 'Leave empty to use the market price' })),
-    h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save changes'),
-      h('button', { type: 'button', class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
-      h('button', { type: 'button', class: 'btn bad', onclick: () => {
-        const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
-        toast(`Removed ${c.name}`, ['Undo', () => { const r = S.addCard(copy.binder_id, copy, copy.position); const { finish, grader, grade, cert, custom_usd, prices } = copy; quiet(r.saved.then(() => S.updateCard(r.card.id, { finish, grader, grade, cert, custom_usd, prices }))); render(); }]);
-      } }, 'Remove')));
+    h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save changes'), more));
   dialog(label(c), h('div', { class: 'cardview' }, big, form));
 }
-function viewCard(c, adding) {
-  const have = owned().get(ownKey(c)) || 0, price = adding ? h('p', { class: 'soft' }, 'Checking the price…') : priceBox(c), big = art(c);
-  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, h('p', {}, where(c)), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), price,
+// A card that isn't in a binder of yours. adding: it can be added. If not, it's in a binder someone shared.
+async function viewCard(c, adding) {
+  await listFor(c);
+  const have = owned().get(ownKey(c)) || 0, now = { ...c }, big = art(c), [versions, price, paint] = cardPrices(now, big, adding && 'Checking the price…');
+  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, !adding), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), c.missing && h('p', {}, 'Still needed'), (adding || c.prices) && price, adding && versions,
     adding && have > 0 && h('p', {}, `You have ${have} of these.`),
-    adding && target(c), adding && h('div', {}, h('button', { class: 'btn', onclick: () => { sheet.close(); addCard(c); } }, have ? 'Add another' : 'Add to binder')))));
-  if (!adding) return shine(big, c);
-  API.details(c.lang, c.card_id).then(d => { const now = { ...c, prices: d && d.prices }; price.replaceWith(priceBox(now, 'No market price for this card')); shine(big, now); }, () => { price.textContent = 'Couldn’t check the price'; });
+    adding && target(c), adding && h('div', {}, h('button', { class: 'btn', onclick: () => { sheet.close(); addCards([now]); } }, have ? 'Add another' : 'Add to binder')))));
+  if (adding) API.details(c).then(p => { now.prices = p; paint('No market price for this card'); }, () => paint('Couldn’t check the price'));
 }
 
 /* ---------- search ---------- */
@@ -416,30 +664,32 @@ let found = null, searchId = 0, typing;
 // Says which binder the next card goes into. Tap it to switch.
 function target(c) {
   const b = activeBinder(), el = b ? h('button', { type: 'button', class: 'target', onclick: () => pickBinder(c) }, chip(b),
-    h('span', {}, 'Adding to ', h('b', {}, b.name), ui.slot != null && h('span', { class: 'soft small' }, `Page ${pageOf(b, ui.slot) + 1}, pocket ${ui.slot % perPage(S.size(b)) + 1}`)), h('u', {}, 'Switch'))
-    : h('p', { class: 'target soft' }, 'You don’t have a binder yet. You’ll make one when you add a card.');
+    h('span', {}, h('span', { class: 'verb' }, 'Adding to '), h('b', {}, b.name), ui.slot != null && h('span', { class: 'soft small' }, `Page ${pageOf(b, ui.slot) + 1}, pocket ${ui.slot % perPage(S.size(b)) + 1}`)), h('u', {}, 'Switch'))
+    : h('p', { class: 'target soft' }, 'No binder yet. You’ll make one next.');
   return el;
 }
 function pickBinder(c) {          // c: the card being looked at, if any
-  const done = () => { const bar = $('main .target'); if (bar) bar.replaceWith(target()); if (c) viewCard(c, true); else sheet.close(); };
+  const done = () => { for (const bar of document.querySelectorAll('main .target')) bar.replaceWith(target()); if (c) viewCard(c, true); else sheet.close(); };
   dialog('Which binder?', h('div', {}, S.binders.map(b => h('button', { class: 'pick', 'aria-current': b === activeBinder() ? 'true' : null, onclick: () => { useBinder(b.id); done(); } },
-    chip(b), h('b', {}, b.name), h('span', { class: 'soft' }, plural(S.inBinder(b.id).length, 'card'))))),
-    h('div', {}, h('button', { class: 'btn quiet', onclick: () => { if (c) ui.waiting = c; location.hash = '#/new'; } }, 'New binder')));
+    chip(b), h('b', {}, b.name), h('span', { class: 'soft' }, howMany(S.inBinder(b.id)))))),
+    h('div', {}, h('button', { class: 'btn quiet', onclick: () => { ui.waiting = c ? [c] : many.picks.size ? picked() : null; location.hash = '#/new'; } }, 'New binder')));
 }
-const langSwitch = go => JAPANESE && h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { ui.lang = k; mem.set('lang', k); go(); } }, t)));
+const speak = lang => { ui.lang = lang; mem.set('lang', lang); };
+const langSwitch = go => JAPANESE && h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { speak(k); go(); } }, t)));
+const searchAgain = () => { found = null; stopPicking(); searchPage(); };
 function searchPage() {
-  const input = h('input', { type: 'search', id: 'q', value: ui.query, placeholder: 'Charizard 4/102', 'aria-label': 'Card name, set or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
-    oninput: () => { ui.query = input.value; ui.rarity = undefined; paintSuggestions(); clearTimeout(typing); typing = setTimeout(runSearch, 400); } });
+  const lang = ui.lang, input = h('input', { type: 'search', id: 'q', value: ui.query, placeholder: lang === 'ja' ? 'Umbreon 095/069' : 'Charizard 4/102', 'aria-label': 'Card name, set or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search',
+    oninput: () => { ui.query = input.value; ui.rarity = undefined; paintSuggestions(); clearTimeout(typing); typing = setTimeout(runSearch, 180); } });
   main.replaceChildren(h('h1', {}, 'Find a card'),
-    h('form', { class: 'searchbar', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(typing); remember(); runSearch(); input.blur(); } }, langSwitch(() => { found = null; searchPage(); runSearch(); }), input),
+    h('form', { class: 'searchbar', role: 'search', onsubmit: e => { e.preventDefault(); clearTimeout(typing); remember(); runSearch(); input.blur(); } }, langSwitch(searchAgain), input),
     h('div', { id: 'suggest', role: 'group', 'aria-label': 'Suggestions' }),
     target(),
     h('div', { id: 'say', role: 'status' }), h('div', { id: 'results' }));
   focusSearch();
-  SEARCH.ready().then(paintSuggestions, () => {});
-  // If there's a set newer than js/sets.js and this search didn't quite work out, try again.
-  API.freshSets().then(({ newSet }) => { if (newSet && found && (found.short || found.fixed || !found.cards.length)) runSearch(); }, () => {});
-  if (found) paintSearch(); else runSearch();
+  SEARCH.ready(lang).then(paintSuggestions, () => {});
+  // If there's a set newer than our lists and this search didn't quite work out, try again.
+  API.freshSets(lang).then(isNew => { if (isNew && found && (found.short || found.fixed || !found.cards.length)) runSearch(); }, () => {});
+  if (found && found.lang === lang) paintSearch(); else runSearch();
 }
 // The cursor goes in the box with the last search selected, so typing replaces it. On a phone that opens the
 // keyboard, so there it's only for filling a pocket.
@@ -459,117 +709,134 @@ function recentList() {
 }
 function paintSuggestions() {
   const box = $('#suggest'); if (!box) return;
-  const list = ui.lang === 'en' ? SEARCH.suggest(ui.query, found ? found.cards : []) : [];
-  box.replaceChildren(...list.map(s => h('button', { type: 'button', onclick: () => searchFor(s.text) }, s.name)));
+  box.replaceChildren(...SEARCH.suggest(ui.query, ui.lang, found ? found.cards : []).map(s => h('button', { type: 'button', onclick: () => searchFor(s.text) }, s.name)));
   box.scrollLeft = 0;
 }
 async function runSearch() {
-  const box = $('#results'), say = $('#say'), q = ui.query.trim(), lang = ui.lang, id = ++searchId; if (!box) return;
-  if (q.length < 2 && q.toLowerCase() !== 'n') {        // there's a Trainer called N
-    found = null; box.classList.remove('busy'); box.replaceChildren(...recentList()); say.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a number like 006/165, or both. English names work for Japanese cards too.' : 'Type a name, a set, a number, or a mix, like “umbreon evolving skies” or “OBF 125”.')); return;
+  const box = $('#results'), say = $('#say'), q = ui.query.trim(), id = ++searchId; if (!box) return;
+  if (JAPANESE && ui.lang === 'en' && API.isJapanese(q)) { speak('ja'); $('.searchbar .seg').replaceWith(langSwitch(searchAgain)); }
+  const lang = ui.lang;
+  if (q.length < 2 && !/^n$/i.test(q) && !API.isJapanese(q)) {        // there's a Trainer called N
+    found = null; stopPicking(); box.classList.remove('busy'); box.replaceChildren(...recentList());
+    say.replaceChildren(h('p', { class: 'soft' }, lang === 'ja' ? 'Type a name, a set, a number, or a mix, like “umbreon eevee heroes” or “SV8a 217”. Japanese works too.' : 'Type a name, a set, a number, or a mix, like “umbreon evolving skies” or “OBF 125”.')); return;
   }
-  say.replaceChildren(h('p', { class: 'soft' }, 'Searching…')); box.classList.add('busy');
+  if (!CARDS.ready(lang)) { say.replaceChildren(h('p', { class: 'soft' }, 'Searching…')); box.classList.add('busy'); }
   try {
-    const r = lang === 'ja' ? await API.search(lang, q) : await SEARCH.find(q, ui.rarity);
+    const r = await SEARCH.find(q, lang, ui.rarity), pool = r.rarity ? (await SEARCH.find(q, lang, '')).cards : r.cards;
     if (id !== searchId) return;
-    found = { ...r, q, lang, show: 60, set: found && found.q === q ? found.set : '' };
+    found = { ...r, pool, q, lang, show: 60, set: found && found.q === q ? found.set : '' };       // pool: before picking a rarity
     paintSearch(); paintSuggestions();
-  } catch (e) { if (id === searchId && box.isConnected) { found = null; say.replaceChildren(h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.')); box.classList.remove('busy'); box.replaceChildren(h('button', { class: 'btn', onclick: () => runSearch() }, 'Try again')); } }
+  } catch { if (id === searchId && box.isConnected) { found = null; say.replaceChildren(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.')); box.classList.remove('busy'); box.replaceChildren(h('button', { class: 'btn', onclick: () => runSearch() }, 'Try again')); } }
 }
 // "Showing results for Charizard", and which words were left out
 function sayFound(n) {
-  const f = found, words = (f.ignored || []).map(w => `“${w}”`), list = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words.at(-1) : words[0];
+  const f = found, words = f.ignored.map(w => `“${w}”`), list = listed(words);
   return [f.fixed && h('p', {}, 'Showing results for ', h('b', {}, f.fixed)),
     f.nick && h('p', {}, `“${f.nick}” is a nickname for ${label(f.cards[0])} ${numberOf(f.cards[0])}.`),
     n > 0 && f.short && h('p', {}, 'No exact match, so these are the closest.', list && ` Ignored ${list}.`),
     n > 0 && !f.short && list && h('p', {}, `Ignored ${list}, because the card data doesn’t mention ${words.length > 1 ? 'them' : 'it'}.`),
-    n > 0 && h('p', { class: 'soft' }, plural(n, 'card'))];
+    n > 0 && h('p', { class: 'unseen' }, plural(n, 'card'))];
 }
+const choice = (name, value, options, go) => h('select', { 'aria-label': name, onchange: e => go(e.target.value) }, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
+const rarityChoice = (lang, value, cards, go) => { const list = SEARCH.rarities(lang, cards); return (list.length > 1 || value) && choice('Rarity', value, [['', 'Any rarity'], ...list.map(r => [r.id, `${r.name} (${r.n.toLocaleString()})`])], go); };
 function filters(inSet) {
-  const sets = new Map(), pick = (name, value, options, go) => h('select', { 'aria-label': name, onchange: e => go(e.target.value) }, options.map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
-  for (const c of found.cards) sets.set(c.set_id, { name: c.set_name, n: (sets.get(c.set_id) || { n: 0 }).n + 1 });
-  if (found.cards.length < 2 && !found.rarity) return null;
+  const sets = new Map(); for (const c of found.cards) sets.set(c.set_id, { name: setName(c), n: (sets.get(c.set_id) || { n: 0 }).n + 1 });
+  if (found.pool.length < 2) return null;
   return h('div', { class: 'filters' },
-    pick('Set', inSet, [['', 'All sets'], ...[...sets].map(([id, s]) => [id, `${s.name} (${s.n})`])], v => { found.set = v; found.show = 60; paintSearch(); }),
-    found.lang === 'en' && pick('Rarity', found.rarity, [['', 'Any rarity'], ...SEARCH.rarities.map(r => [r.id, r.name])], v => { ui.rarity = v; runSearch(); }));
+    choice('Set', inSet, [['', 'All sets'], ...[...sets].map(([id, s]) => [id, `${s.name} (${s.n})`])], v => { found.set = v; found.show = 60; paintSearch(); }),
+    rarityChoice(found.lang, found.rarity, found.pool, v => { ui.rarity = v; runSearch(); }));
 }
+const caption = c => h('div', { class: 'meta' }, h('b', {}, label(c)), original(c) && h('span', { class: 'small', lang: 'ja' }, c.name), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': ownKey(c) }));
 function tile(c) {
   return h('li', { class: 'tile' },
-    h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => { remember(); viewCard(c, true); } }, face(c)),
-    h('div', { class: 'foot' }, h('div', { class: 'meta' }, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': ownKey(c) })),
-      h('button', { class: 'add', 'aria-label': `Add ${label(c)} ${numberOf(c)} to binder`, onclick: () => addCard(c) }, icon(I.plus))));
+    h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => { remember(); viewCard(c, true); } }, keptFace(c)),
+    h('div', { class: 'foot' }, caption(c), h('button', { class: 'add', 'aria-label': `Add ${label(c)} ${numberOf(c)} to binder`, onclick: () => addCards([c]) }, icon(I.plus))));
 }
 function paintSearch() {
   const box = $('#results'); if (!box || !found) return;
-  const { sets, lang, show } = found, inSet = found.cards.some(c => c.set_id === found.set) ? found.set : '';
-  const cards = inSet ? found.cards.filter(c => c.set_id === inSet) : found.cards, rarity = found.rarity && SEARCH.rarities.find(r => r.id === found.rarity);
-  const other = lang === 'ja' ? 'en' : 'ja', otherName = lang === 'ja' ? 'English' : 'Japanese';
+  const { sets, lang, show } = found, inSet = found.cards.some(c => c.set_id === found.set) ? found.set : '', here = inSet ? found.cards.filter(c => c.set_id === inSet) : found.cards, cards = pickable(here);
+  const other = lang === 'ja' ? 'en' : 'ja', names = { en: 'English', ja: 'Japanese' };
   $('#say').replaceChildren(...sayFound(cards.length).filter(Boolean)); box.classList.remove('busy');
-  box.replaceChildren(...[
+  refill(box, () => [
     sets.length > 0 && h('p', { class: 'setlinks' }, sets.length > 1 ? 'Sets: ' : 'Set: ', sets.slice(0, cards.length ? 4 : 12).map((s, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, s.name)])),
-    filters(inSet),
-    !cards.length && !sets.length && h('p', {}, rarity ? `None of these come in ${rarity.name}.` : JAPANESE ? `No ${lang === 'ja' ? 'Japanese' : 'English'} cards match that.` : 'No cards match that. Check the spelling, or try just the name.'),
-    cards.length > 0 && h('ul', { class: 'grid' }, cards.slice(0, show).map(tile)),
+    cards.length > 0 && h('div', { class: 'tally' }, h('p', { class: 'soft', 'aria-hidden': 'true' }, plural(cards.length, 'card')), here.length > 1 && pickButton(paintSearch)),
+    filters(inSet), many.on && h('div', { class: 'toolbar picking' }, pickTools(cards, here, paintSearch)),
+    !cards.length && !sets.length && h('p', {}, `No ${JAPANESE ? names[lang] + ' ' : ''}cards match that. Check the spelling, or try just the name.`),
+    cards.length > 0 && h('ul', { class: 'grid' }, cards.slice(0, show).map(c => many.on ? pickTile(c, cards, h('div', { class: 'foot' }, caption(c))) : tile(c))),
     h('div', { class: 'actions after' },
       cards.length > show && h('button', { class: 'btn', onclick: () => { found.show += 60; paintSearch(); } }, `Show more (${(cards.length - show).toLocaleString()} left)`),
-      JAPANESE && !cards.length && h('button', { class: 'btn', onclick: () => { ui.lang = other; mem.set('lang', other); found = null; searchPage(); } }, `Search ${otherName} cards`),
-      h('button', { class: 'btn quiet', onclick: addByHand }, cards.length ? 'Not here? Add it yourself' : 'Add it yourself'))].filter(Boolean));
-  paintOwned();
+      JAPANESE && !cards.length && h('button', { class: 'btn', onclick: () => { speak(other); searchAgain(); } }, `Search ${names[other]} cards`),
+      h('button', { class: 'btn quiet', onclick: () => addByHand() }, cards.length ? 'Not here? Add it yourself' : 'Add it yourself')),
+    pickBar(found.cards)]);
+  paintOwned(); paintPicks();
 }
-// For cards the database doesn't have (many Japanese ones from about 2010 to 2016)
-function addByHand() {
+// For cards that aren't in the card lists. set: the name of the set it's from, if we know.
+function addByHand(set = '') {
   const form = h('form', { class: 'fields', onsubmit: e => {
     e.preventDefault(); const f = new FormData(form), name = f.get('name').trim(), [, no = '', of] = f.get('number').trim().match(/^([^/]*)(?:\/(.*))?$/) || [];
     if (!name) return;
     sheet.close();
-    addCard({ card_id: 'manual-' + S.newId(), lang: ui.lang, name, number: no.trim(), set_id: 'manual', set_name: f.get('set').trim(), set_total: /^\d{1,4}$/.test((of || '').trim()) ? Number(of) : null, image: null });
+    addCards([{ card_id: 'manual-' + S.newId(), lang: ui.lang, name, number: no.trim(), set_id: 'manual', set_name: f.get('set').trim(), set_total: /^\d{1,4}$/.test((of || '').trim()) ? Number(of) : null, image: null }]);
   } },
-    h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 100, value: /\d/.test(ui.query) ? '' : ui.query.trim(), autocomplete: 'off' })),
-    h('div', { class: 'row' }, h('label', {}, 'Number', h('input', { name: 'number', maxlength: 14, placeholder: '012/080', autocomplete: 'off' })), h('label', {}, 'Set', h('input', { name: 'set', maxlength: 100, autocomplete: 'off' }))),
+    h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 100, value: set || /\d/.test(ui.query) ? '' : ui.query.trim(), autocomplete: 'off' })),
+    h('div', { class: 'row' }, h('label', {}, 'Number', h('input', { name: 'number', maxlength: 14, placeholder: '012/080', autocomplete: 'off' })), h('label', {}, 'Set', h('input', { name: 'set', maxlength: 100, value: set, autocomplete: 'off' }))),
     h('p', { class: 'soft small' }, 'It won’t have a picture or a market price. You can set your own price after adding it.'),
     h('div', {}, h('button', { class: 'btn' }, 'Add to binder')));
   dialog('Add a card yourself', form);
 }
 
 /* ---------- sets ---------- */
-// A set's logo, or its name if it has none
+// A set's logo. If it doesn't load, its name.
 function logo(s, name = h('b', {}, s.name)) {
   const box = h('span', { class: 'logo' }), noLogo = () => { box.classList.add('none'); box.replaceChildren(name); };
-  if (s.logo) box.append(h('img', { src: s.logo + '.webp', alt: '', loading: 'lazy', onerror: noLogo })); else noLogo();
+  if (s.logo) box.append(h('img', { src: s.logo, alt: '', loading: 'lazy', onerror: noLogo })); else noLogo();
   return box;
 }
+// The code printed on its cards. Japanese ones started having it in 2007.
+const setCode = (lang, s) => lang === 'en' ? s.code : /^(PMCG|neo|VS|web|E\d|ADV|PCG)/.test(s.id) ? '' : s.id;
+const setSize = s => s.cardCount.total || s.cardCount.official || 0;
+const setNote = (lang, s) => [setCode(lang, s), plural(setSize(s), 'card')].filter(Boolean).join(', ');
 const meter = (n, of, name) => h('div', { class: 'meter', role: 'progressbar', 'aria-label': name, 'aria-valuenow': n, 'aria-valuemin': 0, 'aria-valuemax': of }, h('i', { style: { width: Math.min(100, n / of * 100) + '%' } }));
-async function setsPage() {
-  const list = h('div', {}, h('p', { class: 'soft' }, 'Loading sets…')), lang = ui.lang;
-  const filter = h('input', { type: 'search', placeholder: 'Filter by set name', 'aria-label': 'Filter by set name', oninput: () => paint() });
-  main.replaceChildren(h('h1', {}, 'Sets'), h('div', { class: 'toolbar' }, langSwitch(setsPage), filter), list);
-  let sets = [];
+let setsText = '', setsY = 0;       // what's typed above the list of sets, and how far down it was
+function setsPage() {
+  const lang = ui.lang, list = h('div'), box = h('input', { type: 'search', value: setsText, placeholder: 'Set name or code', 'aria-label': 'Filter by set name or code', autocomplete: 'off', oninput: () => { setsText = box.value; paint(); } });
   const paint = () => {
     const have = new Map(), seen = new Set();
-    for (const c of S.cards) if (c.lang === lang && !seen.has(ownKey(c))) { seen.add(ownKey(c)); have.set(c.set_id, (have.get(c.set_id) || 0) + 1); }
-    const f = filter.value.trim().toLowerCase(), hit = sets.filter(s => (s.name + ' ' + s.id).toLowerCase().includes(f));
-    const row = s => { const n = have.get(s.id) || 0, of = s.cardCount.total || s.cardCount.official; return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, logo(s), h('span', { class: 'name' }, s.name), h('span', { class: 'soft' }, n ? `${n} of ${of}` : plural(of, 'card')), n > 0 && meter(n, of, s.name))); };
-    const mine = hit.filter(s => have.has(s.id)), rest = hit.filter(s => !have.has(s.id));
-    list.replaceChildren(...[mine.length && h('section', {}, h('h2', {}, 'Sets you’ve started'), h('ul', { class: 'setlist' }, mine.map(row))), rest.length && h('section', { class: mine.length ? 'section' : '' }, mine.length > 0 && h('h2', {}, 'All other sets'), h('ul', { class: 'setlist' }, rest.map(row))), !hit.length && h('p', {}, 'No set has that name.')].filter(Boolean));
+    for (const c of has(S.cards)) if (c.lang === lang && !seen.has(ownKey(c))) { seen.add(ownKey(c)); have.set(c.set_id, (have.get(c.set_id) || 0) + 1); }
+    const row = s => { const n = have.get(s.id) || 0, of = setSize(s); return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, logo(s), h('span', { class: 'name' }, s.name), h('span', { class: 'soft' }, n ? [setCode(lang, s), `${n} of ${of}`].filter(Boolean).join(', ') : setNote(lang, s)), n > 0 && meter(n, of, s.name))); };
+    const hit = API.findSets(lang, box.value), mine = hit.filter(s => have.has(s.id)), rest = hit.filter(s => !have.has(s.id));
+    list.replaceChildren(...[mine.length && h('section', {}, h('h2', {}, 'Sets you’ve started'), h('ul', { class: 'setlist' }, mine.map(row))), rest.length && h('section', { class: mine.length ? 'section' : '' }, mine.length > 0 && h('h2', {}, 'All other sets'), h('ul', { class: 'setlist' }, rest.map(row))), !hit.length && h('p', {}, `No ${JAPANESE ? lang === 'ja' ? 'Japanese ' : 'English ' : ''}set has that name.`)].filter(Boolean));
   };
-  try {
-    sets = await API.sets(lang); if (list.isConnected) paint();
-    if (lang === 'en' && (await API.freshSets().catch(() => ({}))).changed && list.isConnected) { sets = await API.sets(lang); paint(); }
-  }
-  catch { list.replaceChildren(h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.'), h('button', { class: 'btn', onclick: setsPage }, 'Try again')); }
+  main.replaceChildren(h('h1', {}, 'Sets'), h('div', { class: 'toolbar' }, langSwitch(setsPage), box), list); paint();
+  API.freshSets(lang).then(isNew => { if (isNew && list.isConnected) paint(); }, () => {});
 }
-let setFilter = 'all';
+let setFilter = 'all', paintSet = null;       // paintSet draws the open set again
 async function setPage(lang, id) {
-  const up = back('#/sets', 'All sets'), hold = h('p', { class: 'soft' }, 'Loading set…'); main.replaceChildren(up, hold);
-  let s; try { s = await API.set(lang, id); } catch { if (hold.isConnected) hold.replaceWith(h('div', {}, h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.'), h('button', { class: 'btn', onclick: () => setPage(lang, id) }, 'Try again'))); return; }
+  const hold = h('p', { class: 'soft' }, 'Loading set…'), up = back('#/sets', 'All sets'); main.replaceChildren(up, hold); if (ui.lang !== lang) speak(lang);
+  try { await CARDS.load(lang); if (!API.setOf(lang, id)) await API.freshSets(lang); }
+  catch { if (hold.isConnected) hold.replaceWith(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.'), h('button', { class: 'btn', onclick: () => setPage(lang, id) }, 'Try again')); return; }
   if (!hold.isConnected) return;
+  const s = API.setOf(lang, id), body = h('div'); let rarity = '';
   if (!s) return hold.replaceWith(h('p', {}, 'That set isn’t in the card database.'));
-  const own = owned(), n = s.cards.filter(c => own.has(ownKey(c))).length, of = s.cards.length;
-  const cards = s.cards.filter(c => setFilter === 'all' || own.has(ownKey(c)) === (setFilter === 'have'));
-  main.replaceChildren(...[up, h('div', { class: 'set-head' }, s.logo && logo(s, ''), h('div', {}, h('h1', {}, s.name),
-    of ? h('div', { style: { 'max-width': '420px', margin: '8px 0 0' } }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name)) : h('p', { style: { 'margin-top': '8px', 'max-width': '56ch' } }, 'The card database doesn’t have a card list for this set yet. You can still add your cards yourself from the Add cards page.'))),
-    of > 0 && h('div', { class: 'toolbar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['have', 'Have'], ['need', 'Missing']].map(([k, t]) => h('button', { 'aria-pressed': String(setFilter === k), onclick: () => { setFilter = k; setPage(lang, id); } }, t)))),
-    cards.length || !of ? h('ul', { class: 'grid dense' }, cards.map(c => h('li', { class: 'tile' + (own.has(ownKey(c)) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${label(c)}, ${c.number}, ${own.has(ownKey(c)) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, face(c)), h('p', { class: 'small', style: { 'margin-top': '4px' } }, `${c.number} ${c.name}`)))) : h('p', {}, setFilter === 'need' ? 'Nothing missing. You finished this set!' : 'You don’t have any cards from this set yet.')].filter(Boolean));
+  const inside = API.subsets(lang, s), date = s.date && new Date(s.date + 'T12:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  paintSet = () => {
+    const all = CARDS.inSet(lang, id), own = owned(), got = gotten();
+    const n = all.filter(c => own.has(ownKey(c))).length, of = all.length, some = all.filter(c => !rarity || SEARCH.hasRarity(lang, rarity, c)), here = pickable(some), cards = here.filter(c => setFilter === 'all' || got(c) === (setFilter === 'have'));
+    const name = c => `${c.number} ${label(c)}`.trim();
+    refill(body, () => [h('div', { class: 'set-head' }, logo(s, ''), h('div', {}, h('h1', {}, s.name), h('p', { class: 'soft' }, [s.ja !== s.name && s.ja, setCode(lang, s), date].filter(Boolean).join(', ')),
+      of ? h('div', { class: 'progress' }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name))
+        : h('p', { class: 'progress' }, 'There’s no list of the cards in this set yet. You can still add yours by hand.'),
+      inside.length > 0 && h('p', { class: 'progress' }, 'Comes with ', inside.map((x, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(x.id)}` }, x.name)])))),
+      h('div', { class: 'toolbar picking' }, of ? [pickButton(paintSet), pickTools(cards, some, paintSet), !many.on && h('a', { class: 'btn quiet', href: `#/new/${lang}/${encodeURIComponent(id)}` }, 'Make a binder of this set')] : h('button', { class: 'btn', onclick: () => addByHand(s.name) }, 'Add a card yourself')),
+      of > 0 && h('div', { class: 'toolbar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['have', 'Have'], ['need', 'Missing']].map(([k, t]) => h('button', { 'aria-pressed': String(setFilter === k), onclick: () => { setFilter = k; paintSet(); } }, t))),
+        rarityChoice(lang, rarity, all, v => { rarity = v; paintSet(); })),
+      cards.length > 0 && h('ul', { class: 'grid dense' }, cards.map(c => many.on ? pickTile(c, cards, h('p', { class: 'small' }, name(c), h('span', { class: 'have', 'data-own': ownKey(c) })))
+        : h('li', { class: 'tile' + (own.has(ownKey(c)) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${name(c)}, ${own.has(ownKey(c)) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, keptFace(c)), h('p', { class: 'small' }, name(c))))),
+      of > 0 && !cards.length && h('p', {}, rarity ? 'No cards like that here.' : setFilter === 'need' ? 'Nothing missing. You finished this set!' : 'You don’t have any cards from this set yet.'),
+      of > 0 && pickBar(all)]);
+    paintOwned(); paintPicks();
+  };
+  hold.replaceWith(body); paintSet();
 }
 
 /* ---------- account ---------- */
@@ -580,7 +847,7 @@ function accountPage() {
   if (mode === 'newpass' && S.user) return passwordForm();
   if (S.user) {
     return main.replaceChildren(h('h1', {}, S.profile && S.profile.display_name || 'Your account'), h('p', { class: 'soft' }, S.user.email),
-      h('p', { style: { margin: '16px 0 24px' } }, `${plural(S.cards.length, 'card')} in ${plural(S.binders.length, 'binder')}, worth `, h('span', { 'data-total': true }, total(S.cards).text)),
+      h('p', { style: { margin: '16px 0 24px' } }, `${plural(has(S.cards).length, 'card')} in ${plural(S.binders.length, 'binder')}, worth `, h('span', { 'data-total': true }, total(has(S.cards)).text)),
       nameForm(),
       h('div', { class: 'panel' }, h('button', { class: 'btn quiet', onclick: () => { mode = 'newpass'; accountPage(); } }, 'Change password'), h('button', { class: 'btn quiet', onclick: () => sb.auth.signOut({ scope: 'local' }) }, 'Sign out')),
       h('div', { class: 'panel' }, h('button', { class: 'btn bad', style: { 'padding-left': '0' }, onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => { try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast(plain(e)); } }) }, 'Delete account')));
@@ -628,13 +895,13 @@ const sharedCover = d => { const el = cover({ ...d, page_cols: S.size(d).cols, p
 async function sharedPage(id) {
   if (!shared || shared.id !== id) {
     main.replaceChildren(h('p', { class: 'soft' }, 'Opening binder…'));
-    try { shared = { id, page: 0, data: await S.shared(id) }; } catch (e) { shared = null; return main.replaceChildren(h('p', { class: 'error' }, plain(e)), h('button', { class: 'btn', onclick: () => sharedPage(id) }, 'Try again')); }
+    try { shared = { id, page: 0, data: await S.shared(id) }; if (shared.data) await listsFor(shared.data.cards); } catch (e) { shared = null; return main.replaceChildren(h('p', { class: 'error' }, plain(e)), h('button', { class: 'btn', onclick: () => sharedPage(id) }, 'Try again')); }
     if (route().name !== 'b') return;
   }
   const d = shared.data;
   if (!d) return main.replaceChildren(h('h1', {}, 'This binder isn’t shared anymore'), h('p', { style: { 'margin-top': '10px' } }, 'Ask the owner for a new link, or ', h('a', { href: '#/' }, 'start your own binder'), '.'));
   document.title = `${d.name} on ${CONFIG.siteName}`;
-  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, plural(d.cards.length, 'card') + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, total(d.cards).text))),
+  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, howMany(d.cards) + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, total(has(d.cards)).text))),
     !S.user && h('div', { class: 'head-actions' }, h('a', { class: 'btn', href: '#/' }, 'Start your own'))),
     book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }));
   if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
@@ -649,15 +916,16 @@ function nav() {
 }
 function render() {
   if (!ui.ready) return;
-  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); pages = null; document.title = CONFIG.siteName; document.body.dataset.page = r.name;
+  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); pages = paintSet = null; faces.clear(); document.title = CONFIG.siteName; document.body.dataset.page = r.name;
   if (one) useBinder(one.id);
-  if (r.name !== 'search') ui.slot = null;
+  if (!['search', 'sets'].includes(r.name)) ui.slot = null;
+  if (!one || r.name !== 'binder') ui.marking = null;
   if (r.name !== 'new') ui.waiting = null;
   if (r.name === 'search') return searchPage();
   if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
-  if (r.name === 'new') return makePage();
+  if (r.name === 'new') return makePage(null, r.a, r.b);
   if (one) return r.name === 'edit' ? makePage(one) : binderPage(one);
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone
   shelfPage();
@@ -672,14 +940,15 @@ addEventListener('hashchange', () => {
   const opens = to.name === 'binder' && from.name !== 'edit' && (onShelf(to.a) || $('.preview .cover')), closes = from.name === 'binder' && to.name === 'home' && $('.book');
   const spot = opens ? opens.getBoundingClientRect() : closes ? MOTION.closed(closes) : null;
   if (leaving) shelfY = scrollY;
-  render(); scrollTo(0, closes ? shelfY : 0); main.focus({ preventScroll: true });
+  if (from.name === 'sets' && !from.b) setsY = scrollY;
+  stopPicking(); render(); scrollTo(0, closes ? shelfY : from.b && to.name === 'sets' && !to.b ? setsY : 0); main.focus({ preventScroll: true });
   if (to.name === 'search') focusSearch();
   MOTION.clear();
   const b = S.binders.find(b => b.id === (opens ? to.a : from.a));
   if (opens && b && $('.book')) MOTION.open($('.book'), cover(b), spot);
   if (closes && b && onShelf(b.id)) MOTION.shut(spot, cover(b), onShelf(b.id));
 });
-addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (pages && e.key === 'ArrowRight') pages.turn(1); if (pages && e.key === 'ArrowLeft') pages.turn(-1); if (e.key === 'Escape' && ui.moving) { ui.moving = null; render(); } });
+addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (pages && e.key === 'ArrowRight') pages.turn(1); if (pages && e.key === 'ArrowLeft') pages.turn(-1); if (e.key === 'Escape' && (ui.moving || ui.marking || many.on)) { ui.moving = ui.marking = null; stopPicking(); redraw(); } });
 // An open binder shows two pages on a wide screen and one on a narrow one. If a page is turning, let it land first.
 // Other screens stay as they are, so turning a phone sideways doesn't empty a form.
 const relayout = () => { if (pages && pages.busy()) setTimeout(relayout, 100); else if (pages) render(); };
@@ -690,17 +959,28 @@ S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (Date.now() - hiddenAt > HOUR) { lookups = 0; refreshPrices(); }
   if (!S.user || busy() || Date.now() - hiddenAt < 30000 || !['home', 'binder', 'sets'].includes(route().name)) return;
   try { await S.load(); if (!busy()) render(); } catch {}
 });
 
 /* ---------- start ---------- */
 $('.brand span').textContent = CONFIG.siteName;
+// English names of Japanese cards, and pictures for cards that have none of their own, are in the card lists.
+// Give those a moment to get here. If it takes longer, they show up when they do.
+function listsFor(cards) {
+  const need = ['en', 'ja'].filter(lang => !CARDS.ready(lang) && cards.some(c => c.lang === lang && !byHand(c) && (lang === 'ja' || !API.hasPicture(c)))); if (!need.length) return;
+  let late = false; const here = Promise.all(need.map(lang => CARDS.load(lang).catch(() => {}))).then(() => { if (late && !busy()) render(); });
+  return Promise.race([here, wait(900).then(() => { late = true; })]);
+}
 async function start(user) {
-  S.user = user; found = null; shared = null; ui.moving = null;
+  S.user = user; found = null; shared = null; ui.moving = ui.marking = null;
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user) }, 'Try again')); return; }
-  ui.ready = true; render(); refreshStale();
+  await listsFor(S.cards); if (S.user !== user) return;
+  ui.ready = true; render(); refreshPrices();
+  // Searching and looking through sets need the card list, so get it while nothing else is going on.
+  (window.requestIdleCallback || setTimeout)(() => CARDS.load(ui.lang).catch(() => {}));
 }
 if (!sb) start(null);
 else {

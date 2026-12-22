@@ -11,6 +11,11 @@
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;background:var(--bg)}
+/* moving along with the keyboard: what you're on stays clear of the bars at the bottom */
+main{--bars:12px}
+main:has(.pickbar,.stick){--bars:100px}
+main :is(a,button,input,select){scroll-margin-bottom:var(--bars)}
+:is(.pickbar,.stick) :is(a,button){--bars:0px}
 body{margin:0;color:var(--text);overflow-x:clip;min-height:100dvh;display:flex;flex-direction:column}
 body::before{content:"";position:fixed;z-index:-1;inset:0;background:radial-gradient(85vw 62vh at 50% -14vh,#3b2a1d,transparent) var(--bg)}
 h1,h2,h3,p{margin:0}
@@ -148,9 +153,22 @@ footer p{max-width:80ch}
 .slab.full{background:linear-gradient(rgb(255 255 255/.24),rgb(255 255 255/.13));box-shadow:inset 0 0 0 1px rgb(255 255 255/.5),inset 0 0 0 3px rgb(255 255 255/.1),0 2px 5px rgb(0 0 0/.5)}
 .slab .face{justify-self:center;width:auto;min-height:0;aspect-ratio:.716}
 .grade{display:flex;justify-content:space-between;order:-1;padding:0 5cqw;background:var(--paper);color:var(--ink);border-radius:2px;font-weight:900;font-size:clamp(11px,6.500cqw,22px);line-height:1.6;white-space:nowrap;overflow:hidden}
+/* which version it is, when it isn't the regular one */
+.tag{position:absolute;z-index:1;left:50%;bottom:3.500%;translate:-50% 0;max-width:94%;padding:1px 7px;border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.6);font-weight:900;font-size:11px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* cards someone still needs: here, and in a set */
+.missing .face{filter:grayscale(1) brightness(.62)}
+.pocket.missing .face{opacity:.62}
+.missing .face.wait{filter:none;opacity:1}
+.pocket.missing .tag{opacity:.75}
+/* the round mark on cards that can be ticked */
+.tick{position:absolute;z-index:2;right:5px;top:5px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgb(23 17 13/.62);box-shadow:inset 0 0 0 2px rgb(255 255 255/.72);color:transparent}
+.tick svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:3.300;stroke-linecap:round;stroke-linejoin:round}
+[aria-checked=true] .tick{background:var(--brass);box-shadow:0 1px 4px rgb(0 0 0/.5);color:var(--ink)}
+.pocket .tick{width:min(30px,34%);height:auto;aspect-ratio:1}
+.pocket .tick svg{width:62%;height:62%}
 .face{width:100%;height:100%;display:block;object-fit:contain;border-radius:4.500%/3.200%}
 /* a soft blank card until the picture is here */
-.wait{object-position:-9999px 0;background:var(--small,none) center/cover,linear-gradient(160deg,rgb(255 255 255/.16),rgb(255 255 255/.07))}
+.wait{object-position:-9999px 0;background:var(--small,none) center/cover,linear-gradient(160deg,rgb(255 255 255/.24),rgb(255 255 255/.1))}
 
 /* No picture: a blank card with the name, number and set written on it. Every card from one set shares a color. */
 .noimg{container-type:inline-size;aspect-ratio:.716;background:var(--tint);color:var(--ink);overflow:hidden;line-height:1.18;text-align:left}
@@ -177,6 +195,7 @@ footer p{max-width:80ch}
 .flap-back .book{position:absolute;left:0;top:0;opacity:1!important;box-shadow:none}
 
 .note{background:var(--raise);border-radius:10px;padding:14px 18px;margin:0 0 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+.note .actions{flex:none}
 .hint{text-align:center;margin:14px auto 0;max-width:46ch}
 
 /* ---------- making a binder ---------- */
@@ -196,14 +215,29 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 @media (hover:hover){.pagelist button:hover{background:var(--high)}}
 .pagelist .mini{gap:3px;padding:5px 5px 5px 10px}
 .mini .noimg>div{display:none}
+.options{display:grid;gap:10px}
+.options.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fields .option{position:relative;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-content:start;min-height:48px;padding:12px 15px;border-radius:9px;background:var(--raise);cursor:pointer;font-weight:500}
+.option .small{grid-column:1/-1}
+.option input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.options+.small{margin-top:8px}
+.setbtn .logo,.setpick .logo{padding:0;height:48px}
+.setbtn .logo{flex:0 0 104px}
+.setbtn .logo img,.setpick .logo img{max-height:48px}
+.setbtn .none,.setpick .none{visibility:hidden}
+.setpick .pick{grid-template-columns:108px minmax(0,1fr)}
+.setpick .small{display:block}
 .sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .size{position:relative;justify-items:center;align-content:end;gap:3px!important;min-height:120px;padding:12px 6px 10px;border-radius:9px;background:var(--raise);cursor:pointer;text-align:center}
 .size>.mini,.size>[data-custom]{align-self:center;margin-bottom:auto}
 .size .small{font-weight:500}
 .size input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.size:has(:checked){background:var(--high);box-shadow:inset 0 0 0 2.500px var(--brass)}
-.size:has(:focus-visible),.swatches label:has(:focus-visible){outline:3px solid var(--brass);outline-offset:3px}
+.size:has(:checked),.option:has(:checked){background:var(--high);box-shadow:inset 0 0 0 2.500px var(--brass)}
+.size:has(:focus-visible),.option:has(:focus-visible),.swatches label:has(:focus-visible){outline:3px solid var(--brass);outline-offset:3px}
 .sides{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:12px}
+/* the form can be long, so its button stays in reach */
+.stick{position:sticky;z-index:9;bottom:0;padding:26px 0 16px;margin-top:-10px;background:linear-gradient(transparent,var(--bg) 24px);pointer-events:none}
+.stick .btn{pointer-events:auto;min-width:min(280px,100%);min-height:52px}
 .side-row{display:grid;gap:4px;font-weight:700}
 .side-row .seg button{min-width:44px;min-height:44px;padding:6px 0}
 .swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:12px 10px}
@@ -220,8 +254,10 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 #suggest{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -24px;padding:2px 24px 10px}
 #suggest:empty{display:none}
 #suggest button{flex:none;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:var(--raise);font-weight:700;white-space:nowrap}
-#say{margin-top:16px;display:grid;gap:4px}
-.filters{display:flex;gap:10px;margin-top:12px;max-width:680px}
+#say{margin-top:14px;display:grid;gap:4px}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.tally{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;max-width:680px}
+.filters{display:flex;gap:10px;margin-top:10px;max-width:680px}
 .filters select{flex:1 1 0;min-width:0;text-overflow:ellipsis}
 .busy{opacity:.5}
 .recent{display:flex;justify-content:space-between;align-items:center;max-width:680px;margin-top:18px}
@@ -241,12 +277,14 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .target .small{display:block}
 .target u{text-underline-offset:3px;font-weight:700}
 .dlg .target{background:var(--high)}
+.dlg .toolbar{margin:0}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(156px,1fr));gap:26px 20px;margin-top:20px;padding:0;list-style:none}
 .tile{display:flex;flex-direction:column;min-width:0;position:relative}
 .tile .open{all:unset;cursor:pointer;display:block;filter:drop-shadow(0 6px 10px rgb(0 0 0/.45));transition:transform .2s}
 @media (hover:hover){.tile .open:hover{transform:translateY(-4px)}}
 .tile .open:focus-visible{outline:3px solid var(--brass);outline-offset:4px;border-radius:8px}
 .tile .face{height:auto;aspect-ratio:.716}
+.kept{display:contents}
 .tile p{line-height:1.3;overflow-wrap:anywhere}
 .tile .foot{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;margin-top:10px}
 .tile .meta{display:grid;align-content:start;line-height:1.3;overflow-wrap:anywhere}
@@ -255,7 +293,14 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .add{width:44px;height:44px;border:0;border-radius:50%;background:var(--paper);color:var(--ink);display:grid;place-items:center}
 .add svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.700;stroke-linecap:round}
 .add:active{transform:scale(.92)}
-.missing .face{filter:grayscale(1) brightness(.62)}
+.picked .open{outline:3px solid var(--brass);outline-offset:3px;border-radius:5px}
+/* where picked cards go, always in reach */
+.pickbar{position:sticky;z-index:9;bottom:14px;margin-top:26px;display:flex;align-items:center;gap:10px;padding:9px 12px 9px 4px;border-radius:12px;background:var(--high);box-shadow:0 0 0 1px var(--line),0 12px 34px rgb(0 0 0/.75)}
+.pickbar .target{flex:1;min-width:0;min-height:44px;max-width:none;padding-block:2px;background:none}
+.pickbar .btn{flex:none;min-width:132px;font-variant-numeric:tabular-nums}
+.pickbar b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pickbar .verb+b{display:inline}
+[data-pick] .foot{grid-template-columns:1fr}
 .after{margin-top:28px}
 .setlinks{margin-top:16px}
 .setlinks a{font-weight:700;display:inline-block;padding:10px 0}
@@ -277,6 +322,10 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .meter i{display:block;height:100%;background:var(--brass);border-radius:4px}
 .toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0;align-items:center}
 .toolbar input{max-width:360px;flex:1 1 200px}
+.toolbar select{width:auto;min-width:0;max-width:300px;flex:0 1 auto;text-overflow:ellipsis}
+.dense p{margin-top:5px}
+.dense .have{display:block}
+.progress{max-width:420px;margin-top:8px}
 .section{margin-top:34px}
 .set-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px 32px;margin-top:6px}
 .set-head .logo{padding:0}
@@ -306,6 +355,8 @@ dialog::backdrop{background:rgb(9 6 4/.78)}
 .actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .price{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px;font-size:1.75rem;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.3}
 .price span{font-size:1rem;font-weight:500}
+.shops{display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;margin-bottom:-10px}
+.shops a{display:inline-flex;align-items:center;min-height:44px;font-weight:700}
 /* The big card. --x and --y (-1 to 1) say how far it leans, --on how strong the light is. js/motion.js sets them. */
 .art{--x:0;--y:0;--on:0;perspective:1000px;touch-action:pan-y;user-select:none;-webkit-user-select:none;padding:6px 10px 22px}
 .leans{position:relative;transform:rotateX(calc(var(--y)*-19deg)) rotateY(calc(var(--x)*24deg));border-radius:4.500%/3.200%;box-shadow:calc(var(--x)*-16px) calc(16px - var(--y)*8px) 30px -4px rgb(0 0 0/.7)}
@@ -365,6 +416,21 @@ dialog #toast{left:50%;transform:translateX(-50%)}
   .grid.dense{grid-template-columns:repeat(3,minmax(0,1fr))}
   .setlist{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .setlist a{grid-template-rows:72px auto auto;padding:14px 10px 12px}
+  main{--bars:calc(76px + env(safe-area-inset-bottom))}
+  main:has(.pickbar,.stick){--bars:calc(156px + env(safe-area-inset-bottom))}
+  .pickbar{bottom:calc(68px + env(safe-area-inset-bottom))}
+  .pickbar{margin-inline:-6px}
+  .pickbar .verb,.pickbar .chip{display:none}
+  .pickbar .target{padding-inline:12px 8px;font-size:.95rem}
+  .pickbar .verb+b{display:-webkit-box}
+  .stick{bottom:calc(58px + env(safe-area-inset-bottom));padding-bottom:12px}
+  .stick .btn{flex:1}
+  .toolbar{gap:10px}
+  .toolbar select{flex:1 1 118px}
+  .picking .btn{padding-inline:15px}
+  .note.marking{padding:10px 14px 12px;gap:8px;font-size:.92rem}
+  .marking .actions{width:100%}
+  .marking .btn{flex:1;padding-inline:8px}
   .logo img{max-height:62px}
   .logo b{font-size:1.1rem}
   #suggest{margin:0 -16px;padding-inline:16px}

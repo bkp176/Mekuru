@@ -27,8 +27,12 @@
   }
   function saveGuest() {
     try { localStorage.setItem(KEY, JSON.stringify({ binders: S.binders, cards: S.cards })); }
-    catch { S.onError(new Error('This browser is blocking storage, so these cards won’t be kept.')); }
+    catch { S.onError(new Error(readGuest() ? 'This browser has no room left. Create an account to keep more cards.' : 'This browser is blocking storage, so these cards won’t be kept.')); }
   }
+  // Prices come in one after another. Not signed in, that's one long text to write each time, so save up a few.
+  let soon = 0;
+  const saveGuestSoon = () => { soon ||= setTimeout(() => { soon = 0; if (!S.user) saveGuest(); }, 800); };
+  addEventListener('pagehide', () => { if (soon && !S.user) saveGuest(); });
   // Not signed in, with the site open in two tabs: keep them the same.
   addEventListener('storage', e => { if (e.key === KEY && !S.user) { Object.assign(S, readGuest() || blank()); S.onChange(); } });
 
@@ -60,19 +64,24 @@
   };
 
   // Saves for the same card go out one after another, so a quick "add, then move" can't arrive backwards.
+  // ids: the cards or binder it's about. waitFor: what else has to be saved before it.
   const pending = new Map();
-  function inOrder(id, waitFor, job) {
-    const run = Promise.all([pending.get(id), pending.get(waitFor)]).then(job);
-    const settled = run.catch(() => {}).then(() => { if (pending.get(id) === settled) pending.delete(id); });
-    pending.set(id, settled);
+  function inOrder(ids, waitFor, job) {
+    const run = Promise.all([...ids, waitFor].map(id => pending.get(id))).then(job);
+    const settled = run.catch(() => {}).then(() => { for (const id of ids) if (pending.get(id) === settled) pending.delete(id); });
+    for (const id of ids) pending.set(id, settled);
     return run;
   }
   // Update the screen first, then save. If saving fails, reload the truth.
-  async function write(id, job, waitFor) {
+  async function write(ids, job, waitFor) {
     if (!S.user) return saveGuest();
-    try { await inOrder(id, waitFor, job); }
+    try { await inOrder([ids].flat(), waitFor, job); }
     catch (e) { await S.load().catch(() => {}); S.onError(e); throw e; }
   }
+  // Big jobs go in pieces: rows of cards 500 at a time, and card IDs 100 at a time, because those are part of a link.
+  async function pieces(list, size, job) { for (let i = 0; i < list.length; i += size) await ok(job(list.slice(i, i + size))); }
+  // Rows sent together need the same columns. "missing" is only sent when a card is.
+  const even = rows => rows.some(r => r.missing) ? rows.map(r => ({ ...r, missing: !!r.missing })) : rows.map(({ missing, ...r }) => r);
 
   S.inBinder = id => S.cards.filter(c => c.binder_id === id).sort((a, b) => a.position - b.position);
   // The first empty pocket, or the first one from a certain pocket on
@@ -89,15 +98,35 @@
     return write(id, () => ok(sb.from('binders').delete().eq('id', id)));
   };
 
+  // brief: a card from js/cards.js, with a finish if it isn't the regular version (see js/versions.js), and missing if
+  // it only keeps a pocket free for a card they still need. Or a card that was just removed, to put it back.
+  const newCard = (binderId, { card_id, lang, name, number, set_id, set_name, set_total, image, finish, grader, grade, cert, custom_usd, prices, missing }, position) => ({
+    id: uid(), binder_id: binderId, card_id, lang, name, number, set_id, set_name, set_total, image, position, finish: finish || null, grader: grader ?? null, grade: grade ?? null, cert: cert ?? null,
+    custom_usd: custom_usd ?? null, prices: prices ?? null, created_at: new Date().toISOString(), ...missing && { missing: true } });
+  // Cards go into the pockets that are still empty, from a certain one on.
+  S.addCards = (binderId, briefs, from) => {
+    const used = new Set(S.inBinder(binderId).map(c => c.position)); let at = from || 0;
+    const cards = briefs.map(b => { while (used.has(at)) at++; return newCard(binderId, b, at++); }), rows = even(cards);
+    S.cards.push(...cards);
+    return { cards, saved: write(cards.map(c => c.id), () => pieces(rows, 500, some => sb.from('cards').insert(some)), binderId) };
+  };
   S.addCard = (binderId, brief, position) => {
-    const taken = position != null && S.inBinder(binderId).some(c => c.position === position);
-    const { card_id, lang, name, number, set_id, set_name, set_total, image } = brief;
-    const card = { id: uid(), binder_id: binderId, card_id, lang, name, number, set_id, set_name, set_total, image,
-      position: position == null || taken ? S.freeSlot(binderId) : position,
-      finish: null, grader: null, grade: null, cert: null, custom_usd: null, prices: null, created_at: new Date().toISOString() };
-    S.cards.push(card);
-    const row = { ...card };
-    return { card, saved: write(card.id, () => ok(sb.from('cards').insert(row)), binderId) };
+    const taken = position != null && S.inBinder(binderId).some(c => c.position === position), { cards, saved } = S.addCards(binderId, [brief], taken ? 0 : position);
+    return { card: cards[0], saved };
+  };
+  S.updateCards = (ids, patch) => { const all = new Set(ids); for (const c of S.cards) if (all.has(c.id)) Object.assign(c, patch); return write(ids, () => pieces(ids, 100, some => sb.from('cards').update(patch).in('id', some)), patch.binder_id); };
+  // Moves cards to another binder, each into a pocket of its own. places: [[card ID, position]]
+  S.placeCards = (binderId, places) => {
+    const to = new Map(places), cards = S.cards.filter(c => to.has(c.id)); for (const c of cards) Object.assign(c, { binder_id: binderId, position: to.get(c.id) });
+    const rows = even(cards.map(c => ({ ...c, user_id: S.user && S.user.id })));
+    return write(cards.map(c => c.id), () => pieces(rows, 500, some => sb.from('cards').upsert(some)), binderId);
+  };
+  S.removeCards = ids => { const all = new Set(ids); S.cards = S.cards.filter(c => !all.has(c.id)); return write(ids, () => pieces(ids, 100, some => sb.from('cards').delete().in('id', some))); };
+  // Every copy of a card has the same prices, so they're saved in one go. If that fails there's always the next time.
+  S.setPrices = async (lang, cardId, prices) => {
+    const copies = S.cards.filter(c => c.lang === lang && c.card_id === cardId); for (const c of copies) c.prices = prices;
+    if (!S.user) return saveGuestSoon();
+    if (copies.length) await inOrder(copies.map(c => c.id), null, () => ok(sb.from('cards').update({ prices }).eq('lang', lang).eq('card_id', cardId))).catch(() => {});
   };
   S.updateCard = (id, patch) => { const c = S.cards.find(c => c.id === id); if (!c) return Promise.resolve(); Object.assign(c, patch); return write(id, () => ok(sb.from('cards').update(patch).eq('id', id)), patch.binder_id); };
   S.removeCard = id => { S.cards = S.cards.filter(c => c.id !== id); return write(id, () => ok(sb.from('cards').delete().eq('id', id))); };
@@ -121,7 +150,7 @@
     }
     for (const c of g.cards) if (ids.has(c.binder_id)) cards.push({ ...c, id: uid(), binder_id: ids.get(c.binder_id) });
     await ok(sb.from('binders').insert(binders));
-    try { for (let i = 0; i < cards.length; i += 500) await ok(sb.from('cards').insert(cards.slice(i, i + 500))); }
+    try { await pieces(even(cards), 500, some => sb.from('cards').insert(some)); }
     catch (e) { await sb.from('binders').delete().in('id', binders.map(b => b.id)); throw e; }
     localStorage.removeItem(KEY);
     await S.load();

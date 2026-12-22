@@ -1,5 +1,6 @@
-// Card data. Everything that talks to TCGdex (https://tcgdex.dev) lives here,
-// so swapping to another card database later only means changing this file.
+// Everything that isn't in the site's own files: prices, pictures, and sets that came out since js/cards-en.js and
+// js/cards-ja.js were made. All of it comes from TCGdex (https://tcgdex.dev), so swapping to another card database
+// later mostly means changing this file.
 (() => {
   const BASE = 'https://api.tcgdex.net/v2';
   const IMG = 'https://assets.tcgdex.net/';
@@ -22,55 +23,42 @@
   }
 
   /* ---------- sets ---------- */
-  // The English list also holds TCG Pocket, the phone game (set codes A1, B2a, P-A). Those aren't real cards.
-  // Real Japanese sets have codes that look the same (S8b, M2a), so this check is for English only.
-  const isDigital = (lang, setId) => lang === 'en' && /^([A-Z]\d+[a-z]?|P-[A-Z])$/.test(setId);
-  const setIdOf = c => c.id.slice(0, c.id.length - c.localId.length - 1);
+  // Newest first. They come with the site (js/sets.js and js/sets-ja.js).
+  const lists = { en: window.SETS || [], ja: window.SETS_JA || [] }, known = {};
+  const sets = lang => lists[lang];
+  const setOf = (lang, id) => { if (!known[lang] || known[lang].from !== lists[lang]) known[lang] = { from: lists[lang], map: new Map(lists[lang].map(s => [s.id, s])) }; return known[lang].map.get(id); };
+  // TCGdex's English list also holds TCG Pocket, the phone game (set codes A1, B2a, P-A). Those aren't real cards. Its
+  // Japanese list has Chinese sets in it, and a few sets twice.
+  const isReal = (lang, id) => !(lang === 'en' ? /^([A-Z]\d+[a-z]?|P-[A-Z])$/ : /^CS|\+$/).test(id);
+  // Other things people call a set
+  const ALSO = { en: { cel25: '25th anniversary', cel25cc: '25th anniversary', '2021swsh': '25th anniversary', '30th': 'anniversary', '30th-c': 'anniversary' }, ja: { S8a: '25th', 'S8a-P': '25th', M6a: 'anniversary', CP6: '20th' } };
+  const nicknames = (lang, id) => ALSO[lang][id] || '';
+  // Sets that have every typed word in their name, code or nicknames
+  function findSets(lang, text) {
+    const words = text.trim().split(/\s+/).filter(Boolean).map(w => isJapanese(w) ? foldJa(w) : fold(w)).filter(Boolean);
+    return lists[lang].filter(s => { const all = `${fold(`${s.name} ${s.id} ${s.code || ''} ${nicknames(lang, s.id)}`)} ${foldJa(s.ja || '')}`; return words.every(w => all.includes(w)); });
+  }
+  // Smaller sets that come inside another one, like a Trainer Gallery or a Shiny Vault
+  const isSubset = s => /(gallery|vault|collection)$/i.test(s.name);
+  const subsets = (lang, set) => lists[lang].filter(s => isSubset(s) && (s.name.startsWith(set.name + ' ') && s.id.slice(0, 2) === set.id.slice(0, 2) || s.id.startsWith(set.id + '-')));
+  const readable = text => { try { return decodeURIComponent(text); } catch { return text; } };       // one Unown is numbered "?"
 
-  async function liveSets(lang) {                   // newest first
-    const all = await get(`/${lang}/sets?sort:field=releaseDate&sort:order=DESC`) || [];
-    return all.filter(s => !isDigital(lang, s.id));
-  }
-  // The English sets come with the site (js/sets.js), because waiting for the live list made the first search slow.
-  let english = window.SETS;
-  const sets = async lang => lang === 'en' && english || liveSets(lang);
-  // Gets the live list behind the scenes, and says if anything in it is newer than what we had.
-  async function freshSets() {
-    const was = english || [], now = await liveSets('en'), look = all => all.map(s => [s.id, s.cardCount.total, s.logo].join()).sort().join();
-    english = now;
-    return { changed: look(was) !== look(now), newSet: now.some(s => !was.some(x => x.id === s.id)) };
-  }
-  async function set(lang, id) {
-    const s = await get(`/${lang}/sets/${encodeURIComponent(id)}`);
-    return s && { ...s, cards: (s.cards || []).map(c => brief(c, lang, s)) };
-  }
-  function brief(c, lang, set) {
-    let number = c.localId;
-    try { number = decodeURIComponent(number); } catch {}      // one Unown is numbered "?"
-    return {
-      card_id: c.id, lang, name: c.name, number,
-      set_id: set ? set.id : setIdOf(c), set_name: set ? set.name : setIdOf(c),
-      set_total: set && set.cardCount && set.cardCount.official || null,
-      image: c.image || null,
-    };
-  }
-
-  // Any mix of the card list's filters, like { name: 'like:charizard', rarity: 'like:special illustration' }.
-  // The list only has names, numbers and pictures. Rarity can be asked for, but isn't in the answer.
-  async function list(filters) {
-    const p = new URLSearchParams(Object.entries(filters).filter(([, v]) => v));
-    const cards = (await get(`/en/cards?${p}`) || []).filter(c => !isDigital('en', setIdOf(c)));
-    const known = async () => new Map((await sets('en')).map(s => [s.id, s]));
-    let set = await known();
-    if (cards.some(c => !set.has(setIdOf(c)))) { await freshSets().catch(() => {}); set = await known(); }       // from a brand-new set
-    return cards.map(c => brief(c, 'en', set.get(setIdOf(c))));
-  }
-  // The code printed on the card, like OBF. Sub-sets share it: BRS:TG is the Trainer Gallery in BRS.
-  const knownCode = code => (window.SETS || []).filter(s => s.code === code.toUpperCase()).map(s => s.id);
-  async function setsByCode(code) {
-    const known = knownCode(code); if (known.length) return known;
-    const found = await get('/en/sets?abbreviation.official=eq:' + encodeURIComponent(code.toUpperCase()));
-    return (found || []).map(s => s.id).filter(id => !isDigital('en', id));
+  // Looks for sets and cards that came out since our lists were made, once per visit. Promo sets keep growing, so the
+  // newest sets are compared by how many cards they have. Says if there was anything new.
+  const looks = {};
+  const freshSets = lang => looks[lang] ||= look(lang).catch(e => { delete looks[lang]; throw e; });
+  async function look(lang) {
+    const [all] = await Promise.all([get(`/${lang}/sets?sort:field=releaseDate&sort:order=DESC`), CARDS.load(lang)]), ours = lists[lang];
+    const due = (all || []).filter(s => isReal(lang, s.id) && (!setOf(lang, s.id) || ours.indexOf(setOf(lang, s.id)) < 15 && s.cardCount.total > setOf(lang, s.id).cardCount.total));
+    const found = (await Promise.all(due.map(s => get(`/${lang}/sets/${encodeURIComponent(s.id)}`).catch(() => null)))).filter(Boolean), more = []; let count = 0;
+    for (const s of found) {
+      let set = setOf(lang, s.id); if (set) set.cardCount = s.cardCount;
+      else more.push(set = { id: s.id, name: s.name, ...lang === 'ja' && { ja: s.name }, code: s.abbreviation && s.abbreviation.official, logo: s.logo && s.logo + '.webp', date: s.releaseDate, cardCount: s.cardCount });
+      count += CARDS.add(lang, (s.cards || []).map(c => ({ card_id: c.id, lang, name: c.name, en: lang === 'ja' ? englishHint(c.name) : c.name, rarity: '', version: -1, number: readable(c.localId),
+        set_id: s.id, set_name: set.ja || set.name, set_total: set.cardCount.official || null, image: c.image || null, twin: null })));
+    }
+    if (more.length) lists[lang] = [...more, ...ours];
+    return more.length + count > 0;
   }
 
   /* ---------- names ---------- */
@@ -80,133 +68,52 @@
   // Same idea for Japanese: full-width and half-width match, and so do りざーどん and リザードン
   const foldJa = s => s.normalize('NFKC').toLowerCase().replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 96)).replace(/[\s・:]/g, '');
   const isJapanese = s => /[\u3040-\u30ff\u3400-\u9fff]/.test(s);
-
-  // Longest first, so "Mewtwo" is found before "Mew"
   const species = [...window.SPECIES.map(([en, ja]) => ({ en, ja, key: fold(en), jaKey: foldJa(ja) })), { en: 'Nidoran', ja: 'ニドラン', key: 'nidoran', jaKey: 'ニドラン' }];
-  const byEnglish = [...species].sort((a, b) => b.key.length - a.key.length);
-  const byJapanese = [...species].sort((a, b) => b.jaKey.length - a.jaKey.length);
-  const unusual = species.filter(s => /[^A-Za-z0-9 ]/.test(s.en));
-  const inJapanese = { mega: 'メガ', dark: 'わるい', light: 'やさしい', shining: 'ひかる', radiant: 'かがやく', alolan: 'アローラ', galarian: 'ガラル', hisuian: 'ヒスイ', paldean: 'パルデア', rockets: 'ロケット団', ex: 'ex', gx: 'gx', v: 'v', vmax: 'vmax', vstar: 'vstar' };
-
-  function findSpecies(q) {
-    if (isJapanese(q)) { const f = foldJa(q); return byJapanese.find(s => f.includes(s.jaKey)); }
-    const f = ` ${fold(q)} `, tight = f.replace(/ /g, '');
-    return byEnglish.find(s => f.includes(` ${s.key} `)) || byEnglish.find(s => s.key.length > 3 && tight.includes(s.key.replace(/ /g, '')));
-  }
-  function englishHint(jaName) { const s = isJapanese(jaName) && findSpecies(jaName); return s ? s.en : ''; }
-
-  // The database matches exact spelling, so we ask it for a loose list ("probes", any of which may match)
-  // and then check every word ourselves ("fits").
-  const spellings = s => [s.ja, s.ja.normalize('NFKC'), s.ja.normalize('NFD'), s.en];     // some Japanese cards are listed in English
-  const chunks = s => s.normalize('NFKC').split(/[^\p{L}\p{N}]+/u).filter(Boolean).sort((a, b) => b.length - a.length);
-  function nameSearch(lang, name) {
-    if (lang === 'ja') {
-      const s = findSpecies(name);
-      if (isJapanese(name)) {
-        const words = name.normalize('NFKC').split(/\s+/).filter(Boolean), longest = chunks(name)[0];
-        const rest = s ? foldJa(name).replace(s.jaKey, '') : '';
-        return {
-          probes: s ? spellings(s) : [longest, foldJa(longest)],
-          fits: n => words.every(w => foldJa(n).includes(foldJa(w))) || !!s && fold(n).startsWith(s.key) && fold(n).includes(rest),
-        };
-      }
-      if (s) {
-        const extra = fold(name).replace(s.key, ' ').split(' ').map(w => inJapanese[w]).filter(Boolean).map(foldJa);
-        const words = fold(name).split(' ');
-        return {
-          probes: spellings(s),
-          fits: n => foldJa(n).includes(s.jaKey) && extra.every(w => foldJa(n).includes(w)) || words.every(w => fold(n).includes(w)),
-        };
-      }
-    }
-    const words = fold(name.replace(/-(?=(ex|gx|v|vmax|vstar|legend|break)\b)/gi, ' ')).split(' ').filter(w => w && w !== 'and');
-    const fits = n => { const f = fold(n); return words.every(w => f.includes(w)); };
-    const tight = words.join(''), key = s => s.key.replace(/ /g, ''), plain = s => s.en.split(/[^A-Za-z0-9 -]/).sort((a, b) => b.length - a.length)[0].trim();
-    const exact = unusual.filter(s => key(s) === tight).map(plain);          // "ho oh" -> "Ho-Oh"
-    if (exact.length) return { probes: exact.flatMap(e => [e, e.replace(/-/g, ' ')]), fits };
-    const pick = chunks(name).find(w => !/^(ex|gx|v|vmax|vstar|the|of|and)$/i.test(w)) || chunks(name)[0] || name;
-    const stem = pick.length > 4 ? pick.replace(/s$/i, '') : pick;           // "rockets" also finds "Rocket's"
-    const probes = [stem, ...unusual.filter(s => key(s).includes(fold(pick))).map(plain)];
-    if (/poke/i.test(stem)) probes.push(stem.replace(/poke/i, 'Poké'));
-    return { probes, fits };
-  }
-
-  /* ---------- Japanese search (English search is in search.js) ---------- */
-  const tidy = q => q.normalize('NFKC').replace(/[|,*#]/g, ' ').replace(/\s+/g, ' ').trim();
-  const num = s => /^\d+$/.test(s) ? String(parseInt(s, 10)) : String(s).toLowerCase();
-
-  // "Charizard 4/102" -> { name: 'Charizard', no: '4', of: 102 }.  "012/SV-P" -> { no: '012', promo: 'sv-p' }
-  function parseQuery(q) {
-    q = tidy(q);
-    let no = null, of = null, promo = null, m;
-    if ((m = q.match(/(?:^| )([a-z]{0,5}\d+[a-z]?) ?\/ ?([a-z]{0,5}\d+|[a-z]{1,3}-p)(?= |$)/i))) {
-      no = m[1];
-      if (/-p$/i.test(m[2])) promo = m[2].toLowerCase(); else if (/^\d+$/.test(m[2])) of = parseInt(m[2], 10);
-    } else if ((m = q.match(/(?:^| )([a-z]{0,5}\d+[a-z]?)$/i))) no = m[1];
-    if (m) q = q.replace(m[0], ' ').replace(/\s+/g, ' ').trim();
-    return { name: q, no, of, promo };
-  }
-
-  async function find(lang, { name, no, of, promo }) {
-    if (!name && !no) return [];
-    const p = new URLSearchParams(), who = name ? nameSearch(lang, name) : null;
-    if (who) p.set('name', 'like:' + [...new Set(who.probes)].join('|'));
-    if (no) p.set('localId', 'like:' + no);
-    if (of) p.set('set.cardCount.official', 'eq:' + of);
-    if (promo) p.set('set.id', 'like:' + promo);
-    const [raw, setList] = await Promise.all([get(`/${lang}/cards?${p}`), sets(lang).catch(() => [])]);
-    const known = new Map(setList.map((s, i) => [s.id.toLowerCase(), { s, i }]));
-    return (raw || [])
-      .filter(c => !isDigital(lang, setIdOf(c)) && (!who || who.fits(c.name)) && (!no || num(c.localId) === num(no)) && (!promo || setIdOf(c).toLowerCase() === promo))
-      .map(c => ({ c, k: known.get(setIdOf(c).toLowerCase()) }))
-      .sort((a, b) => (a.k ? a.k.i : 1e4) - (b.k ? b.k.i : 1e4))            // newest set first
-      .map(({ c, k }) => brief(c, lang, k && k.s));
-  }
-
-  async function search(lang, q) {
-    const ask = parseQuery(q), whole = tidy(q).toLowerCase(), words = whole.split(' ');
-    const named = (list, t) => list.filter(s => s.id.toLowerCase() === t || s.name.normalize('NFKC').toLowerCase().includes(t));
-    const inSets = async (ids, rest) => (await find(lang, parseQuery(rest))).filter(c => ids.has(c.set_id));
-    const setList = await sets(lang).catch(() => []);
-    // "umbreon s8b": the last word is exactly a set's code
-    const coded = words.length > 1 && setList.find(s => s.id.toLowerCase() === words[words.length - 1]);
-    let cards = coded ? await inSets(new Set([coded.id]), words.slice(0, -1).join(' ')) : [];
-    if (!cards.length) cards = await find(lang, ask);
-    // "mewtwo 151" could mean card number 151 or the set called 151, so show both
-    const last = words[words.length - 1];
-    if (!coded && ask.name && /^\d{3}$/.test(last) && !/\//.test(q)) {
-      const ids = new Set(setList.filter(s => new RegExp(`(^|\\D)${last}$`).test(s.name)).map(s => s.id)), seen = new Set(cards.map(c => c.card_id));
-      if (ids.size) cards = [...cards, ...(await inSets(ids, words.slice(0, -1).join(' '))).filter(c => !seen.has(c.card_id))];
-    }
-    if (!cards.length && ask.of) cards = await find(lang, { ...ask, of: null });
-    if (!cards.length && ask.no && ask.name) cards = await find(lang, { name: tidy(q).replace(/\/.*/, '') });   // "Energy Removal 2"
-    // "pikachu 151" or "umbreon evolving skies": try the end of the search as a set name
-    for (let i = Math.max(1, words.length - 4); i < words.length && !cards.length; i++) {
-      const ids = new Set(named(setList, words.slice(i).join(' ')).map(s => s.id));
-      if (ids.size) cards = await inSets(ids, words.slice(0, i).join(' '));
-    }
-    return { cards, sets: named(setList, whole).slice(0, 4) };
-  }
+  const longestFirst = [...species].sort((a, b) => b.jaKey.length - a.jaKey.length);            // so ミュウツー is found before ミュウ
+  // The Pokémon in a Japanese card name, in English. For cards that aren't in our lists.
+  const englishHint = name => { const f = foldJa(name), s = isJapanese(name) && longestFirst.find(s => f.includes(s.jaKey)); return s ? s.en : ''; };
 
   /* ---------- prices ---------- */
-  // Boil the price data down to what we store with each card. usd_at and eur_at are when each price was last updated.
-  function prices(card) {
-    const out = { at: new Date().toISOString(), usd: {}, eur: null };
-    const tp = card.pricing && card.pricing.tcgplayer, cm = card.pricing && card.pricing.cardmarket;
-    if (tp) for (const [k, v] of Object.entries(tp)) {
-      const price = v && typeof v === 'object' ? (v.marketPrice ?? v.midPrice) : null;
-      if (price > 0) out.usd[k] = price;
+  // What's kept with a card: when we asked, when each kind of price was last updated, and per version of the card
+  // (see js/versions.js) its price in dollars from TCGplayer and in euros from Cardmarket, with their product numbers.
+  // { at, usd_at, eur_at, of: { '': { usd, eur, tp, cm }, 'reverse-holofoil': { ... } } }
+  function prices(card, versions) {
+    const raw = card.variants_detailed || [], set = card.set ? card.set.id : '', theirs = new Map(VERSIONS.list(raw, set, card.rarity).map(v => [v.key, raw[v.i]]));
+    const out = { at: new Date().toISOString(), of: {} }, keys = [...new Set([...versions.map(v => v.key), ...theirs.keys()])], main = card.pricing || {};
+    // Only the regular card and the plain reverse holo can go by the card's own prices. The others need theirs.
+    const from = new Map(keys.map(key => { const v = theirs.get(key); return [key, v && v.pricing || (key === '' || key === 'reverse-holofoil' ? main : {})]; }));
+    const product = (key, shop, id) => { const p = from.get(key)[shop]; return p && id(p); }, more = n => n > 0;
+    const tpId = p => (Object.values(p).find(x => x && x.productId) || {}).productId, cmId = p => p.idProduct, base = theirs.get('');
+    for (const key of keys) {
+      const v = theirs.get(key) || {}, tp = from.get(key).tcgplayer, cm = from.get(key).cardmarket, one = {};
+      if (tp) {
+        const reverse = v.type === 'reverse' || key === 'reverse-holofoil', first = /1st-edition/.test(key), holo = v.type === 'holo';
+        const names = first ? ['1st-edition-holofoil', '1st-edition'] : reverse ? ['reverse-holofoil'] : holo ? ['holofoil', 'unlimited-holofoil'] : ['normal', 'unlimited'];
+        const lists = Object.keys(tp).filter(k => tp[k] && typeof tp[k] === 'object'), alone = key !== '' && product('', 'tcgplayer', tpId) !== tpId(tp);
+        const k = names.find(k => tp[k]) || (key === '' ? ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil'].find(k => tp[k]) : alone && lists.length === 1 && lists[0]);
+        const usd = k && (tp[k].marketPrice ?? tp[k].midPrice); if (more(usd)) one.usd = usd;
+        if (k && tp[k].productId) one.tp = tp[k].productId;
+        out.usd_at ??= tp.updated;
+      }
+      if (!one.tp && v.thirdParty && v.thirdParty.tcgplayer) one.tp = v.thirdParty.tcgplayer;
+      if (cm) {
+        // One product there can cover several versions. Then its price is for the regular card, and trend-holo for the reverse.
+        const shared = keys.some(k => k !== key && !(k === '' && key === 'reverse-holofoil') && product(k, 'cardmarket', cmId) === cm.idProduct), withBase = key !== '' && product('', 'cardmarket', cmId) === cm.idProduct;
+        const eur = key === '' ? [cm.trend, cm.avg, ...from.has('reverse-holofoil') ? [] : [cm['trend-holo'], cm['avg-holo']]] : key === 'reverse-holofoil' && withBase ? [cm['trend-holo'], cm['avg-holo']] : shared ? [] : [cm.trend, cm.avg, cm['trend-holo'], cm['avg-holo']];
+        const price = eur.find(more); if (price) one.eur = price;
+        if (cm.idProduct) one.cm = cm.idProduct;
+        out.eur_at ??= cm.updated;
+      }
+      if (one.usd || one.eur || one.tp || one.cm) out.of[key] = one;
     }
-    if (cm) out.eur = [cm.trend, cm.avg, cm['trend-holo'], cm['avg-holo']].find(n => n > 0) ?? null;
-    if (tp && tp.updated) out.usd_at = tp.updated;
-    if (cm && cm.updated) out.eur_at = cm.updated;
     return out;
   }
-  async function details(lang, id, fresh) {
-    const path = `/${lang}/cards/${encodeURIComponent(id)}`;
+  // Prices of a card right now. Nothing if TCGdex doesn't have the card.
+  async function details(card, fresh) {
+    const path = `/${card.lang}/cards/${encodeURIComponent(card.card_id)}`;
     if (fresh) mem.delete(path);
-    const c = await get(path);
-    return c && { prices: prices(c), holo: !!(c.variants && c.variants.holo && !c.variants.normal) };      // holo: it was only ever printed shiny
+    const [c] = await Promise.all([get(path), CARDS.load(card.lang).catch(() => {})]);
+    return c && prices(c, CARDS.versions(card));
   }
 
   // Today's exchange rate. Free, and needs no key (https://frankfurter.dev).
@@ -217,18 +124,21 @@
   }
 
   /* ---------- pictures ---------- */
-  // Links to try, best first. js/pictures.js fills in English cards TCGdex has no picture of. It's looked up here,
-  // each time a card is drawn, so cards that were saved without a picture get one too.
+  // Links to try, best first. js/pictures.js has English cards TCGdex has no picture of, or only a dead link. A card with
+  // no picture anywhere borrows the one from a card that looks the same (CARDS.twin). It's all looked up here, each time
+  // a card is drawn, so cards that were saved without a picture get one too.
   function pictures(card, quality) {
-    const links = [], extra = card.lang === 'en' && (window.PICTURES || {})[card.card_id];
-    if (card.image && card.image.startsWith(IMG)) links.push(`${card.image}/${quality}.webp`);
+    const links = [], extra = card.lang === 'en' && (window.PICTURES || {})[card.card_id], twin = CARDS.twin(card);
     if (extra && quality === 'high') links.push(extra.replace(/\.png$/, '_hires.png').replace(/\/small$/, '/large'));
     if (extra) links.push(extra);
+    if (card.image && card.image.startsWith(IMG)) links.push(`${card.image}/${quality}.webp`);
+    if (twin) links.push(...pictures(twin, quality));
     return links;
   }
-  // When the second kind of link is dead, we're sent the back of a card instead of an error.
+  const hasPicture = card => !!card.image || card.lang === 'en' && !!(window.PICTURES || {})[card.card_id];
+  // When some of these links are dead, we're sent the back of a card instead of an error.
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, freshSets, set, list, knownCode, setsByCode, search, details, dollarsPerEuro, pictures, isStandIn, englishHint, fold, species };
+  window.API = { sets, setOf, findSets, isSubset, subsets, nicknames, freshSets, details, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
 })();

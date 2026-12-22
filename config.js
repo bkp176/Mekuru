@@ -5,5 +5,5 @@ window.CONFIG = {
   supabaseUrl: 'https://yshhqtoarqfgsmozdhyq.supabase.co',
   supabaseKey: 'sb_publishable_BPAVVOuubyROZ2qKHhzYGw_HDFGmMyz',
   dollarsPerEuro: 1.07,   // for cards that only have a euro price, when today's rate can't be reached
-  japanese: false,        // true brings back the English / Japanese switch in search and sets
+  japanese: true,         // false hides Japanese cards from search and sets, and leaves only English ones
 };
