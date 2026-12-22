@@ -70,6 +70,14 @@ the cards go back to the plain version and nothing else breaks.
 TCGdex also has almost no Japanese cards from about 2010 to 2016, and some cards have no price.
 People can add missing cards themselves with "Add it yourself".
 
+## Covers
+
+Each cover color is a material: silk, denim, leather, linen, waves, corduroy or nylon. Only the color is saved with a binder.
+The pictures in `textures/` are see-through light and shadow, so the color shows through from underneath.
+
+To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles.css` next to `.silk`, and add a line to
+`COVERS` at the top of `js/app.js`. Don't change a color people already use, or their binders lose the material.
+
 ## Where things are
 
 | File | What it does |
@@ -82,8 +90,10 @@ People can add missing cards themselves with "Add it yourself".
 | `scripts/find_pictures.py` | Makes those two files |
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |
+| `js/motion.js` | Turning pages, opening a binder, tilting a card |
 | `js/names.js` | English and Japanese Pokémon names, used by search |
 | `styles.css` | How it looks |
+| `textures/` | Cover materials and the paper strip |
 | `sw.js` | Lets the site open with a bad connection |
 | `supabase/schema.sql` | Database tables and the rules that keep collections private |
 | `vendor/supabase.js` | Supabase's own code, version 2.121.0. Don't edit it |

@@ -204,7 +204,7 @@
     const path = `/${lang}/cards/${encodeURIComponent(id)}`;
     if (fresh) mem.delete(path);
     const c = await get(path);
-    return c && { prices: prices(c) };
+    return c && { prices: prices(c), holo: !!(c.variants && c.variants.holo && !c.variants.normal) };      // holo: it was only ever printed shiny
   }
 
   /* ---------- pictures ---------- */

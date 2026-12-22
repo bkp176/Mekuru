@@ -1,9 +1,11 @@
 (() => {
 const S = STORE, sb = S.sb, $ = s => document.querySelector(s);
 const main = $('#main'), sheet = $('#sheet'), toastBox = $('#toast');
-const COLORS = { Plum: '#7a2e5d', Cobalt: '#2b4c9b', Forest: '#1f6b4f', Brick: '#a63a24', Teal: '#0f6674', Ochre: '#855600', Graphite: '#3a424b' };
+// Every cover color is a material. Only the color is saved with a binder. The pictures are in textures/, named in styles.css.
+const COVERS = [['#7a2e5d', 'silk', 'Plum'], ['#2b4c9b', 'denim', 'Cobalt'], ['#1f6b4f', 'leather', 'Forest'], ['#a63a24', 'linen', 'Brick'], ['#0f6674', 'waves', 'Teal'], ['#855600', 'corduroy', 'Ochre'], ['#3a424b', 'nylon', 'Graphite']];
+const material = color => (COVERS.find(c => c[0] === color) || [])[1] || 'plain';
 const GRADERS = ['PSA', 'BGS', 'CGC', 'SGC'];
-const wide = matchMedia('(min-width:900px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
+const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coarse)');
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
@@ -26,7 +28,7 @@ function icon(d) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s;
 }
-const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14' };
+const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18' };
 let toastTimer;
 function toast(text, action, fn) {
   clearTimeout(toastTimer);
@@ -44,7 +46,7 @@ const eur = n => n.toLocaleString('en-US', { style: 'currency', currency: 'EUR' 
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 
 function dialog(title, ...body) {
-  sheet.replaceChildren(h('div', { class: 'dlg' }, h('div', { class: 'dlg-head' }, h('h2', { id: 'dlg-t' }, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => sheet.close() }, '×')), ...body));
+  sheet.replaceChildren(h('div', { class: 'dlg' }, h('div', { class: 'dlg-head' }, h('h2', { id: 'dlg-t' }, title), h('button', { class: 'x', 'aria-label': 'Close', onclick: () => sheet.close() }, icon(I.close))), ...body));
   sheet.setAttribute('aria-labelledby', 'dlg-t');
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
@@ -56,13 +58,14 @@ function confirmBox(title, text, label, fn, safe) {
 }
 
 /* ---------- cards ---------- */
-// Cards without a picture get a plain colored card. Every card from one set shares a color.
-const TINTS = ['#f2c4b0', '#f0dc93', '#cbdf9f', '#a3d8cc', '#aecdf0', '#c8c0ee', '#efbbd5', '#ddd6c6'];
+// Cards without a picture get a blank card with their name, number and set on it. Every card from one set shares a color.
+const TINTS = ['#dba58d', '#dcc07a', '#afc286', '#8fbcae', '#98b3d2', '#b3a8cd', '#d3a1b8', '#c4b79f'];
 const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
-function face(c, quality = 'low') {
-  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(c.set_id === 'manual' ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('b', {}, c.name), h('i', {}, c.number), h('span', {}, c.set_name));
+// now: load it right away, even if it isn't on screen yet
+function face(c, quality = 'low', now) {
+  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(c.set_id === 'manual' ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('div', {}, h('b', {}, c.name), h('i', {}, c.number), h('span', {}, c.set_name)));
   const links = API.pictures(c, quality); if (!links.length) return blank();
-  const img = h('img', { class: 'face', alt: '', loading: quality === 'low' ? 'lazy' : null, draggable: 'false' });
+  const img = h('img', { class: 'face', alt: '', loading: now || quality === 'high' ? null : 'lazy', decoding: now ? 'sync' : null, draggable: 'false' });
   const next = () => { const src = links.shift(); if (src) img.src = src; else img.replaceWith(blank()); };
   img.addEventListener('error', next);
   img.addEventListener('load', () => { if (API.isStandIn(img)) next(); });
@@ -134,12 +137,12 @@ function refreshStale() {
 }
 
 /* ---------- binder ---------- */
-let turning = false, turnBinder = () => {};
+let pages = null;          // the pages on screen (see js/motion.js)
 function pocket(c, pos, o) {
-  const props = { class: 'pocket' + (c ? ' full' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
+  const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
   if (o.readOnly) {
     if (!c) return h('div', { class: 'pocket' });
-    return h('button', { ...props, 'aria-label': `${label(c)}, ${where(c)}`, onclick: () => viewCard(c) }, face(c), gradeTag(c));
+    return h('button', { ...props, 'aria-label': `${label(c)}, ${where(c)}`, onclick: () => viewCard(c) }, face(c, o.quality, true), gradeTag(c));
   }
   const drag = {
     ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
@@ -155,90 +158,80 @@ function pocket(c, pos, o) {
   const name = ui.moving ? `Move here, pocket ${nth}` : c ? `${label(c)}, ${where(c)}` : `Add a card to pocket ${nth}`;
   return h('button', { ...props, ...drag, 'aria-label': name, onclick: click, draggable: c ? 'true' : null,
     ondragstart: c && (e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; }) },
-    c ? [face(c), gradeTag(c)] : h('span', { class: 'plus', 'aria-hidden': 'true' }, '+'));
+    c ? [face(c, o.quality, true), gradeTag(c)] : h('span', { class: 'plus' }, icon(I.plus)));
 }
-const gradeTag = c => c.grader && h('span', { class: 'grade' }, `${c.grader} ${c.grade || ''}`.trim());
+const gradeTag = c => c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || ''));
 function move(id, pos) { ui.moving = null; quiet(S.moveCard(id, pos)); render(); }
 
-function book(cards, o) {
-  const byPos = new Map(cards.map(c => [c.position, c]));
+// The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at.
+function book(b, cards, o) {
+  const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
-  const step = wide.matches ? 2 : 1, n = perPage(o.size);
-  let pages = Math.max(2, Math.floor(last / n) + (o.readOnly ? 1 : 2)); if (pages % 2) pages++;
-  if (o.readOnly && step === 1) pages = Math.max(1, Math.floor(last / n) + 1);
-  let at = Math.min(Math.floor(o.page() / step) * step, pages - step); if (at < 0) at = 0;
+  let count = Math.max(2, Math.floor(last / n) + (o.readOnly ? 1 : 2)); if (count % 2) count++;
+  if (o.readOnly && step === 1) count = Math.max(1, Math.floor(last / n) + 1);
+  let at = Math.min(Math.floor(o.page() / step) * step, count - step); if (at < 0) at = 0;
   o.setPage(Math.max(at, Math.min(o.page(), at + step - 1)));
-  const page = p => h('div', { class: 'sheet' }, Array.from({ length: n }, (_, i) => pocket(byPos.get(p * n + i), p * n + i, o)));
-  const stage = h('div', { class: 'stage' }), count = h('span', { 'aria-live': 'polite' });
-  const prev = h('button', { 'aria-label': 'Previous page', onclick: () => turn(-1) }, icon(I.left));
-  const next = h('button', { 'aria-label': 'Next page', onclick: () => turn(1) }, icon(I.right));
+  // Big pockets on sharp screens need the big pictures.
+  const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
+  const made = new Map(), make = p => h('div', { class: 'sheet' }, Array.from({ length: n }, (_, i) => pocket(byPos.get(p * n + i), p * n + i, how)));
+  const page = p => made.get(p) || made.set(p, make(p)).get(p), blank = () => h('div', { class: 'sheet' }, Array.from({ length: n }, () => h('div', { class: 'pocket' })));
+  const halves = Array.from({ length: step }, () => h('div', { class: 'half' })), says = h('span', { class: 'count', 'aria-live': 'polite' });
+  const stage = h('div', { class: 'stage' }, halves, h('div', { class: 'rings' }, ['14%', '50%', '86%'].map(top => h('i', { style: { top } }))));
+  const el = h('div', { class: `book ${material(b.color)}` + (step === 2 ? ' two' : '') + (ui.moving ? ' moving' : ''), style: { '--c': size.cols, '--r': size.rows, '--cover': b.color }, role: 'group', 'aria-label': 'Binder pages' }, stage);
+  const can = d => at + d * step >= 0 && at + d * step < count;
+  const prev = h('button', { class: 'step prev', 'aria-label': 'Previous page', onclick: () => pages.turn(-1) }, icon(I.left));
+  const next = h('button', { class: 'step next', 'aria-label': 'Next page', onclick: () => pages.turn(1) }, icon(I.right));
   const show = () => {
-    stage.replaceChildren(...Array.from({ length: step }, (_, i) => page(at + i)));
-    count.textContent = step === 2 ? `Pages ${at + 1}–${at + 2} of ${pages}` : `Page ${at + 1} of ${pages}`;
-    prev.disabled = at === 0; next.disabled = at + step >= pages;
+    halves.forEach((half, i) => half.replaceChildren(page(at + i)));
+    says.textContent = step === 2 ? `Pages ${at + 1}–${at + 2} of ${count}` : `Page ${at + 1} of ${count}`;
+    prev.disabled = !can(-1); next.disabled = !can(1);
+    setTimeout(() => { if (el.isConnected) for (let p = at - step; p < at + 2 * step; p++) if (p >= 0 && p < count) page(p); }, 500);      // get the pages on either side ready
   };
-  async function turn(d) {
-    const to = at + d * step;
-    if (turning || to < 0 || to >= pages) return;
-    const from = at; at = to; o.setPage(at);
-    if (calm.matches) return show();
-    turning = true;
-    const fwd = d > 0, blank = () => h('div', { class: 'sheet back-blank' });
-    let front, back, origin, angles;
-    if (step === 2) {
-      stage.replaceChildren(page(fwd ? from : to), page(fwd ? to + 1 : from + 1));
-      [front, back] = fwd ? [page(from + 1), page(to)] : [page(from), page(to + 1)];
-      origin = fwd ? 'left' : 'right'; angles = fwd ? [0, -180] : [0, 180];
-    } else {
-      stage.replaceChildren(page(fwd ? to : from));
-      [front, back] = [page(fwd ? from : to), blank()];
-      origin = 'left'; angles = fwd ? [0, -180] : [-180, 0];
-    }
-    const leaf = h('div', { class: 'leaf', inert: true, style: { 'transform-origin': origin + ' center', [origin]: step === 2 ? '50%' : '0' } }, front, back);
-    stage.append(leaf);
-    const anim = leaf.animate(angles.map(a => ({ transform: `rotateY(${a}deg)` })), { duration: step === 2 ? 620 : 460, easing: 'cubic-bezier(.45,.05,.3,1)', fill: 'both' });
-    await Promise.race([anim.finished, new Promise(r => setTimeout(r, 900))]).catch(() => {});
-    turning = false; show();
-  }
-  turnBinder = turn;
-  const el = h('div', { class: 'book' + (step === 2 ? ' two' : '') + (ui.moving ? ' moving' : ''), style: { '--c': o.size.cols, '--r': o.size.rows }, role: 'group', 'aria-label': 'Binder pages' }, stage);
-  let x0, y0;
-  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
-  el.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (e.cancelable) e.preventDefault(); turn(dx < 0 ? 1 : -1); } });
   show();
-  return [el, h('div', { class: 'turn' }, prev, count, next)];
+  pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: d => { at += d * step; o.setPage(at); show(); } });
+  return h('div', { class: 'reader' }, prev, el, next, says);
+}
+function stats(cards, full) {
+  const t = total(cards);
+  return [h('span', { class: 'soft' }, plural(cards.length, 'card') + (t.none && full ? `, ${t.none} without a price` : '')), cards.length ? h('b', {}, t.text) : ''];
 }
 function paintStats() {
   for (const box of document.querySelectorAll('[data-stats]')) {
-    const cards = S.inBinder(box.dataset.stats), t = total(cards);
-    box.replaceChildren(h('b', {}, t.text), h('span', { class: 'soft' }, plural(cards.length, 'card') + (t.none && box.dataset.full ? `, ${t.none} without a price` : '')));
+    box.replaceChildren(...stats(S.inBinder(box.dataset.stats), box.dataset.full));
   }
 }
+const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
   const cards = S.inBinder(b.id);
   if (ui.moving && !S.cards.some(c => c.id === ui.moving)) ui.moving = null;
   const moving = S.cards.find(c => c.id === ui.moving);
   main.replaceChildren(
-    ...[h('a', { class: 'link back', href: '#/' }, 'All binders'),
-    h('div', { class: 'binder-head' },
-      h('div', {}, h('h1', {}, b.name), h('div', { class: 'stats', 'data-stats': b.id, 'data-full': true })),
-      h('div', { class: 'head-actions' }, h('a', { class: 'btn quiet', href: '#/edit/' + b.id }, 'Edit'), h('button', { class: 'btn quiet', onclick: () => shareBinder(b) }, 'Share'))),
+    ...[h('div', { class: 'binder-head' }, back('#/', 'All binders'),
+      h('div', { class: 'head-actions' }, h('a', { class: 'btn quiet', href: '#/edit/' + b.id }, 'Edit'), h('button', { class: 'btn quiet', onclick: () => shareBinder(b) }, 'Share')),
+      h('div', { class: 'title' }, h('h1', {}, b.name), h('div', { class: 'stats', 'data-stats': b.id, 'data-full': true }))),
     moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
-    ...book(cards, { size: S.size(b), page: () => ui.page, setPage: p => { ui.page = p; } }),
+    book(b, cards, { page: () => ui.page, setPage: p => { ui.page = p; } }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
   paintStats();
 }
 
 /* ---------- shelf ---------- */
-const cover = b => h('span', { class: 'cover', style: { '--cover': b.color } }, h('b', {}, b.name || 'Your binder'));
+// A closed binder: its material, the first card showing through a window, and a paper strip around it.
+// Thicker with more pages in use, and shaped like its pages.
+function cover(b, cards = S.inBinder(b.id)) {
+  const size = S.size(b), used = cards.length ? pageOf(b, cards.at(-1).position) + 1 : 0;
+  return h('span', { class: 'cover ' + material(b.color), style: { '--cover': b.color, '--shape': Math.min(.98, Math.max(.64, .735 * size.cols / size.rows)), '--thick': Math.min(8, 2 + Math.ceil(used / 2)) } },
+    h('span', { class: 'window', 'aria-hidden': 'true' }, cards.length > 0 && face(cards[0], 'low', true)),
+    h('span', { class: 'strip' }, h('b', {}, b.name || 'Your binder'), h('span', { class: 'stats', 'data-stats': b.id }, stats(cards))));
+}
+const chip = b => h('i', { class: 'chip ' + material(b.color), style: { '--cover': b.color } });
 function shelfPage() {
   if (!S.binders.length) return S.user && S.guest() ? main.replaceChildren(h('h1', {}, 'Welcome'), guestNote(), h('a', { class: 'link', href: '#/new' }, 'Or start with a new binder')) : makePage();
   main.replaceChildren(...[S.user && S.guest() && guestNote(), h('h1', {}, 'Your binders'),
     h('ul', { class: 'shelf' },
-      S.binders.map(b => h('li', {}, h('a', { href: '#/binder/' + b.id }, cover(b), h('span', { class: 'stats', 'data-stats': b.id })))),
-      h('li', {}, h('a', { href: '#/new' }, h('span', { class: 'cover new' }, icon(I.plus), h('b', {}, 'New binder')))))].filter(Boolean));
-  paintStats();
+      S.binders.map(b => h('li', {}, h('a', { href: '#/binder/' + b.id }, cover(b)))),
+      h('li', {}, h('a', { href: '#/new' }, h('span', { class: 'cover new' }, icon(I.plus), h('span', { class: 'strip' }, h('b', {}, 'New binder'))))))].filter(Boolean));
 }
 function guestNote() {
   const g = S.guest(), what = plural(g.binders, 'binder') + (g.cards ? ` with ${plural(g.cards, 'card')}` : '');
@@ -254,13 +247,13 @@ const SIZES = [{ cols: 1, rows: 1 }, { cols: 2, rows: 2 }, { cols: 3, rows: 3 },
 const miniPage = size => h('span', { class: 'mini', 'aria-hidden': 'true', style: { '--c': size.cols, '--r': size.rows } }, Array.from({ length: perPage(size) }, () => h('i')));
 function makePage(b) {
   const was = S.size(b || {}), preset = SIZES.some(z => sizeText(z) === sizeText(was));
-  const look = { name: b ? b.name : '', color: b ? b.color : Object.values(COLORS)[S.binders.length % 7], ...was };
+  const look = { name: b ? b.name : '', color: b ? b.color : COVERS[(S.binders.length + 3) % 7][0], ...was };
   let custom = !preset;
   const count = b ? S.inBinder(b.id).length : 0, waiting = !b && ui.waiting;
   const preview = h('div', { class: 'preview', 'aria-hidden': 'true' }), warning = h('p', { class: 'soft small', role: 'status' }), sizes = h('div', { class: 'sizes' }), sides = h('div', { class: 'sides' });
   const resized = () => count > 0 && sizeText(look) !== sizeText(was);
   const paint = () => {
-    preview.replaceChildren(cover(look), miniPage(look));
+    preview.replaceChildren(cover({ ...look, id: b && b.id, page_cols: look.cols, page_rows: look.rows }), miniPage(look));
     warning.textContent = resized() ? `Your ${plural(count, 'card')} will move to different pockets.` : '';
     sides.hidden = !custom;
     const own = sizes.querySelector('[data-custom]'); if (own) own.replaceChildren(miniPage(custom ? look : { cols: 5, rows: 3 }));
@@ -272,7 +265,7 @@ function makePage(b) {
   } }), picture, h('b', {}, title), note && h('span', { class: 'soft small' }, note));
   sizes.append(...SIZES.map(z => option(sizeText(z), !custom && sizeText(z) === sizeText(was), miniPage(z), sizeText(z), perPage(z) + '-pocket')),
     option('custom', custom, h('span', { 'data-custom': true }), 'Custom', '1 to 5 each way'));
-  const fillSides = () => sides.replaceChildren(...[['cols', 'Across'], ['rows', 'Down']].map(([k, t]) => h('div', { class: 'side' }, h('span', { id: 'side-' + k }, t), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'side-' + k },
+  const fillSides = () => sides.replaceChildren(...[['cols', 'Across'], ['rows', 'Down']].map(([k, t]) => h('div', { class: 'side-row' }, h('span', { id: 'side-' + k }, t), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'side-' + k },
     [1, 2, 3, 4, 5].map(n => h('button', { type: 'button', 'aria-pressed': String(look[k] === n), onclick: () => { look[k] = n; fillSides(); paint(); sides.querySelectorAll('.seg')[k === 'cols' ? 0 : 1].children[n - 1].focus(); } }, n))))));
   const save = () => {
     const row = { name: look.name.trim(), color: look.color, page_cols: look.cols, page_rows: look.rows };
@@ -295,11 +288,11 @@ function makePage(b) {
     h('div', { class: 'fields' },
       h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, placeholder: '30th Celebration', autocomplete: 'off', oninput: e => { look.name = e.target.value; paint(); } })),
       h('fieldset', {}, h('legend', {}, 'Page size, across × down'), sizes, sides, warning),
-      h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), Object.entries(COLORS).map(([n, c]) => h('label', {}, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': n, style: { '--c': c }, onchange: () => { look.color = c; paint(); } })))),
+      h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paint(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
       h('div', { class: 'actions' }, h('button', { class: 'btn' }, b ? 'Save changes' : 'Make binder'),
         b && h('button', { type: 'button', class: 'btn bad', onclick: () => confirmBox(`Delete ${b.name}?`, count ? `This removes the binder and the ${plural(count, 'card')} in it. It can’t be undone.` : 'This binder is empty. It can’t be undone.', 'Delete binder', async () => { await quiet(S.removeBinder(b.id)); mem.set('emptied', '1'); location.hash = '#/'; }) }, 'Delete binder'))));
   fillSides(); paint();
-  main.replaceChildren(...[(b || S.binders.length > 0) && h('a', { class: 'link back', href: b ? '#/binder/' + b.id : '#/' }, b ? 'Back to binder' : 'All binders'),
+  main.replaceChildren(...[(b || S.binders.length > 0) && back(b ? '#/binder/' + b.id : '#/', b ? 'Back to binder' : 'All binders'),
     h('h1', {}, b ? 'Edit binder' : S.binders.length ? 'New binder' : mem.get('emptied') ? 'Your shelf is empty' : 'Make your first binder'),
     waiting ? h('p', { class: 'soft' }, `${label(waiting)} will go in first.`) : !b && !S.binders.length && h('p', { class: 'soft' }, mem.get('emptied') ? 'Make a new binder to start again.' : 'Give it a name, pick a page size and a cover, then fill it with cards.'), form].filter(Boolean));
 }
@@ -320,8 +313,15 @@ function shareBinder(b) {
 }
 
 /* ---------- card windows ---------- */
+// The big card. Drag it to tilt it. Holo cards also get a foil shine.
+function art(c) { const el = h('div', { class: 'art' }, h('div', { class: 'leans' }, face(c, 'high'), h('span', { class: 'foil' }))); MOTION.tilt(el); return el; }
+const isHolo = finish => /holofoil/.test(finish || '');
+async function shine(el, c) {
+  const finish = c.finish || bestFinish(c.prices);
+  el.classList.toggle('shiny', finish ? isHolo(finish) : !byHand(c) && !!(await API.details(c.lang, c.card_id).catch(() => null) || {}).holo);
+}
 function editCard(c) {
-  const finishes = Object.keys(c.prices && c.prices.usd || {}), w = worth(c);
+  const finishes = Object.keys(c.prices && c.prices.usd || {}), w = worth(c), big = art(c); shine(big, c);
   const cert = h('input', { name: 'cert', value: c.cert, inputmode: 'numeric', pattern: '[0-9]*', maxlength: 14 });
   const certLink = h('a', { class: 'small', target: '_blank', rel: 'noopener' }, 'Look up this cert on PSA');
   const grader = h('select', { name: 'grader' }, h('option', { value: '' }, 'Not graded'), GRADERS.map(g => h('option', { value: g, selected: g === c.grader }, g)));
@@ -337,7 +337,7 @@ function editCard(c) {
     sheet.close(); render(); toast(moved ? `Moved to ${moved.name}` : 'Changes saved');
   } },
     h('div', {}, h('p', {}, where(c)), h('p', { class: 'price' }, w.usd != null ? usd(w.usd) : w.eur ? eur(w.eur) : 'No price yet'), w.from && h('p', { class: 'soft small' }, w.from)),
-    finishes.length > 1 && h('label', {}, 'Finish', h('select', { name: 'finish' }, finishes.map(k => h('option', { value: k, selected: k === (c.finish || bestFinish(c.prices)) }, `${finishName(k)}, ${usd(c.prices.usd[k])}`)))),
+    finishes.length > 1 && h('label', {}, 'Finish', h('select', { name: 'finish', onchange: e => big.classList.toggle('shiny', isHolo(e.target.value)) }, finishes.map(k => h('option', { value: k, selected: k === (c.finish || bestFinish(c.prices)) }, `${finishName(k)}, ${usd(c.prices.usd[k])}`)))),
     h('label', {}, 'Grading', grader), extra,
     S.binders.length > 1 && h('label', {}, 'Binder', h('select', { name: 'binder' }, S.binders.map(b => h('option', { value: b.id, selected: b.id === c.binder_id }, b.name)))),
     h('label', {}, 'Your own price in USD', h('input', { name: 'custom', type: 'number', min: 0, max: 99999999, step: '0.01', inputmode: 'decimal', value: c.custom_usd, placeholder: byHand(c) ? 'What it’s worth' : 'Leave empty to use the market price' })),
@@ -347,25 +347,24 @@ function editCard(c) {
         const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
         toast(`Removed ${c.name}`, 'Undo', () => { const r = S.addCard(copy.binder_id, copy, copy.position); const { finish, grader, grade, cert, custom_usd, prices } = copy; quiet(r.saved.then(() => S.updateCard(r.card.id, { finish, grader, grade, cert, custom_usd, prices }))); render(); });
       } }, 'Remove')));
-  dialog(label(c), h('div', { class: 'cardview' }, face(c, 'high'), form));
+  dialog(label(c), h('div', { class: 'cardview' }, big, form));
 }
 function viewCard(c, adding) {
-  const have = owned().get(ownKey(c)) || 0;
-  const price = h('div', {});
+  const have = owned().get(ownKey(c)) || 0, price = h('div', {}), big = art(c);
   const showPrice = p => { const w = worth({ ...c, prices: p }); price.replaceChildren(...(w.from ? [h('p', { class: 'price' }, w.usd != null ? usd(w.usd) : eur(w.eur)), h('p', { class: 'soft small' }, w.from)] : adding ? [h('p', { class: 'soft' }, 'No market price for this card')] : [])); };
-  dialog(label(c), h('div', { class: 'cardview' }, face(c, 'high'), h('div', { class: 'fields' }, h('p', {}, where(c)), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), price,
+  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, h('p', {}, where(c)), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), price,
     adding && have > 0 && h('p', {}, `You have ${have} of these.`),
     adding && target(c), adding && h('div', {}, h('button', { class: 'btn', onclick: () => { sheet.close(); addCard(c); } }, have ? 'Add another' : 'Add to binder')))));
-  if (!adding) return showPrice(c.prices);
+  if (!adding) { shine(big, c); return showPrice(c.prices); }
   price.replaceChildren(h('p', { class: 'soft' }, 'Checking the price…'));
-  API.details(c.lang, c.card_id).then(d => showPrice(d && d.prices), () => price.replaceChildren(h('p', { class: 'soft' }, 'Couldn’t check the price')));
+  API.details(c.lang, c.card_id).then(d => { showPrice(d && d.prices); shine(big, { ...c, prices: d && d.prices }); }, () => price.replaceChildren(h('p', { class: 'soft' }, 'Couldn’t check the price')));
 }
 
 /* ---------- search ---------- */
 let found = null, searchId = 0, typing;
 // Says which binder the next card goes into. Tap it to switch.
 function target(c) {
-  const b = activeBinder(), el = b ? h('button', { type: 'button', class: 'target', onclick: () => pickBinder(c) }, h('i', { style: { '--c': b.color } }),
+  const b = activeBinder(), el = b ? h('button', { type: 'button', class: 'target', onclick: () => pickBinder(c) }, chip(b),
     h('span', {}, 'Adding to ', h('b', {}, b.name), ui.slot != null && h('span', { class: 'soft small' }, `Page ${pageOf(b, ui.slot) + 1}, pocket ${ui.slot % perPage(S.size(b)) + 1}`)), h('u', {}, 'Switch'))
     : h('p', { class: 'target soft' }, 'You don’t have a binder yet. You’ll make one when you add a card.');
   return el;
@@ -373,7 +372,7 @@ function target(c) {
 function pickBinder(c) {          // c: the card being looked at, if any
   const done = () => { const bar = $('main .target'); if (bar) bar.replaceWith(target()); if (c) viewCard(c, true); else sheet.close(); };
   dialog('Which binder?', h('div', {}, S.binders.map(b => h('button', { class: 'pick', 'aria-current': b === activeBinder() ? 'true' : null, onclick: () => { useBinder(b.id); done(); } },
-    h('i', { style: { '--c': b.color } }), h('b', {}, b.name), h('span', { class: 'soft' }, plural(S.inBinder(b.id).length, 'card'))))),
+    chip(b), h('b', {}, b.name), h('span', { class: 'soft' }, plural(S.inBinder(b.id).length, 'card'))))),
     h('div', {}, h('button', { class: 'btn quiet', onclick: () => { if (c) ui.waiting = c; location.hash = '#/new'; } }, 'New binder')));
 }
 const langSwitch = go => JAPANESE && h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { ui.lang = k; mem.set('lang', k); go(); } }, t)));
@@ -385,7 +384,7 @@ function searchPage() {
     h('div', { id: 'suggest', role: 'group', 'aria-label': 'Suggestions' }),
     target(),
     h('div', { id: 'say', role: 'status' }), h('div', { id: 'results' }));
-  if (!matchMedia('(pointer:coarse)').matches || ui.slot != null) input.focus();
+  if (!coarse.matches || ui.slot != null) input.focus();
   SEARCH.ready().then(paintSuggestions, () => {});
   // If there's a set newer than js/sets.js and this search didn't quite work out, try again.
   API.freshSets().then(({ newSet }) => { if (newSet && found && (found.short || found.fixed || !found.cards.length)) runSearch(); }, () => {});
@@ -466,6 +465,12 @@ function addByHand() {
 }
 
 /* ---------- sets ---------- */
+// A set's logo, or its name if it has none
+function logo(s, name = h('b', {}, s.name)) {
+  const box = h('span', { class: 'logo' }), noLogo = () => { box.classList.add('none'); box.replaceChildren(name); };
+  if (s.logo) box.append(h('img', { src: s.logo + '.webp', alt: '', loading: 'lazy', onerror: noLogo })); else noLogo();
+  return box;
+}
 const meter = (n, of, name) => h('div', { class: 'meter', role: 'progressbar', 'aria-label': name, 'aria-valuenow': n, 'aria-valuemin': 0, 'aria-valuemax': of }, h('i', { style: { width: Math.min(100, n / of * 100) + '%' } }));
 async function setsPage() {
   const list = h('div', {}, h('p', { class: 'soft' }, 'Loading sets…')), lang = ui.lang;
@@ -476,7 +481,7 @@ async function setsPage() {
     const have = new Map(), seen = new Set();
     for (const c of S.cards) if (c.lang === lang && !seen.has(ownKey(c))) { seen.add(ownKey(c)); have.set(c.set_id, (have.get(c.set_id) || 0) + 1); }
     const f = filter.value.trim().toLowerCase(), hit = sets.filter(s => (s.name + ' ' + s.id).toLowerCase().includes(f));
-    const row = s => { const n = have.get(s.id) || 0, of = s.cardCount.total || s.cardCount.official; return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, h('b', {}, s.name), h('span', { class: 'soft' }, n ? `${n} of ${of}` : plural(of, 'card')), n > 0 && meter(n, of, s.name))); };
+    const row = s => { const n = have.get(s.id) || 0, of = s.cardCount.total || s.cardCount.official; return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, logo(s), h('span', { class: 'name' }, s.name), h('span', { class: 'soft' }, n ? `${n} of ${of}` : plural(of, 'card')), n > 0 && meter(n, of, s.name))); };
     const mine = hit.filter(s => have.has(s.id)), rest = hit.filter(s => !have.has(s.id));
     list.replaceChildren(...[mine.length && h('section', {}, h('h2', {}, 'Sets you’ve started'), h('ul', { class: 'setlist' }, mine.map(row))), rest.length && h('section', { class: mine.length ? 'section' : '' }, mine.length > 0 && h('h2', {}, 'All other sets'), h('ul', { class: 'setlist' }, rest.map(row))), !hit.length && h('p', {}, 'No set has that name.')].filter(Boolean));
   };
@@ -488,15 +493,14 @@ async function setsPage() {
 }
 let setFilter = 'all';
 async function setPage(lang, id) {
-  const back = h('a', { href: '#/sets', class: 'link', style: { display: 'inline-block' } }, 'All sets');
-  const hold = h('p', { class: 'soft' }, 'Loading set…'); main.replaceChildren(back, hold);
+  const up = back('#/sets', 'All sets'), hold = h('p', { class: 'soft' }, 'Loading set…'); main.replaceChildren(up, hold);
   let s; try { s = await API.set(lang, id); } catch { if (hold.isConnected) hold.replaceWith(h('div', {}, h('p', { class: 'error' }, 'Couldn’t reach the card database. Check your connection.'), h('button', { class: 'btn', onclick: () => setPage(lang, id) }, 'Try again'))); return; }
   if (!hold.isConnected) return;
   if (!s) return hold.replaceWith(h('p', {}, 'That set isn’t in the card database.'));
   const own = owned(), n = s.cards.filter(c => own.has(ownKey(c))).length, of = s.cards.length;
   const cards = s.cards.filter(c => setFilter === 'all' || own.has(ownKey(c)) === (setFilter === 'have'));
-  main.replaceChildren(...[back, h('h1', {}, s.name),
-    of ? h('div', { style: { 'max-width': '420px', margin: '8px 0 0' } }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name)) : h('p', { style: { 'margin-top': '8px', 'max-width': '56ch' } }, 'The card database doesn’t have a card list for this set yet. You can still add your cards yourself from the Add cards page.'),
+  main.replaceChildren(...[up, h('div', { class: 'set-head' }, s.logo && logo(s, ''), h('div', {}, h('h1', {}, s.name),
+    of ? h('div', { style: { 'max-width': '420px', margin: '8px 0 0' } }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name)) : h('p', { style: { 'margin-top': '8px', 'max-width': '56ch' } }, 'The card database doesn’t have a card list for this set yet. You can still add your cards yourself from the Add cards page.'))),
     of > 0 && h('div', { class: 'toolbar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['have', 'Have'], ['need', 'Missing']].map(([k, t]) => h('button', { 'aria-pressed': String(setFilter === k), onclick: () => { setFilter = k; setPage(lang, id); } }, t)))),
     cards.length || !of ? h('ul', { class: 'grid dense' }, cards.map(c => h('li', { class: 'tile' + (own.has(ownKey(c)) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${label(c)}, ${c.number}, ${own.has(ownKey(c)) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, face(c)), h('p', { class: 'small', style: { 'margin-top': '4px' } }, `${c.number} ${c.name}`)))) : h('p', {}, setFilter === 'need' ? 'Nothing missing. You finished this set!' : 'You don’t have any cards from this set yet.')].filter(Boolean));
 }
@@ -520,7 +524,7 @@ function accountPage() {
   const swap = (m, t) => h('button', { type: 'button', class: 'link', onclick: () => { mode = m; accountPage(); } }, t);
   const form = h('form', { class: 'form', onsubmit: async e => {
     e.preventDefault(); const f = new FormData(form), email = f.get('email').trim(), password = f.get('password'); err.textContent = ''; btn.disabled = true;
-        try {
+    try {
       const r = mode === 'signup' ? await sb.auth.signUp({ email, password, options: { data: { display_name: f.get('name').trim() }, emailRedirectTo: home() } })
         : mode === 'forgot' ? await sb.auth.resetPasswordForEmail(email, { redirectTo: home() + '?reset=1' })
         : await sb.auth.signInWithPassword({ email, password });
@@ -533,7 +537,10 @@ function accountPage() {
     h('label', {}, 'Email', h('input', { name: 'email', type: 'email', autocomplete: 'email', required: true })),
     mode !== 'forgot' && h('label', {}, 'Password', h('input', { name: 'password', type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', minlength: mode === 'signup' ? 8 : null, required: true }), mode === 'signup' && h('span', { class: 'soft small', style: { 'font-weight': '500' } }, 'At least 8 characters')),
     err, btn);
-  main.replaceChildren(h('h1', {}, T[0]), form, h('div', { class: 'actions', style: { 'margin-top': '10px', gap: '0 22px' } }, mode !== 'signin' && swap('signin', 'I already have an account'), mode !== 'signup' && swap('signup', 'Create an account'), mode === 'signin' && swap('forgot', 'Forgot password')));
+  const [first, second] = S.binders;
+  main.replaceChildren(h('h1', {}, T[0]), h('p', { class: 'soft', style: { margin: '6px 0 20px', 'max-width': '46ch' } }, mode === 'forgot' ? 'Type your email and we’ll send a link to choose a new one.' : 'An account keeps your binders, opens them on any device, and lets you share them with a link.'),
+    h('div', { class: 'join' }, h('div', {}, form, h('div', { class: 'actions', style: { 'margin-top': '10px', gap: '0 22px' } }, mode !== 'signin' && swap('signin', 'I already have an account'), mode !== 'signup' && swap('signup', 'Create an account'), mode === 'signin' && swap('forgot', 'Forgot password'))),
+      first && h('div', { class: 'preview', 'aria-hidden': 'true' }, cover(first), second ? cover(second) : miniPage(S.size(first)))));
 }
 function nameForm() {
   const form = h('form', { class: 'panel', onsubmit: async e => {
@@ -551,6 +558,7 @@ function passwordForm() {
 
 /* ---------- shared binder ---------- */
 let shared = null;
+const sharedCover = d => { const el = cover({ ...d, page_cols: S.size(d).cols, page_rows: S.size(d).rows }, d.cards); if (!d.share_values) el.querySelector('.stats b')?.remove(); return el; };
 async function sharedPage(id) {
   if (!shared || shared.id !== id) {
     main.replaceChildren(h('p', { class: 'soft' }, 'Opening binder…'));
@@ -559,10 +567,11 @@ async function sharedPage(id) {
   }
   const d = shared.data;
   if (!d) return main.replaceChildren(h('h1', {}, 'This binder isn’t shared anymore'), h('p', { style: { 'margin-top': '10px' } }, 'Ask the owner for a new link, or ', h('a', { href: '#/' }, 'start your own binder'), '.'));
-  document.documentElement.style.setProperty('--cover', d.color); document.title = `${d.name} on ${CONFIG.siteName}`;
-  main.replaceChildren(h('div', { class: 'binder-head' }, h('div', {}, h('h1', {}, d.name), h('div', { class: 'stats' }, d.share_values && h('b', {}, total(d.cards).text), h('span', { class: 'soft' }, plural(d.cards.length, 'card') + (d.owner ? `, collected by ${d.owner}` : '')))),
-    !S.user && h('a', { class: 'btn', href: '#/' }, 'Start your own')),
-    ...book(d.cards, { size: S.size(d), readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }));
+  document.title = `${d.name} on ${CONFIG.siteName}`;
+  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, plural(d.cards.length, 'card') + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', {}, total(d.cards).text))),
+    !S.user && h('div', { class: 'head-actions' }, h('a', { class: 'btn', href: '#/' }, 'Start your own'))),
+    book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }));
+  if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
 }
 
 /* ---------- navigation ---------- */
@@ -574,9 +583,8 @@ function nav() {
 }
 function render() {
   if (!ui.ready) return;
-  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); turnBinder = () => {}; document.title = CONFIG.siteName;
+  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); pages = null; document.title = CONFIG.siteName; document.body.dataset.page = r.name;
   if (one) useBinder(one.id);
-  const b = activeBinder(); if (b) document.documentElement.style.setProperty('--cover', b.color); else document.documentElement.style.removeProperty('--cover');
   if (r.name !== 'search') ui.slot = null;
   if (r.name !== 'new') ui.waiting = null;
   if (r.name === 'search') return searchPage();
@@ -588,11 +596,29 @@ function render() {
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone
   shelfPage();
 }
-addEventListener('hashchange', () => { if (sheet.open) sheet.close(); render(); scrollTo(0, 0); main.focus({ preventScroll: true }); if (route().name === 'search' && !matchMedia('(pointer:coarse)').matches) $('#q').focus(); });
-addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (e.key === 'ArrowRight') turnBinder(1); if (e.key === 'ArrowLeft') turnBinder(-1); if (e.key === 'Escape' && ui.moving) { ui.moving = null; render(); } });
-wide.addEventListener('change', () => { if (!turning) render(); });
+let last = route(), shelfY = 0;
+const onShelf = id => $(`.shelf a[href="#/binder/${CSS.escape(id)}"] .cover`);
+addEventListener('hashchange', () => {
+  if (sheet.open) sheet.close();
+  const from = last, to = last = route(), leaving = $('.shelf');
+  // A binder opens from where its cover was, and goes back there.
+  const opens = to.name === 'binder' && from.name !== 'edit' && (onShelf(to.a) || $('.preview .cover')), closes = from.name === 'binder' && to.name === 'home' && $('.book');
+  const spot = opens ? opens.getBoundingClientRect() : closes ? MOTION.closed(closes) : null;
+  if (leaving) shelfY = scrollY;
+  render(); scrollTo(0, closes ? shelfY : 0); main.focus({ preventScroll: true });
+  if (to.name === 'search' && !coarse.matches) $('#q').focus();
+  MOTION.clear();
+  const b = S.binders.find(b => b.id === (opens ? to.a : from.a));
+  if (opens && b && $('.book')) MOTION.open($('.book'), cover(b), spot);
+  if (closes && b && onShelf(b.id)) MOTION.shut(spot, cover(b), onShelf(b.id));
+});
+addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (pages && e.key === 'ArrowRight') pages.turn(1); if (pages && e.key === 'ArrowLeft') pages.turn(-1); if (e.key === 'Escape' && ui.moving) { ui.moving = null; render(); } });
+// An open binder shows two pages on a wide screen and one on a narrow one. If a page is turning, let it land first.
+// Other screens stay as they are, so turning a phone sideways doesn't empty a form.
+const relayout = () => { if (pages && pages.busy()) setTimeout(relayout, 100); else if (pages) render(); };
+wide.addEventListener('change', relayout);
 
-const busy = () => sheet.open || turning || !!$('.make');       // don't redraw over a form someone is filling in
+const busy = () => sheet.open || pages && pages.busy() || !!$('.make');       // don't redraw over a form someone is filling in
 S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
@@ -602,7 +628,7 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 /* ---------- start ---------- */
-$('.brand').textContent = CONFIG.siteName;
+$('.brand span').textContent = CONFIG.siteName;
 async function start(user) {
   S.user = user; found = null; shared = null; ui.moving = null;
   try { await S.load(); }
