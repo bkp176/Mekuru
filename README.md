@@ -1,0 +1,71 @@
+# Ninepocket
+
+An online binder for a trading card collection. English and Japanese cards, phone and computer.
+
+"Ninepocket" is a placeholder name. Change it in `config.js`, `index.html` and `manifest.webmanifest`.
+
+## 1. Try it (no setup)
+
+Open `index.html` in a browser. Cards are saved in that browser only.
+
+If you downloaded a zip on Windows, right-click it and choose **Extract All** first. It won't work from inside the zip.
+
+## 2. Turn on accounts (Supabase, free to start)
+
+1. Make a project at supabase.com. Save the database password somewhere safe.
+2. Open **SQL Editor**, paste in all of `supabase/schema.sql`, press **Run**.
+3. In the project's API settings, copy the **Project URL** and the **publishable** (or "anon") key into `config.js`.
+   Those two are fine to have in Git. The **secret** (or "service_role") key is not: it lets anyone read and
+   change everyone's cards. Never put it in this project.
+4. While testing, turn off **Confirm email** in the Email sign-in settings. Supabase's built-in email only
+   sends to your own team, so anyone else would never get their confirmation.
+
+## 3. Put it online
+
+Connect this repo to a static host such as Cloudflare Pages or Netlify. Leave the build command empty and
+publish the main folder. After that, every push updates the site.
+
+Then in Supabase under **Authentication > URL Configuration**, set the Site URL to your web address
+and add `https://your-address/**` to the redirect URLs. Password reset links need this.
+
+On a phone, open the site and choose "Add to Home Screen" to get it as an icon.
+
+## 4. Before strangers use it
+
+- Connect your own email sender (custom SMTP) in Supabase, then turn **Confirm email** back on.
+- Free Supabase projects pause after about a week without activity.
+- Write a privacy policy. You are storing emails.
+- Check the rules on using card images and names, and on showing price data, before charging money.
+
+## What the card database is missing
+
+Cards come from TCGdex, which is free and open source. As of December 2026 it has almost no Japanese cards from
+about 2010 to 2016 (the HGSS, Black & White and XY years), and gaps in early Japanese Sword & Shield.
+Some cards have no picture or price. People can add missing cards themselves with "Add it yourself".
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `js/api.js` | Card search, sets and prices |
+| `js/store.js` | Saving: Supabase if signed in, this browser if not |
+| `js/app.js` | Every screen |
+| `js/names.js` | English and Japanese Pokémon names, used by search |
+| `styles.css` | How it looks |
+| `sw.js` | Lets the site open with a bad connection |
+| `supabase/schema.sql` | Database tables and the rules that keep collections private |
+| `vendor/supabase.js` | Supabase's own code, version 2.121.0. Don't edit it |
+
+There is no build step. Edit a file, refresh the page.
+
+## Later
+
+- **App:** Capacitor can wrap this same folder as an iPhone and Android app.
+- **One-time fee:** `profiles.has_paid` is ready. Only a payment webhook on a server should set it; users can't.
+- **Find by photo:** turn a photo into a card ID and feed it into the existing "Add to binder" step.
+
+## Credits
+
+Card data: TCGdex (MIT). Species names: `pokemon` npm package (MIT). Font: Zen Maru Gothic (SIL OFL). See `licenses/`.
+
+Unofficial. Not made or endorsed by Nintendo, Creatures, GAME FREAK or The Pokémon Company.
