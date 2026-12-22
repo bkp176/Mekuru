@@ -30,6 +30,10 @@ and add `https://your-address/**` to the redirect URLs. Password reset links nee
 
 On a phone, open the site and choose "Add to Home Screen" to get it as an icon.
 
+**Updating later:** if `supabase/schema.sql` changed, run the whole file again in the SQL Editor *before* the new
+version goes live. It adds what's missing and leaves everyone's cards alone. If the site goes live first, signed-in
+people can't save binders until you do.
+
 ## 4. Before strangers use it
 
 - Connect your own email sender (custom SMTP) in Supabase, then turn **Confirm email** back on.

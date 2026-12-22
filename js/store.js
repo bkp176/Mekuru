@@ -15,8 +15,12 @@
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], onError: () => {}, onChange: () => {} };
 
-  const blank = () => { const b = newBinder('My binder', '#7a2e5d'); return { binders: [b], cards: [] }; };
-  const newBinder = (name, color) => ({ id: uid(), name, color, share_id: null, share_values: false, created_at: new Date().toISOString() });
+  const blank = () => ({ binders: [], cards: [] });
+  // look = { name, color, page_cols, page_rows }
+  const newBinder = look => ({ id: uid(), ...look, share_id: null, share_values: false, created_at: new Date().toISOString() });
+  // Pockets on one page, across and down. Binders saved before sizes existed have none: those are 3 by 3.
+  const side = n => Number.isInteger(n) && n >= 1 && n <= 5 ? n : 3;
+  S.size = b => ({ cols: side(b.page_cols), rows: side(b.page_rows) });
   function readGuest() {
     try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.binders.length) return d; } catch {}
     return null;
@@ -45,7 +49,6 @@
       ok(sb.from('profiles').select('display_name,has_paid').eq('id', user.id).maybeSingle())]);
     if (S.user !== user) return;
     Object.assign(S, { binders, cards, profile });
-    if (!binders.length) await S.addBinder('My binder', '#7a2e5d');
     // Two devices adding at once can pick the same pocket. Move the second card, never hide it.
     for (const b of S.binders) {
       const seen = new Set();
@@ -74,11 +77,12 @@
   S.inBinder = id => S.cards.filter(c => c.binder_id === id).sort((a, b) => a.position - b.position);
   S.freeSlot = id => { const used = new Set(S.inBinder(id).map(c => c.position)); let i = 0; while (used.has(i)) i++; return i; };
 
-  S.addBinder = async (name, color) => {
-    const b = newBinder(name, color); S.binders.push(b);
-    await write(b.id, () => ok(sb.from('binders').insert(b))); return b;
+  S.addBinder = look => {
+    const binder = newBinder(look); S.binders.push(binder);
+    const row = { ...binder };
+    return { binder, saved: write(binder.id, () => ok(sb.from('binders').insert(row))) };
   };
-  S.updateBinder = (id, patch) => { Object.assign(S.binders.find(b => b.id === id), patch); return write(id, () => ok(sb.from('binders').update(patch).eq('id', id))); };
+  S.updateBinder = (id, patch) => { const b = S.binders.find(b => b.id === id); if (!b) return Promise.resolve(); Object.assign(b, patch); return write(id, () => ok(sb.from('binders').update(patch).eq('id', id))); };
   S.removeBinder = id => {
     S.binders = S.binders.filter(b => b.id !== id); S.cards = S.cards.filter(c => c.binder_id !== id);
     return write(id, () => ok(sb.from('binders').delete().eq('id', id)));
@@ -104,24 +108,23 @@
     } else await S.updateCard(id, { position });
   };
 
-  // Cards added before signing up
-  S.guestCount = () => { const g = readGuest(); return g ? g.cards.length : 0; };
+  // Binders made before signing up
+  S.guest = () => { const g = readGuest(); return g && { binders: g.binders.length, cards: g.cards.length }; };
   S.importGuest = async () => {
     const g = readGuest(); if (!g || !S.user) return 0;
     const ids = new Map(), binders = [], cards = [];
-    for (const b of g.binders.filter(b => g.cards.some(c => c.binder_id === b.id))) {
-      const n = newBinder(b.name, b.color); ids.set(b.id, n.id); binders.push(n);
+    for (const b of g.binders) {
+      const { cols, rows } = S.size(b);
+      const n = { ...newBinder({ name: b.name, color: b.color, page_cols: cols, page_rows: rows }), created_at: b.created_at };    // same date, so they stay in order
+      ids.set(b.id, n.id); binders.push(n);
     }
     for (const c of g.cards) if (ids.has(c.binder_id)) cards.push({ ...c, id: uid(), binder_id: ids.get(c.binder_id) });
     await ok(sb.from('binders').insert(binders));
     try { for (let i = 0; i < cards.length; i += 500) await ok(sb.from('cards').insert(cards.slice(i, i + 500))); }
     catch (e) { await sb.from('binders').delete().in('id', binders.map(b => b.id)); throw e; }
-    // The empty starter binder isn't needed once real ones arrive.
-    const empty = S.binders.filter(b => b.name === 'My binder' && !b.share_id && !S.inBinder(b.id).length);
-    if (empty.length) await ok(sb.from('binders').delete().in('id', empty.map(b => b.id)));
     localStorage.removeItem(KEY);
     await S.load();
-    return cards.length;
+    return { binders: binders.length, cards: cards.length };
   };
 
   S.setName = async name => { await ok(sb.from('profiles').update({ display_name: name }).eq('id', S.user.id)); S.profile = { ...S.profile, display_name: name }; };

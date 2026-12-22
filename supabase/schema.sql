@@ -11,6 +11,8 @@ create table if not exists public.binders (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
   name text not null check (char_length(name) between 1 and 60),
   color text not null check (color ~ '^#[0-9a-f]{6}$'),
+  page_cols smallint not null default 3 check (page_cols between 1 and 5),   -- pockets across one page
+  page_rows smallint not null default 3 check (page_rows between 1 and 5),   -- pockets down one page
   share_id text unique check (share_id ~ '^[a-z0-9]{16}$'),   -- null = private
   share_values boolean not null default false,
   created_at timestamptz not null default now()
@@ -36,6 +38,10 @@ create table if not exists public.cards (
   prices jsonb check (pg_column_size(prices) < 4000),
   created_at timestamptz not null default now()
 );
+-- "create table if not exists" skips tables that are already there, so anything added later needs its own line.
+alter table public.binders add column if not exists page_cols smallint not null default 3 check (page_cols between 1 and 5);
+alter table public.binders add column if not exists page_rows smallint not null default 3 check (page_rows between 1 and 5);
+
 create index if not exists cards_user on public.cards (user_id);
 create index if not exists cards_binder on public.cards (binder_id);
 create index if not exists binders_user on public.binders (user_id);
@@ -81,7 +87,7 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 create or replace function public.get_shared_binder(p_share_id text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'name', b.name, 'color', b.color, 'share_values', b.share_values,
+    'name', b.name, 'color', b.color, 'page_cols', b.page_cols, 'page_rows', b.page_rows, 'share_values', b.share_values,
     'owner', (select p.display_name from public.profiles p where p.id = b.user_id),
     'cards', coalesce((select jsonb_agg(jsonb_build_object(
         'id', c.id, 'card_id', c.card_id, 'lang', c.lang, 'name', c.name, 'number', c.number,
