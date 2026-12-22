@@ -1,0 +1,221 @@
+# Trainer and Energy cards whose Japanese names are garbled at the source: set-number|English|Japanese, where known
+E1-049|Professor Elm's Training Method|
+E1-050|Energy Restore|
+E1-051|Energy Charge|
+E1-052|Energy Removal 2|
+E1-053|Professor Oak's Research|
+E1-054|Mary's Impulse|
+E1-055|Super Scoop Up|
+E1-056|Strength Charm|
+E1-057|Dual Ball|
+E1-058|Pokémon Nurse|
+E1-059|Pokémon Reversal|
+E1-060|Bill's Maintenance|
+E1-061|Master Ball|
+E1-062|Multi Technical Machine 01|
+E1-063|Copycat|
+E1-064|Warp Point|
+E2-075|Weakness Guard|
+E2-076|Super Energy Removal 2|
+E2-077|Seer|
+E2-078|Pokémon Fan Club|
+E2-079|Town Volunteers|
+E2-080|Grass Cube 01|
+E2-081|Fire Cube 01|
+E2-082|Water Cube 01|
+E2-083|Lightning Cube 01|
+E2-084|Psychic Cube 01|
+E2-085|Fighting Cube 01|
+E2-086|Darkness Cube 01|
+E2-087|Metal Cube 01|
+E2-088|Pokémon Park|
+E2-089|Power Plant|
+E2-090|Darkness Energy|
+E2-091|Metal Energy|
+E2-092|Rainbow Energy|
+E3-076|Energy Switch|
+E3-077|Traveling Salesman|
+E3-078|Juggler|
+E3-079|Forest Guardian|
+E3-080|Memory Berry|
+E3-081|Healing Berry|
+E3-082|Time Shard|
+E3-083|Undersea Ruins|
+E3-084|Apricorn Forest|
+E3-085|Crystal Energy|
+E3-086|Boost Energy|
+E3-087|Warp Energy|
+E4-077|Hyper Potion|
+E4-078|Desert Shaman|
+E4-079|Oracle|
+E4-080|Underground Expedition|
+E4-081|Crystal Shard|
+E4-082|Star Piece|
+E4-083|Mystery Plate α|
+E4-084|Mystery Plate β|
+E4-085|Mystery Plate γ|
+E4-086|Mystery Plate δ|
+E4-087|Underground Lake|
+E4-088|Mirage Stadium|
+E5-075|Fast Ball|
+E5-076|Friend Ball|
+E5-077|Lure Ball|
+E5-078|Relic Hunter|
+E5-079|Fisherman|
+E5-080|Apricorn Maker|
+E5-081|Miracle Sphere α|
+E5-082|Miracle Sphere β|
+E5-083|Miracle Sphere γ|
+E5-084|Ancient Ruins|
+E5-085|Mystery Zone|
+E5-086|Cyclone Energy|
+E5-087|Bounce Energy|
+E5-088|Retro Energy|
+neo1-073|Berry|
+neo1-074|Super Rod|
+neo1-075|Double Gust|
+neo1-076|Pokémon March|
+neo1-077|Moo-Moo Milk|
+neo1-078|Professor Elm|
+neo1-079|Gold Berry|
+neo1-080|Card-Flip Game|
+neo1-081|Miracle Berry|
+neo1-082|New Pokédex|
+neo1-083|Super Scoop Up|
+neo1-084|Bill's Teleporter|
+neo1-085|Sprout Tower|
+neo1-086|Ecogym|
+neo1-087|Energy Charge|
+neo1-088|Focus Band|
+neo1-089|Mary|
+neo1-090|Arcade Game|
+neo1-091|Time Capsule|
+neo1-092|Super Energy Retrieval|
+neo1-093|PokéGear|
+neo1-094|Darkness Energy|
+neo1-095|Metal Energy|
+neo1-096|Recycle Energy|
+neo2-053|Energy Ark|
+neo2-054|Ruin Wall|
+neo2-055|Fossil Egg|
+neo2-056|Hyper Devolution Spray|
+neo2-057|Ruin Wall|
+neo3-053|Old Rod|
+neo3-054|Healing Field|
+neo3-055|Balloon Berry|
+neo3-056|Pokémon Breeder Fields|
+neo3-057|Rocket's Hideout|
+neo4-099|Heal Powder|
+neo4-100|Mail from Bill|
+neo4-101|Energy Stadium|
+neo4-102|Energy Amplifier|
+neo4-103|Counterattack Claws|
+neo4-104|Magnifier|
+neo4-105|Pokémon Personality Test|
+neo4-106|Lucky Stadium|
+neo4-107|Team Rocket's Evil Deeds|
+neo4-108|Thought Wave Machine (Rocket's Secret Machine)|
+neo4-109|EXP.ALL|
+neo4-110|Broken Ground Gym|
+neo4-111|Impostor Professor Oak's Invention|
+neo4-112|Radio Tower|
+neo4-113|Miracle Energy|
+PCG2-076|Professor Cozmo's Discovery|
+PCG2-077|Crystal Shard|
+PCG2-078|Space Center|
+PCG2-079|Meteor Falls|
+PCG2-080|Scramble Energy|
+PCG2-081|Heal Energy|
+PCG2-082|Boost Energy|
+PCG3-073|Pow! Hand Extension|
+PCG3-074|Swoop! Teleporter|
+PCG3-075|Surprise! Time Machine|
+PCG3-076|Venture Bomb|
+PCG3-077|Pokémon Retriever|
+PCG3-078|Copycat|
+PCG3-079|Rocket's Admin.|
+PCG3-080|Rocket's Mission|
+PCG3-081|Rocket's Hideout|
+PCG3-082|Rocket's Tricky Gym|
+PCG3-083|R Energy|
+PCG3-084|Dark Metal Energy|
+PCG3-085|Here Comes Team Rocket!|
+PCG4-097|Professor Elm's Training Method|
+PCG4-098|Mary's Request|
+PCG4-099|Solid Rage|
+PCG4-100|Sitrus Berry|
+PCG4-101|Energy Root|
+PCG4-102|Curse Powder|
+PCG4-103|Fluffy Berry|
+PCG4-104|Protective Orb|
+PCG4-105|Cyclone Energy|
+PCG4-106|Warp Energy|
+PCG5-077|Claw Fossil|
+PCG5-078|Mysterious Fossil|
+PCG5-079|Root Fossil|
+PCG5-080|Fieldworker|
+PCG5-081|Strange Cave|
+PCG5-082|Full Flame|
+PCG5-083|Giant Stump|
+PCG5-084|Cursed Stone|
+PCG5-085|Power Tree|
+PCG5-086|React Energy|
+PCG6-076|Holon Transceiver|
+PCG6-077|Holon Scientist|
+PCG6-078|Holon Researcher|
+PCG6-079|Holon Mentor|
+PCG6-080|Holon Farmer|
+PCG6-081|Holon Lass|
+PCG6-082|Holon Research Tower|ホロンの研究塔
+PCG6-083|Holon Ruins|
+PCG6-084|Holon Energy GL|
+PCG6-085|Holon Energy FF|
+PCG6-086|Holon Energy WP|
+PCG7-048|Rare Candy|
+PCG7-049|Holon Fossil|
+PCG7-050|Holon Adventurer|
+PCG7-051|Holon Lake|
+PCG7-052|δ Rainbow Energy|
+PCG8-067|Windstorm|
+PCG8-068|Castaway|
+PCG8-069|Memory Berry|
+PCG8-070|Mysterious Shard|
+PCG8-071|Crystal Shard|
+PCG8-072|Cessation Crystal|
+PCG8-073|Crystal Beach|
+PCG8-074|Holon Circle|
+PCG8-075|Double Rainbow Energy|
+PCG9-064|Old Rod|
+PCG9-065|Island Hermit|
+PCG9-066|Strength Charm|
+PCG9-067|Holon Legacy|
+PCG9-068|Scramble Energy|
+VS1-130|Potion|
+VS1-131|Moo-Moo Milk|
+VS1-132|Full Heal|
+VS1-133|Pokémon Reversal|
+VS1-134|Switch|
+VS1-135|Warp Point|
+VS1-136|Super Scoop Up|
+VS1-137|Energy Flow|
+VS1-138|Energy Charge|
+VS1-139|Energy Ark|
+VS1-140|Energy Restore|
+VS1-141|Master Ball|
+VS1-143|Metal Energy|
+VS1-144|Darkness Energy|
+VS1-151|Rainbow Energy|
+web1-015|Bill's Teleporter|
+web1-016|New Pokédex|
+web1-030|Max Revive|
+web1-031|Hyper Devolution Spray|
+web1-032|Pokémon Retransfer|
+web1-040|The Rocket's Sneak Attack|
+PCG1-075|Great Ball|
+PCG1-076|VS Seeker|
+PCG1-077|PokéDex (HANDY909)|
+PCG1-078|Prof. Oak's Research|
+PCG1-079|Celio's Network|
+PCG1-080|Bill's Maintenance|
+PCG1-081|EXP. ALL|
+PCG1-082|Mt. Moon|

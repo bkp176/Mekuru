@@ -1,0 +1,29 @@
+# English sets no free source has a logo for: id | name | | title on the logo (/ starts a new line) | letters | color | emblem | look
+mfb|My First Battle||MY FIRST/BATTLE|#fff3c0|#d9503a|cards|sv
+tk-sm-l|SM trainer Kit (Lycanroc)||LYCANROC/TRAINER KIT|#ffe9cc|#b8643a|claw|kit
+tk-sm-r|SM trainer Kit (Alolan Raichu)||ALOLAN RAICHU/TRAINER KIT|#fff3b4|#d49420|bolt|kit
+tk-xy-p|XY trainer Kit (Pikachu Libre)||PIKACHU LIBRE/TRAINER KIT|#fff6b8|#dba51e|bolt|kit
+tk-xy-su|XY trainer Kit (Suicune)||SUICUNE/TRAINER KIT|#e4f8ff|#2f8cc8|ripple|kit
+tk-xy-latia|XY trainer Kit (Latias)||LATIAS/TRAINER KIT|#ffe8e8|#c83c48|wings|kit
+tk-xy-latio|XY trainer Kit (Latios)||LATIOS/TRAINER KIT|#e6efff|#3464b8|wings|kit
+tk-xy-w|XY trainer Kit (Wigglytuff)||WIGGLYTUFF/TRAINER KIT|#ffeaf3|#db6c9c|note|kit
+tk-xy-b|XY trainer Kit (Bisharp)||BISHARP/TRAINER KIT|#ffe4dc|#a8343c|sword|kit
+tk-xy-sy|XY trainer Kit (Sylveon)||SYLVEON/TRAINER KIT|#ffe9f3|#e07aa6|heart|kit
+tk-xy-n|XY trainer Kit (Noivern)||NOIVERN/TRAINER KIT|#eae6ff|#5a4a9c|moon|kit
+tk-bw-e|BW trainer Kit (Excadrill)||EXCADRILL/TRAINER KIT|#ffecd4|#a06a40|spiral|kit
+tk-bw-z|BW trainer Kit (Zoroark)||ZOROARK/TRAINER KIT|#ffe0e0|#7c2c3c|eye|kit
+tk-hs-r|HS trainer Kit (Raichu)||RAICHU/TRAINER KIT|#fff1b8|#d68c22|bolt|kit
+tk-hs-g|HS trainer Kit (Gyarados)||GYARADOS/TRAINER KIT|#e2f3ff|#2c6cb0|wave|kit
+tk-dp-m|DP trainer Kit (Manaphy)||MANAPHY/TRAINER KIT|#e4f6ff|#3a90d0|ripple|kit
+tk-dp-l|DP trainer Kit (Lucario)||LUCARIO/TRAINER KIT|#e6eeff|#3c5ea8|orbit|kit
+tk-ex-p|EX trainer Kit 2 (Plusle)||PLUSLE/TRAINER KIT 2|#ffeae2|#d8443c|bolt|kit
+tk-ex-m|EX trainer Kit 2 (Minun)||MINUN/TRAINER KIT 2|#e6f2ff|#3a78cc|bolt|kit
+tk-ex-latio|EX trainer Kit (Latios)||LATIOS/TRAINER KIT|#e6efff|#3464b8|wings|kit
+tk-ex-latia|EX trainer Kit (Latias)||LATIAS/TRAINER KIT|#ffe8e8|#c83c48|wings|kit
+xya|Yellow A Alternate||ALTERNATE/ART PROMOS|#fff6c0|#d2a01e|promo|xy
+ex5.5|Poké Card Creator Pack||POKÉ CARD/CREATOR PACK|#e8fff0|#2f9a62|star|adv
+bog|Best of game||BEST OF/GAME|#fff2bc|#b8862a|trophy|old
+sp|Sample||SAMPLE|#eef3f8|#7488a0|cards|plain
+jumbo|Jumbo cards||JUMBO/CARDS|#ffeccb|#cc5c30|star|plain
+wp|W Promotional||W PROMO|#ffe9d8|#b8443c|promo|old
+miscp|Miscellaneous Promos||MISC/PROMOS|#ece8ff|#5c5a9c|promo|plain

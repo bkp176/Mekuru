@@ -1,0 +1,1393 @@
+# English names for Trainer and Energy cards: Japanese|English. When several Japanese names share an English one, the first is used.
+エネルギー・リムーブ|Energy Removal
+きずぐすり|Potion
+突風|Gust of Wind
+ポケモンいれかえ|Switch
+マサキ|Bill
+いいきずぐすり|Super Potion
+エネルギー回収|Energy Retrieval
+オーキドはかせ|Professor Oak
+げんきのかけら|Revive
+ディフェンダー|Defender
+なんでもなおし|Full Heal
+プラスパワー|PlusPower
+ポケモン図鑑|Pokédex
+ポケモンセンター|Pokémon Center
+ポケモンの笛|Pokémon Flute
+メンテナンス|Maintenance
+退化スプレー|Devolution Spray
+ダウジングマシーン|Item Finder
+超エネルギーリムーブ|Super Energy Removal
+詐欺師オーク教授|Impostor Professor Oak
+パソコン通信|Computer Search
+ピッピ人形|Clefairy Doll
+ポケモン回収|Scoop Up
+ポケモン交換おじさん|Pokémon Trader
+ポケモン育て屋さん|Pokémon Breeder
+ミニスカート|Lass
+ダブル無色エネルギー|Double Colorless Energy
+基本草エネルギー|Grass Energy
+基本炎エネルギー|Fire Energy
+基本水エネルギー|Water Energy
+基本雷エネルギー|Lightning Energy
+基本超エネルギー|Psychic Energy
+基本闘エネルギー|Fighting Energy
+モンスターボール|Poké Ball
+エネルギー転送|Energy Search
+ギャンブラー|Gambler
+なにかの化石|Mysterious Fossil
+リサイクル|Recycle
+フジろうじん|Mr. Fuji
+ねむれ!ねむれ!|Sleep!
+バトル場は穴だらけ!|Digger
+まきちらせ!ベトベトガス|Goop Gas Attack
+夜の廃品回収|Nightly Garbage Run
+たたきつけろ!挑戦状|Challenge!
+にせオーキドの逆襲|Imposter Oak's Revenge
+ボスのやりかた|The Boss's Way
+ロケット団のおねーさん|Rocket's Sneak Attack
+ロケット団参上!|Here Comes Team Rocket!
+きずぐすり配合エネルギー|Potion Energy
+なんでもなおし配合エネルギー|Full Heal Energy
+レインボーエネルギー|Rainbow Energy
+エネルギーサーキュレート|Energy Flow
+カスミの勝負|Misty's Duel
+カスミのなみだ|Misty's Tears
+せまいジム|Narrow Gym
+思い出させる|Recall
+エリカのお付き|Erika's Maids
+エリカの香水|Erika's Perfume
+お上品攻撃|Charity
+カスミのいかり|Misty's Wrath
+クチバシティジム|Vermilion City Gym
+タケシの育て方|Brock's Training Method
+タマムシシティジム|Celadon City Gym
+ニビシティジム|Pewter City Gym
+ハナダシティジム|Cerulean City Gym
+マチスの交渉|Lt. Surge's Treaty
+礼儀作法|Good Manners
+エリカ|Erika
+エリカの親切|Erika's Kindness
+カスミ|Misty
+カスミのわがまま|Misty's Wish
+錯乱ジム|Chaos Gym
+スパイ作戦|Secret Mission
+タケシ|Brock
+タケシの保護|Brock's Protection
+抵抗力低下ジム|Resistance Gym
+マチス|Lt. Surge
+マチスの秘策|Lt. Surge's Secret Plan
+リムーブ禁止ジム|No Removal Gym
+ロケット団の特訓ジム|The Rocket's Training Gym
+ロケット団のワナ|The Rocket's Trap
+カツラのギャンブル|Blaine's Gamble
+トラッシュ交換|Trash Exchange
+ナツメの眼|Sabrina's Gaze
+見えない壁|Transparent Walls
+ワープポイント|Warp Point
+カツラの奥の手|Blaine's Last Resort
+カツラのクイズ その3|Blaine's Quiz #3
+キョウ秘伝, 変わり身の術|Koga's Ninja Trick
+くすぐりマシーン|Tickling Machine
+グレンタウンジム|Cinnabar City Gym
+セキチクシティジム|Fuchsia City Gym
+ナツメのESP|Sabrina's ESP
+ナツメのサイキックコントロール|Sabrina's Psychic Control
+ロケット団員|Minion of Team Rocket
+ヤマブキシティジム|Saffron City Gym
+ロケット団の実験|Rocket's Secret Experiment
+ロケット団の爆発ジム|Rocket's Minefield Gym
+カツラ|Blaine
+キョウ|Koga
+サカキ|Giovanni
+サカキの切り札|Giovanni's Last Resort
+トキワシティジム|Viridian City Gym
+ナツメ|Sabrina
+ポケナビ|PokéNav
+おじょうさまのお散歩|Lady Outing
+オダマキはかせ|Professor Birch
+オレンのみ|Oran Berry
+基本悪エネルギー|Darkness Energy
+基本鋼エネルギー|Metal Energy
+エネルギー再生|Energy Restore
+エネルギーつけかえ|Energy Switch
+スーパーポケモン回収|Super Scoop Up
+なんでもなおしW|Double Full Heal
+ポケモン図鑑HANDY910is|Pokédex HANDY910is
+夜のポケモンセンター|Night Pokémon Center
+ナナカマドはかせ|Professor Rowan
+ライバル|Rival
+スピードスタジアム|Speed Stadium
+クイックボール|Quick Ball
+ずがいの化石|Skull Fossil
+たての化石|Armor Fossil
+ダークボール|Dusk Ball
+夜のメンテナンス|Night Maintenance
+化石発掘員|Fossil Excavator
+ギンガ団の賭け|Team Galactic's Wager
+ミズキの検索|Bebe's Search
+湖の結界|Lake Boundary
+悪エネルギー|Darkness Energy
+鋼エネルギー|Metal Energy
+マルチエネルギー|Multi Energy
+オーキドはかせの訪問|Professor Oak's Visit
+ギンガ団のマーズ|Team Galactic's Mars
+ハマナのリサーチ|Roseanne's Research
+エネルギー循環装置|Energy Recycle System
+エネルギーリムーブ|Energy Removal 2
+スーパーボール|Great Ball
+ツメの化石|Claw Fossil
+ねっこの化石|Root Fossil
+マスターボール|Master Ball
+エニシダ|Scott
+ダイゴのアドバイス|Steven's Advice
+バトルフロンティア|Battle Frontier
+カゲツのスタジアム|Sidney's Stadium
+ゲンジのスタジアム|Drake's Stadium
+フヨウのスタジアム|Phoebe's Stadium
+プリムのスタジアム|Glacia's Stadium
+サイクロンエネルギー|Cyclone Energy
+ワープエネルギー|Warp Energy
+バトルロードスタジアム|Battle Road Stadium
+勝利のメダル|Victory Medal
+時空のゆがみ|Time-Space Distortion
+ミステリアス・パール|Mysterious Pearl
+ミラクル・ダイヤモンド|Miracle Diamond
+チャンピオンズリーグ|Champions League
+トロピカルウインド|Tropical Wind
+ポケモンパルシティ|Pokémon PalCity
+タッチ交換!|Touch Trade!
+かいの化石|Helix Fossil
+こうらの化石|Dome Fossil
+ひみつのコハク|Old Amber
+ふしぎなアメ|Rare Candy
+プレミアボール|Premier Ball
+おまもりこばん|Amulet Coin
+たべのこし|Leftovers
+スージーの抽選|Felicity's Drawing
+月光のスタジアム|Moonlight Stadium
+夜明けのスタジアム|Dawn Stadium
+コール・エネルギー|Call Energy
+ヒーラー・エネルギー|Heal Energy
+リカバー・エネルギー|Recover Energy
+ママのきづかい|Mom's Kindness
+エネルギーパッチ|Energy Pickup
+バブルコート|Bubble Coat
+バクのトレーニング|Buck's Training
+ポケトレ|Poké Radar
+ワザマシン TS-1|Technical Machine TS-1
+ワザマシン TS-2|Technical Machine TS-2
+シロナの想い|Cynthia's Feelings
+キッサキしんでん|Snowpoint Temple
+ハードマウンテン|Stark Mountain
+瘴気の谷|Miasma Valley
+帯電鉱脈|Conductive Quarry
+ゴージャスボール|Luxury Ball
+ポケドロアー|Poké Drawer +
+ポケヒーラー|Poké Healer +
+ポケブロアー|Poké Blower +
+エネルギーリンク|Energy Link
+マイのおねがい|Marley's Request
+ふっかつそう|Life Herb
+ポケモンレスキュー|Pokémon Rescue
+ギンガ団の発明G-103 パワースプレー|Team Galactic's Invention G-103 Power Spray
+ギンガ団の発明G-105 ポケターン|Team Galactic's Invention G-105 Poké Turn
+レベルMAX|Level Max
+思い出のみ|Memory Berry
+ギンガ団の発明G-101 エナジーゲイン|Team Galactic's Invention G-101 Energy Gain
+アカギの策略|Cyrus's Conspiracy
+ハンサムの捜査|Looker's Investigation
+ギンガ団のアジト|Galactic HQ
+破れた時空|Broken Time-Space
+オーバの気合|Flint's Willpower
+キクノの優しさ|Bertha's Warmth
+SPエネルギー|SP Energy
+ゴヨウの指名|Lucian's Assignment
+リョウの採集|Aaron's Collection
+ギンガ団の発明G-109 SPレーダー|Team Galactic's Invention G-109 SP Radar
+ギンガ団の発明G-107 ワザマシンG[ギンガ]|Team Galactic's Invention G-107 Technical Machine G
+地底探険隊|Underground Expedition
+デンジの哲学|Volkner's Philosophy
+プルートの選択|Charon's Choice
+ナギサシティジム|Sunyshore City Gym
+ポケモンコンテスト会場|Pokémon Contest Hall
+アッパーエネルギー|Upper Energy
+まもりのかけら|Buffer Piece
+シロナの導き|Cynthia's Guidance
+アカギの先制|Cyrus's Initiative
+バトルサーチャー|VS Seeker
+夜の転送装置|Night Teleporter
+クロツグの貢献|Palmer's Contribution
+チャンピオンズルーム|Champion's Room
+バトルタワー|Battle Tower
+ワンダー・プラチナ|Wonder Platinum
+ミチーナしんでん|Michina Temple
+はじまりの扉|Beginning Door
+しあわせタマゴ|Lucky Egg
+たつじんのおび|Expert Belt
+ベンチシールド|Bench Shield
+デパートガール|Department Store Girl
+アルティメットゾーン|Ultimate Zone
+ポケモンリバース|Pokémon Reversal
+ウツギはかせの育てかた|Professor Elm's Training Method
+オーキドはかせの新理論|Professor Oak's New Theory
+ポケギア3.0|Pokégear 3.0
+ポケモン通信|Pokémon Communication
+モーモーミルク|Moomoo Milk
+釣り人|Fisherman
+ポケモンコレクター|Pokémon Collector
+モノマネむすめ|Copycat
+草エネルギー|Grass Energy
+水エネルギー|Water Energy
+雷エネルギー|Lightning Energy
+闘エネルギー|Fighting Energy
+マスターの書|Master's Book
+マスターのカギ|Master's Key
+トロピカルタイダルウェーブ|Tropical Tidal Wave
+いいつりざお|Good Rod
+デュアルボール|Dual Ball
+インタビュアーの質問|Interviewer's Questions
+MCのおしゃべり|Emcee's Chatter
+チアガールの声援|Cheerleader's Cheer
+ポケモンサーキュレーター|Pokémon Circulator
+エンジニアの調整|Engineer's Adjustments
+ジャッジマン|Judge
+エネルギーリターナー|Energy Returner
+エネルギー交換装置|Energy Exchanger
+ロケット団の手口|Team Rocket's Trickery
+特殊悪エネルギー|Darkness Energy
+ぼうずの修行|Sage's Training
+特殊鋼エネルギー|Metal Energy
+レジェンドボックス|Legend Box
+フラワーショップのお姉さん|Flower Shop Lady
+アルフの遺跡|Ruins of Alph
+焼けた塔|Burned Tower
+研究の記録|Research Record
+ロストリムーバー|Lost Remover
+探究者|Seeker
+ロストワールド|Lost World
+ジャンクアーム|Junk Arm
+からておう|Black Belt
+ふたごちゃん|Twins
+セキエイこうげん|Indigo Plateau
+レスキューエネルギー|Rescue Energy
+クラッシュハンマー|Crushing Hammer
+まんたんのくすり|Max Potion
+アララギ博士|Professor Juniper
+ポケモンキャッチャー|Pokémon Catcher
+チェレン|Cheren
+ベル|Bianca
+すごいつりざお|Super Rod
+ライブキャスター|Xtransceiver
+はねの化石|Plume Fossil
+ふたの化石|Cover Fossil
+ゴツゴツメット|Rocky Helmet
+しんかのきせき|Eviolite
+N|N
+レベルボール|Level Ball
+学習装置|Exp. Share
+スカイアローブリッジ|Skyarrow Bridge
+プリズムエネルギー|Prism Energy
+ヘビーボール|Heavy Ball
+デント|Cilan
+ハイパーボール|Ultra Ball
+ランダムレシーバー|Random Receiver
+バトルシティ|Battle City
+ビクトリーカップ|Victory Cup
+殿堂ベルト|Hall of Fame Belt
+プラズマ団のモンスターボール|Team Plasma Ball
+トロピカルビーチ|Tropical Beach
+チャンピオンズフェスティバル|Champions Festival
+改造ハンマー|Enhanced Hammer
+ダークパッチ|Dark Patch
+ひみつのコハク プテラ|Old Amber Aerodactyl
+悪のツメ|Dark Claw
+バッドチームのジムとサブ|Hooligans Jim & Cas
+ネジ山|Twist Mountain
+ファーストチケット|First Ticket
+レスキュースカーフ|Rescue Scarf
+ブレンドエネルギー 草炎超悪|Blend Energy GrassFirePsychicDarkness
+ツールスクラッパー|Tool Scrapper
+大きなマント|Giant Cape
+ブレンドエネルギー 水雷闘鋼|Blend Energy WaterLightningFightingMetal
+あなぬけのヒモ|Escape Rope
+タウンマップ|Town Map
+ヒュウ|Hugh
+タチワキシティジム|Virbank City Gym
+ゴールドポーション|Gold Potion
+クリスタルウォール|Crystal Wall
+じてんしゃ|Bicycle
+ピーピーエイド|Ether
+フウロ|Skyla
+ヒオウギシティジム|Aspertia City Gym
+クリスタルエッジ|Crystal Edge
+アクロママシーン|Colress Machine
+どくさいみん光線|Hypnotoxic Laser
+アクロマ|Colress
+プラズマ団のしたっぱ|Team Plasma Grunt
+プラズマフリゲート|Plasma Frigate
+プラズマエネルギー|Plasma Energy
+スクランブルスイッチ|Scramble Switch
+ダウジングマシン|Dowsing Machine
+ビクトリーピース|Victory Piece
+プラズマ団バッジ|Team Plasma Badge
+ゲーチス|Ghetsis
+マコモのお手伝い|Fennel's Help
+オーキド博士の出むかえ|Professor Oak's Welcome
+スーパーエネルギー回収|Superior Energy Retrieval
+凍てついた街|Frozen City
+ロックガード|Rock Guard
+かるいし|Float Stone
+ダークトリニティ|Shadow Triad
+いのちのしずく|Life Dew
+カミツレ|Elesa
+ねっこの化石 リリーラ|Root Fossil Lileep
+シルバーバングル|Silver Bangle
+白銀の鏡|Silver Mirror
+リバーサルトリガー|Reversal Trigger
+アイリス|Iris
+カトレア|Caitlin
+ポケモン回収サイクロン|Scoop Up Cyclone
+Gスコープ|G Scope
+Gブースター|G Booster
+アララギパパ|Cedric Juniper
+イマクニ?|Imakuni?
+ポケモンエンタープライズ|Pokémon Enterprise
+ティエルノ|Tierno
+基本フェアリーエネルギー|Fairy Energy
+げんきのかたまり|Max Revive
+シンカソーダ|Evosoda
+ローラースケート|Roller Skates
+ちからのハチマキ|Muscle Band
+プラターヌ博士|Professor Sycamore
+フレア団のしたっぱ|Team Flare Grunt
+はかせのてがみ|Professor's Letter
+レッドカード|Red Card
+かたいおまもり|Hard Charm
+クロケア|Cassius
+サナ|Shauna
+フェアリーガーデン|Fairy Garden
+シャドーサークル|Shadow Circle
+ともだちてちょう|Pal Pad
+ビクトリーリング|Victory Ring
+ハンドスコープ|Hand Scope
+イカサマコイン|Trick Coin
+ポケモンカードジムメダル|Pokémon Card Gym Medal
+殿堂の書|Hall of Fame Book
+ゲンガーソウルリンク|Gengar Spirit Link
+いやしのはごろも|Healing Scarf
+トロバ|Trevor
+エネルギーリサイクル|Energy Recycler
+ジムバッジ|Gym Badge
+ヘビーブーツ|Heavy Boots
+オールナイトパーティ|All-Night Party
+エネルギーリセット|Energy Reset
+プテラソウルリンク|Aerodactyl Spirit Link
+クチートソウルリンク|Mawile Spirit Link
+活力剤|Revitalizer
+ゴジカ|Olympia
+シトロン|Clemont
+魅惑のポフレ|Captivating Poké Puff
+ガブリアスソウルリンク|Garchomp Spirit Link
+ヤドランソウルリンク|Slowbro Spirit Link
+とりかえっこプリーズ!|Trade, Please!
+ボーマンダソウルリンク|Salamence Spirit Link
+カリン|Karen
+スズキサン|Suzuki-san
+ビクトリーリング(金)|Victory Ring (Gold)
+ビクトリーリング(銀)|Victory Ring (Silver)
+ビクトリーリング(銅)|Victory Ring (Bronze)
+いたずらスコップ|Trick Shovel
+せいなるはい|Sacred Ash
+びっくりメガホン|Startling Megaphone
+炎のトーチ|Fiery Torch
+プロテクトキューブ|Protection Cube
+フラダリ|Lysandre
+ポケモンセンターのお姉さん|Pokémon Center Lady
+ポケモンだいすきクラブ|Pokémon Fan Club
+磁気嵐|Magnetic Storm
+鍛冶屋|Blacksmith
+ツールストリップ|Tool Retriever
+アゴの化石|Jaw Fossil
+ヒレの化石|Sail Fossil
+輝くガウン|Sparkling Robe
+きあいのタスキ|Focus Sash
+化石研究員|Fossil Researcher
+コルニ|Korrina
+バトルレポーター|Battle Reporter
+トレーニングセンター|Training Center
+ファイティングスタジアム|Fighting Stadium
+マウンテンリング|Mountain Ring
+ハーブエネルギー|Herbal Energy
+ストロングエネルギー|Strong Energy
+ターゲットホイッスル(フレア団ギア)|Target Whistle Team Flare Gear
+バトルコンプレッサー(フレア団ギア)|Battle Compressor Team Flare Gear
+みがわりロボ(フレア団ギア)|Robo Substitute Team Flare Gear
+ライボルトソウルリンク|Manectric Spirit Link
+ジャミングネット(フレア団ハイパーギア)|Jamming Net Team Flare Hyper Gear
+ヘッドノイザー(フレア団ハイパーギア)|Head Ringer Team Flare Hyper Gear
+AZ|AZ
+クセロシキ|Xerosic
+フラダリの奥の手|Lysandre's Trump Card
+次元の谷|Dimension Valley
+ミステリーエネルギー|Mystery Energy
+スチールシェルター|Steel Shelter
+ダートじてんしゃ|Acro Bike
+リピートボール|Repeat Ball
+じゃくてんほけん|Weakness Policy
+グラードンソウルリンク|Groudon Spirit Link
+ボスゴドラソウルリンク|Aggron Spirit Link
+センパイとコウハイ|Teammates
+マツブサの隠し玉|Maxie's Hidden Ball Trick
+記憶のほこら|Shrine of Memories
+灼熱の大地|Scorched Earth
+シールドエネルギー|Shield Energy
+おいしいみずセット|Fresh Water Set
+ダイブボール|Dive Ball
+カイオーガソウルリンク|Kyogre Spirit Link
+サーナイトソウルリンク|Gardevoir Spirit Link
+アオギリの切り札|Archie's Ace in the Hole
+オダマキ博士の観察|Professor Birch's Observations
+うねりの大海|Rough Seas
+サイレントラボ|Silent Lab
+ワンダーエネルギー|Wonder Energy
+アクア団のスーパーボール|Team Aqua's Great Ball
+マグマ団のスーパーボール|Team Magma's Great Ball
+アクアディフューザー|Aqua Diffuser
+マグマポインター|Magma Pointer
+アクア団の幹部|Team Aqua Admin
+アクア団のしたっぱ|Team Aqua Grunt
+マグマ団の幹部|Team Magma Admin
+マグマ団のしたっぱ|Team Magma Grunt
+アクア団の秘密基地|Team Aqua's Secret Base
+マグマ団の秘密基地|Team Magma's Secret Base
+ダブルアクアエネルギー|Double Aqua Energy
+ダブルマグマエネルギー|Double Magma Energy
+トレーナーズポスト|Trainers' Mail
+メガターボ|Mega Turbo
+こうかくレンズ|Wide Lens
+エルレイドソウルリンク|Gallade Spirit Link
+ラティオスソウルリンク|Latios Spirit Link
+ナギ|Winona
+ミツル|Wally
+スカイフィールド|Sky Field
+ダブルドラゴンエネルギー|Double Dragon Energy
+レックウザソウルリンク|Rayquaza Spirit Link
+ダイゴ|Steven
+エコアーム|Eco Arm
+ペンキローラー|Paint Roller
+ラッキーメット|Lucky Helmet
+ジュカインソウルリンク|Sceptile Spirit Link
+デンリュウソウルリンク|Ampharos Spirit Link
+バンギラスソウルリンク|Tyranitar Spirit Link
+エリートトレーナー|Ace Trainer
+オカルトマニア|Hex Maniac
+色の消えた町|Faded Town
+巨大植物の森|Forest of Giant Plants
+フラッシュエネルギー|Flash Energy
+バッドエネルギー|Dangerous Energy
+オニゴーリソウルリンク|Glalie Spirit Link
+ミュウツーソウルリンク|Mewtwo Spirit Link
+アズサ|Brigette
+パラレルシティ|Parallel City
+とつげきチョッキ|Assault Vest
+ヘルガーソウルリンク|Houndoom Spirit Link
+サカキの計画|Giovanni's Scheme
+バーニングエネルギー|Burning Energy
+なかよしレスキュー|Buddy-Buddy Rescue
+リザーブチケット|Reserved Ticket
+カスミのやる気|Misty's Determination
+時のパズル|Puzzle of Time
+ピーピーマックス|Max Elixir
+炸裂バルーン|Bursting Balloon
+闘魂のまわし|Fighting Fury Belt
+ギャラドスソウルリンク|Gyarados Spirit Link
+ハッサムソウルリンク|Scizor Spirit Link
+こわいおねえさん|Delinquent
+サイキッカーの心眼|Psychic's Third Eye
+リバースバレー|Reverse Valley
+スプラッシュエネルギー|Splash Energy
+おはなのかんむり|Floral Crown
+化石採掘キット|Fossil Excavation Kit
+メガキャッチャー|Mega Catcher
+かいの化石 オムナイト|Helix Fossil Omanyte
+こうらの化石 カブト|Dome Fossil Kabuto
+エネルギーポーチ|Energy Pouch
+ねじれたスプーン|Bent Spoon
+チルタリスソウルリンク|Altaria Spirit Link
+フーディンソウルリンク|Alakazam Spirit Link
+ロケット団の工作|Team Rocket's Handiwork
+カオスタワー|Chaos Tower
+パワーメモリ|Power Memory
+フェアリードロップ|Fairy Drop
+タブンネソウルリンク|Audino Spirit Link
+ミニスカートのおすすめ|Lass's Special
+スピアーソウルリンク|Beedrill Spirit Link
+たての化石 タテトプス|Armor Fossil Shieldon
+スペシャルチャージ|Special Charge
+欲張りダイス|Greedy Dice
+ハガネールソウルリンク|Steelix Spirit Link
+ニンジャごっこ|Ninja Boy
+ポケモンレンジャー|Pokémon Ranger
+ツメの化石 アノプス|Claw Fossil Anorith
+カメックスソウルリンク|Blastoise Spirit Link
+ピジョットソウルリンク|Pidgeot Spirit Link
+フシギバナソウルリンク|Venusaur Spirit Link
+リザードンソウルリンク|Charizard Spirit Link
+オーキド博士のヒント|Professor Oak's Hint
+タケシのガッツ|Brock's Grit
+タイマーボール|Timer Ball
+むしよけスプレー|Repel
+ロトム図鑑|Rotom Dex
+イリマ|Ilima
+ククイ博士|Professor Kukui
+おおきいマラサダ|Big Malasada
+ネストボール|Nest Ball
+どくバリ|Poison Barb
+スカル団のしたっぱ|Team Skull Grunt
+リーリエ|Lillie
+ハウ|Hau
+マルチつけかえ|Multi Switch
+こだわりハチマキ|Choice Band
+月輪の祭壇|Altar of the Moone
+日輪の祭壇|Altar of the Sunne
+エネくじ|Energy Loto
+フィールドブロアー|Field Blower
+ハラ|Hala
+エーテルパラダイス保護区|Aether Paradise Conservation Area
+マーマネ|Sophocles
+スイレン|Lana
+勝利の勲章|Victory Medal
+ロイヤルマスク|The Masked Royal
+やまおとこ|Hiker
+ウルトラボール|Beast Ball
+エーテル財団職員|Aether Foundation Employee
+リターンラベル|Return Label
+ナリヤ・オーキド|Samson Oak
+プレイヤーズセレモニー|Players' Ceremony
+エネルギースピナー|Energy Spinner
+みみなりベル|Ear-Ringing Bell
+カツラのクイズショー|Blaine's Quiz Show
+あばれる君|Abareru-kun
+ドラゴンZ ドラゴンクロー|Dragonium Z: Dragon Claw
+にじいろのはな|Rainbow-Colored Flower
+アローラの仲間たち|Friends in Alola
+アクアパッチ|Aqua Patch
+レスキュータンカ|Rescue Stretcher
+マオ|Mallow
+せせらぎの丘|Brooklet Hill
+ねがいのバトン|Wishful Baton
+アセロラ|Acerola
+ライチ|Olivia
+サトシのゆうじょう|Ash's Friendship
+ロケット団のいやがらせ|Team Rocket's Harassment
+サメハダーソウルリンク|Sharpedo Spirit Link
+バクーダソウルリンク|Camerupt Spirit Link
+ルカリオソウルリンク|Lucario Spirit Link
+ロトム図鑑 ポケファインダーモード|Rotom Dex Poké Finder Mode
+ムキムキダンベル|Bodybuilding Dumbbells
+カキ|Kiawe
+プルメリ|Plumeria
+ラナキラマウンテン|Mount Lanakila
+いちゃもんスプレー|Tormenting Spray
+グズマ|Guzma
+ビッケ|Wicke
+ポータウン|Po Town
+ダメージムーバー|Damage Mover
+ポケモンブリーダー|Pokémon Breeder
+ダッシュポーチ|Dashing Pouch
+ルザミーネ|Lusamine
+虚ろの海|Sea of Nothingness
+喰いつくされた原野|Devoured Field
+カウンターエネルギー|Counter Energy
+カウンターキャッチャー|Counter Catcher
+のぞきみレッドカード|Peeking Red Card
+サイキックメモリ|Psychic Memory
+ファイトメモリ|Fighting Memory
+グラジオ|Gladion
+エレクトロメモリ|Electric Memory
+古代のクリスタル|Ancient Crystal
+ファイヤーメモリ|Fire Memory
+シロナ|Cynthia
+なぞの化石|Unidentified Fossil
+ミッシングクローバー|Missing Clover
+アカギprismstar|Cyrus ◇
+ナタネ|Gardenia
+マーズ|Mars
+テンガン山|Mt. Coronet
+ユニットエネルギー草炎水|Unit Energy GrassFireWater
+おとりよせパッド|Order Pad
+ハンサムホイッスル|Looker Whistle
+エスケープボード|Escape Board
+デンジ|Volkner
+ハンサム|Looker
+超ブーストエネルギーprismstar|Super Boost Energy ◇
+ユニットエネルギー雷超鋼|Unit Energy LightningPsychicMetal
+ビーストリング|Beast Ring
+鋼鉄のフライパン|Metal Frying Pan
+ウルトラ調査隊|Ultra Recon Squad
+マキシ|Crasher Wake
+ウルトラスペース|Ultra Space
+ビーストエネルギーprismstar|Beast Energy ◇
+エネポーター|Eneporter
+化石発掘マップ|Fossil Excavation Map
+ミステリートレジャー|Mysterious Treasure
+おじょうさま|Lady
+カルネ|Diantha
+フラダリprismstar|Lysandre ◇
+ユリーカ|Bonnie
+フラダリラボ|Lysandre Labs
+ユニットエネルギー闘悪フェアリー|Unit Energy FightingDarknessFairy
+ユニットエネルギー闘悪妖|Unit Energy FightingDarknessFairy
+いれかえフロート|Switch Raft
+火打石|Fiery Flint
+竜の鉤爪|Dragon Talon
+カツラの一発勝負|Blaine's Last Stand
+ヒガナ|Zinnia
+ワタルprismstar|Lance ◇
+ヴェラ火山公園|Wela Volcano Park
+ワタル♢|Lance ◇
+フレンドボール|Friend Ball
+ルアーボール|Lure Ball
+TVレポーター|TV Reporter
+ぼんぐり職人|Apricorn Maker
+マサキのメンテナンス|Bill's Maintenance
+ギリギリポーション|Last Chance Potion
+レインボーブラシ|Rainbow Brush
+ハッスルベルト|Hustle Belt
+ダイゴの決断|Steven's Resolve
+フウとラン|Tate & Liza
+ルチア|Lisia
+戒めの祠|Shrine of Punishment
+そらのはしら|Sky Pillar
+エレキパワー|Electropower
+カスタムキャッチャー|Custom Catcher
+ミックスハーブ|Mixed Herbs
+カウンターゲイン|Counter Gain
+カヒリ|Kahili
+かんこうきゃく|Sightseer
+サンダーマウンテンprismstar|Thunder Mountain ◇
+ネットボール|Net Ball
+ぼうけんのカバン|Adventure Bag
+のろいのおふだ|Spell Tag
+フェアリーチャーム超|Fairy Charm Psychic
+フェアリーチャーム闘|Fairy Charm Fighting
+フェアリーチャームドラゴン|Fairy Charm Dragon
+マツバ|Morty
+マツリカ|Mina
+ライフフォレストprismstar|Life Forest ◇
+あとだしハンマー|Wait and See Hammer
+ロストミキサー|Lost Blender
+こだわりメット|Choice Helmet
+フェアリーチャーム草|Fairy Charm Grass
+アカネ|Whitney
+ウツギ博士のレクチャー|Professor Elm's Lecture
+ザオボー|Faba
+ルザミーネprismstar|Lusamine ◇
+ヒートファクトリーprismstar|Heat Factory ◇
+メモリーエネルギー|Memory Energy
+エレキチャージャー|Electrocharger
+デンジャラスドリル|Dangerous Drill
+メタルゴーグル|Metal Goggles
+クチナシ|Nanu
+ミカン|Jasmine
+ブラックマーケットprismstar|Black Market ◇
+ウォーターメモリ|Water Memory
+グラスメモリ|Grass Memory
+フェアリーチャーム UB|Fairy Charm UB
+ノボリとクダリ|Ingo & Emmet
+ルミタン|Morgan
+ラジュルネ|Dana
+ルスワール|Evelyn
+ラニュイ|Nita
+ワンダーラビリンスprismstar|Wondrous Labyrinth ◇
+マサキの解析|Bill's Analysis
+ジャッジマンホイッスル|Judge Whistle
+ムキムキパッド|Buff Padding
+エリカのおもてなし|Erika's Hospitality
+ナツメの暗示|Sabrina's Suggestion
+シオンタウン|Lavender Town
+トキワの森|Viridian Forest
+電磁レーダー|Electromagnetic Radar
+びっくりボックス|Surprise Box
+隠密フード|Stealthy Hood
+フェアリーチャーム 雷|Fairy Charm Lightning
+フェアリーチャーム 特性|Fairy Charm Ability
+アンズ|Janine
+キョウの罠|Koga's Trap
+マチスの作戦|Lt. Surge's Strategy
+カスミの水さばき|Misty's Water Command
+タケシのトレーニング|Brock's Training
+カスミのハナダシティジム|Misty's Cerulean City Gym
+タケシのニビシティジム|Brock's Pewter City Gym
+退化スプレーZ|Devolution Spray Z
+ビーストブリンガー|Beast Bringer
+メタルコアバリア|Metal Core Barrier
+ウルトラフォレストのかみつかい|Ultra Forest Kartenvoy
+ブルーの探索|Green's Exploration
+マーレイン|Molayne
+無人発電所|Power Plant
+ザクザクピッケル|Chip-Chip Ice Axe
+炎の結晶|Fire Crystal
+やみのいし|Dusk Stone
+サカキの追放|Giovanni's Exile
+溶接工|Welder
+レッドの挑戦|Red's Challenge
+格闘道場|Martial Arts Dojo
+ダストアイランド|Dust Island
+トリプル加速エネルギー|Triple Acceleration Energy
+むしとりしょうねん|Bug Catcher
+タッグスイッチ|Tag Switch
+リセットスタンプ|Reset Stamp
+くろおび|Karate Belt
+ギーマ|Grimsley
+コーチトレーナー|Coach Trainer
+巨大なカマド|Giant Hearth
+ノーマルZ たいあたり|Normalium Z: Tackle
+ヒコウZ エアスラッシュ|Flyinium Z: Air Slash
+Uターンボード|U-Turn Board
+かいじゅうマニア|Poké Maniac
+ムサシとコジロウ|Jessie & James
+ブリザードタウン|Blizzard Town
+リサイクルエネルギー|Recycle Energy
+ノーマルZたいあたり|Normalium Z: Tackle
+ヒコウZエアスラッシュ|Flyinium Z: Air Slash
+ヨシダ警部補|Detective Yoshida
+グレートポーション|Great Potion
+スタジアムナビ|Stadium Nav
+ジャイアントボム|Giant Bomb
+カスミのおねがい|Misty's Favor
+きとうし|Channeler
+グリーンの戦略|Blue's Tactics
+まどろみの森|Slumbering Forest
+ポケモンけんきゅうじょ|Pokémon Research Lab
+ウィークガードエネルギー|Weakness Guard Energy
+プレシャスボール|Cherish Ball
+ハプウ|Hapu
+ナイトシティ|Dark City
+グレートキャッチャー|Great Catcher
+オーキド博士のセッティング|Professor Oak's Setup
+ローラースケーター|Roller Skater
+ドローエネルギー|Draw Energy
+スイレンのつりざお|Lana's Fishing Rod
+リーリエのピッピ人形|Lillie's Poké Doll
+イツキ|Will
+Nの覚悟|N's Resolve
+ホミカ|Roxie
+メイ|Rosa
+ヤーコン|Clay
+リーリエの全力|Lillie's Full Force
+タッグコール|Tag Call
+しまめぐりのあかし|Island Challenge Amulet
+ビーストナイト|Beastite
+グズマ&ハラ|Guzma & Hala
+シロナ&カトレア|Cynthia & Caitlin
+マオ&スイレン|Mallow & Lana
+レッド&グリーン|Red & Blue
+混沌のうねり|Chaotic Swell
+カスミ&カンナ|Misty & Lorelei
+ジュジュベ&ハチクマン|Bellelba & Brycen-Man
+アカギ|Cyrus
+サンダーマウンテン|Thunder Mountain
+ヒートファクトリー|Heat Factory
+ブラックマーケット|Black Market
+ライフフォレスト|Life Forest
+ワンダーラビリンス|Wondrous Labyrinth
+超ブーストエネルギー|Super Boost Energy
+ビーストエネルギー|Beast Energy
+大きなおまもり|Big Charm
+博士の研究(マグノリア博士)|Professor's Research (Professor Magnolia)
+ポケモンごっこ|Poké Kid
+ホップ|Hop
+マリィ|Marnie
+しんかのおこう|Evolution Incense
+げんきのハチマキ|Vitality Band
+エール団のしたっぱ|Team Yell Grunt
+ロトムじてんしゃ|Rotom Bike
+ビート|Bede
+オボンのみ|Sitrus Berry
+すごいきずぐすり|Hyper Potion
+ふつうのつりざお|Ordinary Rod
+ふうせん|Air Balloon
+ラムのみ|Lum Berry
+メタルソーサー|Metal Saucer
+オーロラエネルギー|Aurora Energy
+勝利の証|Proof of Victory
+逆境グローブ|Adversity Gloves
+ウカッツ|Cara Liss
+ジムトレーナー|Gym Trainer
+ソッドとシルディ|Sordward & Shielbert
+ナツメ&ハチク|Sabrina & Brycen
+ふくよかミュージシャン|Plump Musician
+ミツバ|Honey
+ウッウロボ|Cram-o-matic
+博士の研究(ウィロー博士)|Professor's Research (Professor Willow)
+からぶりほけん|Blunder Policy
+おいわいファンファーレ|Celebratory Fanfare
+からくちスパイシーカレー|Spicy Seasoned Curry
+ゲン|Riley
+ラベン博士|Professor Laventon
+穴掘り兄弟|Digging Duo
+やすらぎの公園|Peaceful Park
+勝利の証(優勝)|Proof of Victory (1st Place)
+勝利の証(2位)|Proof of Victory (2nd Place)
+勝利の証(3位)|Proof of Victory (3rd Place)
+たっぷりバケツ|Capacious Bucket
+燃えるスカーフ|Burning Scarf
+ソニア|Sonia
+ヤロー|Milo
+ターフスタジアム|Turffield Stadium
+トレーニングコート|Training Court
+ツインエネルギー|Twin Energy
+回収ネット|Scoop Up Net
+きんのたま|Nugget
+のろいのスコップ|Cursed Shovel
+オリーヴ|Oleana
+ダンペイ|Dan
+ボスの指令(サカキ)|Boss's Orders (Giovanni)
+ガラル鉱山|Galar Mine
+スピード雷エネルギー|Speed Lightning Energy
+ホラー超エネルギー|Horror Psychic Energy
+キャプチャーエネルギー|Capture Energy
+スマホロトム|Rotom Phone
+妖しいカンヅメ|Suspicious Food Tin
+そっくりベル|Familiar Bell
+ボロのパソコン|Old PC
+ビッグパラソル|Big Parasol
+カブ|Kabu
+ポケモンブリーダーの育成|Pokémon Breeder's Nurturing
+ルミナスメイズの森|Glimwood Tangle
+ヒート炎エネルギー|Heat Fire Energy
+おうえんYホーン|Yell Horn
+ターボパッチ|Turbo Patch
+めずらしい化石|Rare Fossil
+タフネスマント|Cape of Toughness
+もくもくスモーク|Billowing Smoke
+とりつかい|Bird Keeper
+ネズ|Piers
+ローズ|Rose
+スパイクタウン|Spikemuth
+ローズタワー|Rose Tower
+ハイド悪エネルギー|Hiding Darkness Energy
+パワフル無色エネルギー|Powerful Colorless Energy
+モーモーチーズ|Moomoo Cheese
+英雄のメダル|Hero's Medal
+おとなのおねえさん|Beauty
+オニオン|Allister
+ポプラ|Opal
+アロマ草エネルギー|Aromatic Grass Energy
+ストーン闘エネルギー|Stone Fighting Energy
+ドローンロトム|Drone Rotom
+望遠スコープ|Telescopic Sight
+メモリーカプセル|Memory Capsule
+サイトウ|Bea
+ダンデ|Leon
+リーグスタッフ|League Staff
+ルリナ|Nessa
+キルクス温泉|Circhester Bath
+シュートスタジアム|Wyndon Stadium
+ウォッシュ水エネルギー|Wash Water Energy
+コーティング鋼エネルギー|Coating Metal Energy
+エール団のおうえんタオル|Team Yell Towel
+くちたけん|Rusted Sword
+くちたたて|Rusted Shield
+ボールガイ|Ball Guy
+博士の研究(アララギ博士)|Professor's Research (Professor Juniper)
+ボスの指令(フラダリ)|Boss's Orders (Lysandre)
+活力の壺|Urn of Vitality
+キャンプセット|Camping Gear
+いちげきの巻物 怒りの巻|Single Strike Scroll of Scorn
+シバ|Bruno
+フヨウ|Phoebe
+マスタード いちげきのかた|Single Strike Style Mustard
+あくの塔|Tower of Darkness
+いちげきエネルギー|Single Strike Energy
+うねりの扇|Fan of Waves
+ツールジャマー|Tool Jammer
+れんげきの巻物 渦の巻|Rapid Strike Scroll of Swirls
+コルニの気合い|Korrina's Focus
+マスタード れんげきのかた|Rapid Strike Style Mustard
+モミ|Cheryl
+みずの塔|Tower of Waters
+れんげきエネルギー|Rapid Strike Energy
+おむかえちょうちん|Welcoming Lantern
+やまびこホーン|Echoing Horn
+ガラルのむねあて|Galarian Chestplate
+カリンの信念|Karen's Conviction
+クララ|Klara
+セイボリー|Avery
+トウキ|Brawly
+ダイ木の丘|Dyna Tree Hill
+サバイバルセット|Expedition Uniform
+いかついメット|Rugged Helmet
+いちげきの巻物 貫通の巻|Single Strike Scroll of Piercing
+耐火グローブ|Fire-Resistant Gloves
+ブレイクグローブ|Crushing Gloves
+アスナ|Flannery
+ドクター|Doctor
+ピオニー|Peony
+メロン|Melony
+頂への雪道|Path to the Peak
+インパクトエネルギー|Impact Energy
+霧の水晶|Fog Crystal
+草取りグローブ|Weeding Gloves
+正義のグローブ|Justified Gloves
+れんげきの巻物 天の巻|Rapid Strike Scroll of the Skies
+キクコ|Agatha
+シャクヤ|Peonia
+ズミ|Siebold
+いにしえの墓地|Old Cemetery
+スパイラルエネルギー|Spiral Energy
+ラッキーエネルギー|Lucky Energy
+冒険家の発見|Adventurer's Discovery
+ぐんぐんシェイク|Boost Shake
+ドリームボール|Dream Ball
+エレメンタルバッジ|Elemental Badge
+スノーリーフバッジ|Snow Leaf Badge
+月と太陽のバッジ|Moon & Sun Badge
+リボンバッジ|Ribbon Badge
+アロマなおねえさん|Aroma Lady
+マクワ|Gordie
+ファッションモール|Shopping Center
+トレジャーエネルギー|Treasure Energy
+すりかえカップ|Switching Cups
+レスキューキャリー|Rescue Carrier
+穴掘りグローブ|Digging Gloves
+いちげきの巻物 牙竜の巻|Single Strike Scroll of the Fanged Dragon
+フルフェイスガード|Full Face Guard
+キバナ|Raihan
+スクールガール|Schoolgirl
+結晶の洞窟|Crystal Cave
+当たりつきアイス|Lucky Ice Pop
+トイキャッチャー|Toy Catcher
+ゴムのグローブ|Rubber Gloves
+れいかいのお面|Spirit Mask
+れんげきの巻物 飛竜の巻|Rapid Strike Scroll of the Flying Dragon
+スクールボーイ|Schoolboy
+ヒガナの決意|Zinnia's Resolve
+嵐の山脈|Stormy Mountains
+コック|Cook
+バーネット博士|Professor Burnet
+クロスシーバー|Crossceiver
+クロススイッチャー|Cross Switcher
+バトルVIPパス|Battle VIP Pass
+パワータブレット|Power Tablet
+スポンジグローブ|Spongy Gloves
+なごりの大鈴|Farewell Bell
+カゲツ|Sidney
+カミツレのきらめき|Elesa's Sparkle
+ダンサー|Dancer
+ポッドとデントとコーン|Chili & Cilan & Cress
+スケーターズパーク|Skaters' Park
+フュージョンエネルギー|Fusion Strike Energy
+博士の研究(オーキド博士)|Professor's Research (Professor Oak)
+おはらいグローブ|Cleansing Gloves
+ハンターグローブ|Hunting Gloves
+アセロラの予感|Acerola's Premonition
+ガラルの仲間たち|Friends in Galar
+マスター|Café Master
+ユウリ|Gloria
+エール団の応援|Team Yell's Cheer
+ジュン|Barry
+博士の研究(ナナカマド博士)|Professor's Research (Professor Rowan)
+ボスの指令(アカギ)|Boss's Orders (Cyrus)
+マリィのプライド|Marnie's Pride
+こだわりベルト|Choice Belt
+なべメット|Pot Helmet
+キャンプファイヤー|Kindler
+シロナの覇気|Cynthia's Ambition
+チェレンの気くばり|Cheren's Care
+ハマナのバックアップ|Roseanne's Backup
+崩れたスタジアム|Collapsed Stadium
+マグマの滝壺|Magma Basin
+ダブルターボエネルギー|Double Turbo Energy
+あとだしターボ|Wait and See Turbo
+あまいミツ|Sweet Honey
+キャンセルコロン|Canceling Cologne
+シマボシ|Cyllene
+ツツジ|Roxanne
+デンボク|Kamado
+コトブキムラ|Jubilife Village
+ガッツのつるはし|Gutsy Pickaxe
+いれかえカート|Switch Cart
+トレッキングシューズ|Trekking Shoes
+フェザーボール|Feather Ball
+セキ|Adaman
+ナタネの活気|Gardenia's Vigor
+ペリーラ|Zisu
+大口の沼|Gapejaw Bog
+ヒスイのヘビーボール|Hisuian Heavy Ball
+ばつぐんグラス|Supereffective Glasses
+カイ|Irida
+ザクロ|Grant
+タイサイ|Choy
+シンオウ神殿|Temple of Sinnoh
+アルセウスフォン|Arc Phone
+ダメージポンプ|Damage Pump
+からくりアーム|Windup Arm
+災いの箱|Box of Disaster
+ウォロ|Volo
+ススキ|Iscan
+ヒナツ|Arezu
+野盗三姉妹|Miss Fortune Sisters
+エイチ湖|Lake Acuity
+ふかそうち|Egg Incubator
+ルアーモジュール|Lure Module
+キャンデラ|Candela
+スパーク|Spark
+ブランシェ|Blanche
+ポケストップ|PokéStop
+ツールボックス|Tool Box
+ミラージュゲート|Mirage Gate
+ロストスイーパー|Lost Vacuum
+パニックマスク|Panic Mask
+アクロマの実験|Colress's Experiment
+ネジキ|Thorton
+メリッサ|Fantina
+ロストシティ|Lost City
+ギフトエネルギー|Gift Energy
+葉隠れポンチョ|Leafy Camo Poncho
+キャプチャーアロマ|Capturing Aroma
+きんきゅうゼリー|Emergency Jelly
+セレナ|Serena
+ふりそで|Furisode Girl
+ミクリ|Wallace
+Vガードエネルギー|V Guard Energy
+クワッドストーン|Quad Stone
+大地の封印石|Earthen Seal Stone
+森の封印石|Forest Seal Stone
+さぎょういん|Worker
+ジンダイ|Brandon
+スズナ|Candice
+ワタル|Lance
+未開の祭壇|Primordial Altar
+リゲインエネルギー|Regenerative Energy
+空の封印石|Sky Seal Stone
+シンオウの仲間たち|Friends in Sinnoh
+ヒスイの仲間たち|Friends in Hisui
+岩のむねあて|Rock Chestplate
+まけんきハチマキ|Defiance Band
+ジニア|Jacq
+スター団のしたっぱ|Team Star Grunt
+博士の研究(オーリム博士)|Professor's Research (Professor Sada)
+ボタン|Penny
+ビーチコート|Beach Court
+エレキジェネレーター|Electric Generator
+ピクニックバスケット|Picnic Basket
+カエデ|Katy
+博士の研究(フトゥー博士)|Professor's Research (Professor Turo)
+ペパー|Arven
+ミモザ|Miriam
+テーブルシティ|Mesagoza
+たんぱんこぞう|Youngster
+ネモ|Nemona
+コルサ|Brassius
+勝利のしるし(優勝)|Sign of Victory (1st Place)
+勝利のしるし(2位)|Sign of Victory (2nd Place)
+勝利のしるし(3位)|Sign of Victory (3rd Place)
+シュウメイ|Atticus
+月明かりの丘|Moonlit Hill
+パラダイスリゾート|Paradise Resort
+レホール|Raifort
+タイム|Tyme
+ロトりぼう|Roto-Stick
+ビリオとネア|Billy & O'Nare
+わざマシンマシン|TM Machine
+バトルコンプレッサー|Battle Compressor Team Flare Gear
+勝利のしるし|Sign of Victory
+ロケット団のさいみん装置|Team Rocket's Hypnotizer
+キハダ|Dendra
+クラベル|Clavell
+ハヤト|Falkner
+ボスの指令(ゲーチス)|Boss's Orders (Ghetsis)
+ボウルタウン|Artazon
+レッスンスタジオ|Practice Studio
+ジェットエネルギー|Jet Energy
+ルミナスエネルギー|Luminous Energy
+おとどけドローン|Delivery Drone
+勇気のおまもり|Bravery Charm
+サワロ|Saguaro
+ナンジャモ|Iono
+災いの荒野|Calamitous Wasteland
+セラピーエネルギー|Therapeutic Energy
+ファイトオレ|Fighting Au Lait
+グルーシャ|Grusha
+ピーニャ|Giacomo
+災いの雪山|Calamitous Snowy Mountain
+リバーサルエネルギー|Reversal Energy
+エネルギーシール|Energy Sticker
+スナッチアーム|Grabber
+古びたかいの化石|Antique Helix Fossil
+古びたこうらの化石|Antique Dome Fossil
+古びたひみつのコハク|Antique Old Amber
+安全ゴーグル|Protective Goggles
+大きなふうせん|Big Air Balloon
+ガチガチバンド|Rigid Band
+エリカの招待|Erika's Invitation
+サカキのカリスマ|Giovanni's Charisma
+ナナミの手助け|Daisy's Help
+マサキの転送|Bill's Transfer
+サイクリングロード|Cycling Road
+はげましのてがみ|Letter of Encouragement
+パトロールキャップ|Patrol Cap
+リベンジパンチ|Vengeful Punch
+オモダカ|Geeta
+オルティガ|Ortega
+ポピー|Poppy
+ライム|Ryme
+タウンデパート|Town Store
+ポケモンリーグ本部|Pokémon League Headquarters
+博士の研究|Professor's Research
+ボスの指令|Boss's Orders
+ゴージャスマント|Luxurious Cape
+ワザマシン エナジーターボ|Technical Machine: Turbo Energize
+ワザマシン やみうち|Technical Machine: Blindside
+アオキ|Larry
+シキミ|Shauntal
+チリ|Rika
+パラソルおねえさん|Parasol Lady
+メディカルエネルギー|Medical Energy
+カビゴンドール|Snorlax Doll
+大地の器|Earthen Vessel
+ブーストエナジー 古代|Ancient Booster Energy Capsule
+まけんきチョッキ|Defiance Vest
+ワザマシン デヴォリューション|Technical Machine: Devolution
+オーリム博士の気迫|Professor Sada's Vitality
+センリ|Norman
+メロコ|Mela
+テクノレーダー|Techno Radar
+のろいのはたき|Cursed Duster
+ブーストエナジー 未来|Future Booster Energy Capsule
+ワザマシン エヴォリューション|Technical Machine: Evolution
+ヒョウタ|Roark
+フトゥー博士のシナリオ|Professor Turo's Scenario
+リップ|Tulip
+ネモのリュック|Nemona's Backpack
+ワザマシン かじばのいっぱつ|Technical Machine: Crisis Punch
+ネルケ|Clive
+パルデアの学生|Paldean Student
+おとりよせボックス|Boxed Order
+覚醒のドラム|Awakening Drum
+なかよしポフィン|Buddy-Buddy Poffin
+緊急ボード|Rescue Board
+マキシマムベルト|Maximum Belt
+探検家の先導|Explorer's Guidance
+ビワ|Eri
+マツバの確信|Morty's Conviction
+危険な密林|Perilous Jungle
+ネオアッパーエネルギー|Neo Upper Energy
+ハンドトリマー|Hand Trimmer
+プライムキャッチャー|Prime Catcher
+リブートポッド|Reboot Pod
+ヒーローマント|Hero's Cape
+ヘビーバトン|Heavy Baton
+暗号マニアの解読|Ciphermaniac's Codebreaking
+セイジ|Salvatore
+ベルのまごころ|Bianca's Devotion
+フルメタルラボ|Full Metal Lab
+ミストエネルギー|Mist Energy
+ピクニックガール|Picnicker
+ラブラブボール|Love Ball
+管理人|Caretaker
+ゴヨウ|Lucian
+サザレ|Perrin
+スイレンのお世話|Lana's Aid
+公民館|Community Center
+ブーメランエネルギー|Boomerang Energy
+アンフェアスタンプ|Unfair Stamp
+ハイパーアロマ|Hyper Aroma
+サバイブギプス|Survival Brace
+鬼の仮面|Ogre's Mask
+おはやし笛|Accompanying Flute
+シークレットボックス|Secret Box
+むしとりセット|Bug Catching Set
+ハンディサーキュレーター|Handheld Fan
+スグリ|Kieran
+ゼイユ|Carmine
+ハッサク|Hassel
+お祭り会場|Festival Grounds
+ジャミングタワー|Jamming Tower
+レガシーエネルギー|Legacy Energy
+デンジャラス光線|Dangerous Laser
+ポケバイタルA|Poké Vital A
+夜のタンカ|Night Stretcher
+くさりもち|Binding Mochi
+力の砂時計|Powerglass
+アクロマの執念|Colress's Tenacity
+アンズの秘技|Janine's Secret Art
+カシオペア|Cassiopeia
+クセロシキのたくらみ|Xerosic's Machinations
+ニュートラルセンター|Neutralization Zone
+夜のアカデミー|Academy at Night
+ガラスのラッパ|Glass Trumpet
+古びたねっこの化石|Antique Root Fossil
+古びたふたの化石|Antique Cover Fossil
+ウタンのみ|Payapa Berry
+オッカのみ|Occa Berry
+きらめく結晶|Sparkling Crystal
+重力玉|Gravity Gemstone
+デラックスボム|Deluxe Bomb
+アカマツ|Crispin
+タロ|Lacey
+ハイダイ|Kofu
+ブライア|Briar
+偉大な大樹|Grand Tree
+ゼロの大空洞|Area Zero Underdepths
+テラスタルオーブ|Tera Orb
+パーフェクトミキサー|Brilliant Blender
+プレシャスキャリー|Precious Trolley
+エネルギー転送PRO|Energy Search Pro
+おたすけベル|Call Bell
+ぼうがいレター|Meddling Memo
+メガトンブロアー|Megaton Blower
+竜の秘薬|Dragon Elixir
+イトケのみ|Passho Berry
+カキツバタ|Drayton
+サーファー|Surfer
+ドラセナ|Drasna
+ルチアのアピール|Lisia's Appeal
+リッチエネルギー|Enriching Energy
+推理セット|Deduction Kit
+のんびりじゃらし|Chill Teaser Toy
+ミラクルインカム|Miracle Headset
+希望のアミュレット|Amulet of Hope
+ナモのみ|Colbur Berry
+リリバのみ|Babiri Berry
+ワザマシン フローライト|Technical Machine: Fluorite
+シアノ|Cyrano
+シトロンの機転|Clemont's Quick Wit
+ミカンのまなざし|Jasmine's Gaze
+エキサイトスタジアム|Lively Stadium
+グラビティーマウンテン|Gravity Mountain
+からておうの稽古|Black Belt's Training
+つりざおMAX|Max Rod
+トレジャーガジェット|Treasure Tracker
+ハバンのみ|Haban Berry
+アオキの手際|Larry's Skill
+ネリネ|Amarys
+パルデアの仲間たち|Friends in Paldea
+Nのポイントアップ|N's PP Up
+とりかえチケット|Redeemable Ticket
+ホップのバッグ|Hop's Bag
+ホップのこだわりハチマキ|Hop's Choice Band
+リーリエのしんじゅ|Lillie's Pearl
+アイリスの闘志|Iris's Fighting Spirit
+怖いお兄さん|Ruffian
+タケシのスカウト|Brock's Scouting
+Nの城|N's Castle
+ハッコウシティ|Levincia
+ハロンタウン|Postwick
+スパイクエネルギー|Spiky Energy
+スパイクタウンジム|Spikemuth Gym
+いしのどうくつ|Granite Cave
+ペパーのサンドウィッチ|Arven's Sandwich
+シロナのパワーウエイト|Cynthia's Power Weight
+MCの盛り上げ|Emcee's Hype
+ヒビキの冒険|Ethan's Adventure
+ロケット団のおじゃまロボ|Team Rocket's Bother-Bot
+ロケット団のスーパーボール|Team Rocket's Great Ball
+ロケット団のびっくりボム|Team Rocket's Venture Bomb
+ロケット団のレシーバー|Team Rocket's Transceiver
+ロケット団のアテナ|Team Rocket's Ariana
+ロケット団のアポロ|Team Rocket's Archer
+ロケット団のサカキ|Team Rocket's Giovanni
+ロケット団のラムダ|Team Rocket's Petrel
+ロケット団のランス|Team Rocket's Proton
+ロケット団の監視塔|Team Rocket's Watchtower
+ロケット団のファクトリー|Team Rocket's Factory
+ロケット団エネルギー|Team Rocket's Energy
+エネルギーコイン|Energy Coin
+Nの筋書き|N's Plan
+マコモ|Fennel
+古びたはねの化石|Antique Plume Fossil
+ブレイブバングル|Brave Bangle
+クラウン|Harlequin
+トウコ|Hilda
+イグニッションエネルギー|Ignition Energy
+アイアンディフェンダー|Iron Defender
+パワープロテイン|Premium Power Pro
+ファイトゴング|Fighting Gong
+マチスの取引|Lt. Surge's Bargain
+リーリエの決心|Lillie's Determination
+危ない廃墟|Risky Ruins
+あやしい時計|Strange Timepiece
+メガシグナル|Mega Signal
+アセロラのいたずら|Acerola's Mischief
+ミツルの思いやり|Wally's Compassion
+活力の森|Forest of Vitality
+なみのりビーチ|Surfing Beach
+ミステリーガーデン|Mystery Garden
+あなあけスコップ|Hole-Digging Shovel
+逆境ほけん|Adversity Policy
+ジェット|Jett
+グリ|Grisham
+デウロ|Lida
+パンクメット|Punk Helmet
+ワンダーパッチ|Wondrous Patch
+ジャンボアイス|Jumbo Ice Cream
+ヒートバーナー|Blowtorch
+せいなるおまもり|Sacred Charm
+ギーマの一手|Grimsley's Move
+ヒカリ|Dawn
+ひふきやろう|Firebreather
+バトルコロシアム|Battle Cage
+めまいの谷|Dizzying Valley
+メガリザードンXex|Mega Charizard X ex
+でんきだま|Light Ball
+ぶあついうろこ|Thick Scale
+カナリィ|Canari
+バーベナとヘレナ|Anthea & Concordia
+夜の鉱山|Nighttime Mine
+ポケパッド|Poké Pad
+ウエートレス|Waitress
+ガイ|Urbain
+インフルエンサーの紹介|Influencer's Introduction
+エネはたき|Energy Swatter
+古びたアゴの化石|Antique Jaw Fossil
+古びたヒレの化石|Antique Sail Fossil
+ミアレガレット|Lumiose Galette
+コアメモリ|Core Memory
+タラゴン|Tarragon
+ピュール|Naveen
+メイのはげまし|Rosa's Encouragement
+ユカリ|Jacinthe
+ミアレシティ|Lumiose City
+グロウ草エネルギー|Growing Grass Energy
+テレパス超エネルギー|Telepathic Psychic Energy
+ロック闘エネルギー|Rocky Fighting Energy
+スペシャルレッドカード|Special Red Card
+大漁ネット|Great Haul Net
+変化の書|Transformation Tome
+AZの安らぎ|AZ's Tranquility
+ジプソ|Philippe
+ホミカの演奏|Roxie's Performance
+マチエール|Emma
+アンジュフラエッテ|Ange Floette
+プリズムタワー|Prism Tower
+ニトロ炎エネルギー|Nitro Fire Energy
+バブル水エネルギー|Bubbly Water Energy
+マグネット鋼エネルギー|Magnetic Metal Energy
+ダークベル|Dark Bell
+古びたずがいの化石|Antique Skull Fossil
+古びたたての化石|Antique Armor Fossil
+ごうかいボム|Tremendous Bomb
+リトライバッジ|Backtrack Badge
+カスミの元気|Misty's Vitality
+グラジオの決戦|Gladion's Final Battle
+サビ組のしたっぱ|Rust Syndicate Grunt
+ムク|Gwynn
+化石採掘場|Fossil Quarry
+ボルト雷エネルギー|Voltaic Lightning Energy
+シャドー悪エネルギー|Shadowy Darkness Energy
+おいしいおむすび|Tasty Rice Ball
+ぼうけんのランタン|Adventure Lantern
+とくちゅうチョッキ|Custom Vest
+メガレックウザキャップ|Mega Rayquaza Cap
+ギリー|Aarune
+ヒガナの信頼|Zinnia's Trust
+フウとランの修行|Tate & Liza's Training
+伝説の海溝|Legendary Trench
+伝説の山頂|Legendary Summit
+伝説の溶岩洞|Legendary Pyroduct
+にせオーキドはかせ|Impostor Professor Oak
+ロケット団の幹部|Rocket's Admin.

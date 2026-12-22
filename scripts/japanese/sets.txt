@@ -1,0 +1,208 @@
+# id | English name | date | title on the logo (/ starts a new line) | title color | emblem color | emblem
+MF|30th Celebration Premium Deck Set: Espeon & Umbreon|2026-09-16|30th CELEBRATION/エーフィ・ブラッキー|#ffe9a8|#6f86d6|eclipse
+M6a|30th Celebration|2026-09-16|CELEBRATION|#fff0b8|#cf9a2c|#30th
+M6|Storm Emeralda|2026-07-31|ストーム/エメラルダ|#d6ffd9|#18a874|gem
+M5|Abyss Eye|2026-05-22|アビスアイ|#ffd2dc|#b3274f|eye
+M4|Ninja Spinner|2026-03-13|ニンジャ/スピナー|#e3f4ff|#2f7fd0|shuriken
+M3|Nihil Zero|2026-01-23|ムニキス/ゼロ|#f4f1ff|#4c6fae|ring
+MC|Start Deck 100 Battle Collection|2025-12-19|スタートデッキ/バトルコレクション|#fff1c4|#cf5a2c|#100
+M2a|Mega Dream ex|2025-11-28|MEGA/ドリームex|#fff0b8|#d65a8a|star
+M2|Inferno X|2025-09-26|インフェルノX|#ffe0a3|#2b7fd4|flame
+MBG|Starter Set Mega Gengar ex|2025-09-05|メガゲンガー/ex|#ffd6e6|#6a4a9c|moon
+M1S|Mega Symphonia|2025-08-01|メガ/シンフォニア|#ffe2ef|#d2487e|note|mega
+M1L|Mega Brave|2025-08-01|メガブレイブ|#ffe8b0|#c8452a|burst
+M-P|Mega Promos|2025-07-28|メガ/プロモカード|#fff0c9|#b8433a|promo
+SV11W|White Flare|2025-06-06|ホワイト/フレア|#ffffff|#e2693a|flame
+SV11B|Black Bolt|2025-06-06|ブラック/ボルト|#cfe6ff|#2c5fb8|bolt
+SV10|Glory of Team Rocket|2025-04-18|ロケット団の/栄光|#ffe1a0|#b0302c|rocket
+SV9a|Heat Wave Arena|2025-03-14|熱風の/アリーナ|#ffe3a8|#e0592b|sun
+SV9|Battle Partners|2025-01-24|バトル/パートナーズ|#fff2c2|#3f8fd6|twin
+SV8a|Terastal Festival ex|2024-12-06|テラスタル/フェスex|#ffffff|#49b3c9|crystal
+SV8|Super Electric Breaker|2024-10-18|超電/ブレイカー|#fff3a6|#e0a21c|bolt
+SV7a|Paradise Dragona|2024-09-13|楽園/ドラゴーナ|#fff0b3|#1fa39a|island
+SVLN|Starter Set Stellar Sylveon ex|2024-08-30|ステラ/ニンフィアex|#ffe4ef|#db6a9c|heart|pop
+SVLS|Starter Set Stellar Ceruledge ex|2024-08-30|ステラ/ソウブレイズex|#dfe9ff|#4b5fc4|sword
+SVK|Deck Build Box: Stellar Miracle|2024-07-19|デッキビルドBOX/ステラミラクル|#eafcff|#3c8fb8|cards
+SV7|Stellar Miracle|2024-07-19|ステラ/ミラクル|#ffffff|#3fa8c4|stellar
+SV6a|Night Wanderer|2024-06-07|ナイト/ワンダラー|#e8e4ff|#4a5aa8|moon
+SV6|Mask of Change|2024-04-26|変幻の仮面|#ffe9b5|#2e9a6b|mask
+SV5a|Crimson Haze|2024-03-22|クリムゾン/ヘイズ|#ffd9cf|#b8272f|moon
+SV5M|Cyber Judge|2024-01-26|サイバー/ジャッジ|#d9fbff|#2a94b8|balance
+SV5K|Wild Force|2024-01-26|ワイルド/フォース|#ffe7b0|#b85a24|claw
+SV4a|Shiny Treasure ex|2023-12-01|シャイニー/トレジャーex|#fff4bf|#c99a2a|gem
+SV4M|Future Flash|2023-10-27|未来の一閃|#e6f6ff|#5b6fd6|slash
+SV4K|Ancient Roar|2023-10-27|古代の咆哮|#ffe0ae|#b04a22|claw
+SV3a|Raging Surf|2023-09-22|レイジング/サーフ|#e2f8ff|#2288c4|wave
+WCS23|World Championships 2023 Yokohama Deck: Pikachu|2023-07-28|WCS 2023/横浜 記念デッキ|#fff0b0|#c8962a|trophy
+SV3|Ruler of the Black Flame|2023-07-28|黒炎の支配者|#ffd9a0|#8f2430|flame
+SV2a|Pokémon Card 151|2023-06-16|ポケモンカード|#fff0c2|#c23b34|#151
+SV2P|Snow Hazard|2023-04-14|スノー/ハザード|#f0fbff|#4ba3d8|snow
+SV2D|Clay Burst|2023-04-14|クレイ/バースト|#ffe2c0|#b05c34|crack
+SV1a|Triplet Beat|2023-03-10|トリプレット/ビート|#fff2bf|#e0693f|beat
+SV1S|Scarlet ex|2023-01-20|スカーレット/ex|#ffe3cf|#d0342c|sun
+SV1V|Violet ex|2023-01-20|バイオレット/ex|#f2e6ff|#7a4fb0|hex
+S12a|VSTAR Universe|2022-12-02|VSTAR/ユニバース|#fff3c0|#3d62b8|galaxy
+SV-P|Scarlet & Violet Promos|2022-11-29|スカーレット&バイオレット/プロモカード|#ffe9d9|#b83a4a|promo
+S12|Paradigm Trigger|2022-10-21|パラダイム/トリガー|#eaf4ff|#5a86c8|cyclone
+S11a|Incandescent Arcana|2022-09-02|白熱の/アルカナ|#fff2c6|#d88a2a|sun
+S11|Lost Abyss|2022-07-15|ロストアビス|#e9e2ff|#3c4f9a|portal
+S10b|Pokémon GO|2022-06-17|Pokémon GO|#e9f8ff|#2f8fc8|pin|pop
+S10a|Dark Phantasma|2022-05-13|ダーク/ファンタズマ|#ffdfe6|#a03050|eye
+S10P|Space Juggler|2022-04-08|スペース/ジャグラー|#ffe6f2|#c0588c|orbit
+S10D|Time Gazer|2022-04-08|タイム/ゲイザー|#e3f0ff|#3a72b8|clock
+S9a|Battle Region|2022-02-25|バトル/リージョン|#ffecc8|#a8743a|mountain
+S9|Star Birth|2022-01-14|スターバース|#fff6d0|#d8a02c|star
+SI|Start Deck 100|2021-12-17|スタートデッキ|#fff0c8|#c8503a|#100
+S8b|VMAX Climax|2021-12-03|VMAX/クライマックス|#fff0b4|#c8483a|burst
+S8a|25th Anniversary Collection|2021-10-22|ANNIVERSARY/COLLECTION|#fff2bd|#c89a30|#25th
+S8a-P|25th Anniversary Edition Promo Pack|2021-10-22|プロモカード/パック|#fff2bd|#9a7a3a|#25th
+S8|Fusion Arts|2021-09-24|フュージョン/アーツ|#ffe3f0|#c04878|fusion
+S7R|Blue Sky Stream|2021-07-09|蒼空/ストリーム|#e4f7ff|#2f8fd0|cyclone
+S7D|Skyscraping Perfection|2021-07-09|摩天/パーフェクト|#ffeac4|#8f7a5c|skyline
+S6a|Eevee Heroes|2021-05-28|イーブイ/ヒーローズ|#fff1d6|#c98a4a|petals
+S6H|Silver Lance|2021-04-23|白銀のランス|#f4fbff|#7fb0d0|lance
+S6K|Jet-Black Spirit|2021-04-23|漆黒の/ガイスト|#e6e0f4|#4a4668|ghost
+S5a|Peerless Fighters|2021-03-19|双璧の/ファイター|#ffe7c2|#c8602a|swords
+S5I|Single Strike Master|2021-01-22|一撃/マスター|#ffe2c8|#c42e28|slash
+S5R|Rapid Strike Master|2021-01-22|連撃/マスター|#e2f4ff|#2a78c0|claw
+S4a|Shiny Star V|2020-11-20|シャイニー/スターV|#fff5c8|#caa03a|sparkle
+S4|Amazing Volt Tackle|2020-09-18|仰天の/ボルテッカー|#fff3a8|#d89a1c|bolt
+S3a|Legendary Heartbeat|2020-07-10|伝説の鼓動|#ffe6dc|#c04a3c|pulse
+S3|Infinity Zone|2020-06-05|ムゲンゾーン|#ffe0ea|#a83058|infinity
+S2a|Explosive Walker|2020-04-24|爆炎/ウォーカー|#ffe4a8|#e05a24|flame
+S2|Rebellion Crash|2020-03-06|反逆/クラッシュ|#eafff0|#3a9a78|crack
+S1a|VMAX Rising|2020-02-07|VMAX/ライジング|#ffe4d8|#c8344a|volcano
+S1W|Sword|2019-12-06|ソード|#e6f8ff|#2aa0c8|sword
+S1H|Shield|2019-12-06|シールド|#ffe4ee|#c83a6a|shield
+S-P|Sword & Shield Promos|2019-11-15|ソード&シールド/プロモカード|#e9f4ff|#3f7fa8|promo
+SM12a|Tag Team GX: Tag All Stars|2019-10-04|TAG TEAM GX/タッグオールスターズ|#fff2bc|#c8882c|star
+SM12|Alter Genesis|2019-09-06|オルター/ジェネシス|#fff4dc|#b89a5c|halo
+SM11b|Dream League|2019-08-02|ドリーム/リーグ|#ffeaf4|#d07aa8|star|pop
+SM11a|Remix Bout|2019-07-05|リミックス/バウト|#e4fff6|#28a888|beat
+SM11|Miracle Twin|2019-05-31|ミラクル/ツイン|#ffeafa|#b858a0|twin
+SM10b|Sky Legend|2019-04-26|スカイ/レジェンド|#eef8ff|#5a9ad0|wings
+SMP2|Detective Pikachu|2019-04-26|名探偵/ピカチュウ|#fff0b8|#8a6a3c|magnifier|serif
+SM10a|GG End|2019-04-05|ジージー/エンド|#e6ffe8|#3a9a5a|target
+SM10|Double Blaze|2019-03-01|ダブル/ブレイズ|#ffe6a8|#d84a28|flame
+SM9b|Full Metal Wall|2019-02-01|フルメタル/ウォール|#f2f6fa|#78889a|shield
+SM9a|Night Unison|2019-01-11|ナイト/ユニゾン|#e8eaff|#46549c|moon
+SM9|Tag Bolt|2018-12-07|タッグボルト|#fff4a8|#d8a020|bolt
+SM8b|GX Ultra Shiny|2018-10-05|GXウルトラ/シャイニー|#fffbe0|#b8a048|sparkle
+SM8a|Dark Order|2018-10-05|ダーク/オーダー|#e2e2ea|#4c4c5e|claw
+SM8|Super-Burst Impact|2018-09-07|超爆/インパクト|#ffe8b0|#d8602a|burst
+SM7b|Fairy Rise|2018-08-03|フェアリー/ライズ|#fff0f6|#e07aa8|flower|pop
+SM7a|Thunderclap Spark|2018-08-03|迅雷/スパーク|#fff6b0|#c8982a|bolt
+SM7|Sky-Splitting Charisma|2018-06-01|裂空の/カリスマ|#e2ffe6|#2a9a5c|slash
+SM6b|Champion Road|2018-05-30|チャンピオン/ロード|#fff0c0|#b8862c|trophy
+SM6a|Dragon Storm|2018-04-06|ドラゴン/ストーム|#ffe8c0|#a8702a|cyclone
+SM6|Forbidden Light|2018-03-02|禁断の光|#f4ffe8|#5aa84a|crystal
+SM5p|Ultra Force|2018-01-19|ウルトラ/フォース|#e8f0ff|#4a68b8|portal
+SM5S|Ultra Sun|2017-12-08|ウルトラサン|#fff0b0|#e07a24|sun
+SM5M|Ultra Moon|2017-12-08|ウルトラムーン|#eae8ff|#5a5ab0|moon
+SM4p|GX Battle Boost|2017-10-20|GXバトル/ブースト|#ffeac4|#c8543a|burst
+SM4A|Ultradimensional Beasts|2017-09-15|超次元の/暴獣|#e0faff|#2a8a9c|portal
+SM4S|Awakened Heroes|2017-09-15|覚醒の勇者|#ffeccc|#a8583c|shield
+SM3p|Shining Legends|2017-07-15|ひかる伝説|#fff8d0|#c8a83c|sparkle
+SM3H|To Have Seen the Battle Rainbow|2017-06-16|闘う虹を/見たか|#fff4d8|#d85a4a|rainbow
+SM3N|Darkness that Consumes Light|2017-06-16|光を喰らう闇|#dfe4f4|#3c4668|eclipse
+SM2p|Beyond a New Challenge|2017-04-21|新たなる試練の/向こう|#fff0c8|#d8783a|sunrise
+SM2K|Islands Await You|2017-03-17|キミを待つ/島々|#fff4c8|#2a9ab0|island
+SM2L|Alolan Moonlight|2017-03-17|アローラの/月光|#eeecff|#5868b0|moon
+SM1p|Sun & Moon|2017-01-27|サン&ムーン|#fff2c0|#d8842c|eclipse
+SM1S|Collection Sun|2016-12-09|コレクション/サン|#fff0b0|#e08a24|sun
+SM1M|Collection Moon|2016-12-09|コレクション/ムーン|#e8ecff|#4c62b0|moon
+SM-P|Sun & Moon Promos|2016-11-18|サン&ムーン/プロモカード|#fff0cc|#c8782c|promo
+SM0|Pikachu and Its New Friends|2016-11-18|ピカチュウと/新しい仲間たち|#fff4b8|#d8a62c|star|pop
+CP6|20th Anniversary|2016-09-16|ANNIVERSARY|#fff0c0|#c23c32|#20th
+CP5|Mythical & Legendary Dream Shine Collection|2016-07-16|幻・伝説ドリーム/キラコレクション|#fff0fa|#c8649c|sparkle
+XY11a|Fever-Burst Fighter|2016-06-17|爆熱の闘士|#ffe6b0|#d84a24|flame
+XY11b|Cruel Traitor|2016-06-17|冷酷の/反逆者|#e8f2fa|#5a7a9a|sword
+XY|The Best of XY|2017-05-17|THE BEST OF|#fff0c4|#3a78b8|#XY
+CP4|Premium Champion Pack: EX × M × BREAK|2016-04-16|プレミアム/チャンピオンパック|#fff0b8|#a87a2a|trophy
+XY10|Awakening Psychic King|2016-03-18|めざめる/超王|#ffe6f4|#a84a88|crown
+CP3|PokéKyun Collection|2016-01-29|ポケキュン/コレクション|#fff0f4|#e8709a|heart|pop
+XY9|Rage of the Broken Heavens|2015-12-11|破天の怒り|#ffecc8|#b8482c|meteor
+XY8a|Blue Shock|2015-09-26|青い衝撃|#e2f4ff|#2a78c8|burst
+XY8b|Red Flash|2015-09-26|赤い閃光|#ffe4d8|#d0382c|bolt
+CP2|Legendary Shine Collection|2015-07-18|伝説キラ/コレクション|#fff6cc|#b8923c|sparkle
+XY7|Bandit Ring|2015-06-20|バンデット/リング|#fff0c0|#c8982c|ring
+XY6|Emerald Break|2015-03-14|エメラルド/ブレイク|#e0ffe8|#1f9a5c|gem
+CP1|Magma Gang VS Aqua Gang: Double Crisis|2015-01-30|マグマ団VSアクア団/ダブルクライシス|#ffecd8|#c83c30|firewater
+XY5a|Gaia Volcano|2014-12-13|ガイア/ボルケーノ|#ffe6b8|#c84a24|volcano
+XY5b|Tidal Storm|2014-12-13|タイダル/ストーム|#e0f6ff|#2470b8|wave
+XY4|Phantom Gate|2014-09-13|ファントム/ゲート|#ece4f8|#5c4a80|gate
+XY3|Rising Fist|2014-09-13|ライジング/フィスト|#ffecd0|#b8642c|burst
+XY2|Wild Blaze|2014-03-15|ワイルド/ブレイズ|#ffe6a8|#e06024|flame
+XY1a|Collection X|2013-12-13|コレクション|#e4f2ff|#2a68b0|#X
+XY1b|Collection Y|2013-12-13|コレクション|#ffe6e4|#c02c3c|#Y
+XY-P|XY Promos|2013-10-12|XY/プロモカード|#eaf4ff|#3a70a8|promo
+EBB|EX Battle Boost|2013-07-13|EXバトル/ブースト|#ffecc8|#c8582c|burst
+BW9|Megalo Cannon|2013-03-15|メガロ/キャノン|#e8f8ee|#3c8a68|target
+SC|Shiny Collection|2013-02-01|シャイニー/コレクション|#fff6d4|#c89a48|sparkle
+BW8a|Spiral Force|2012-12-14|ラセンフォース|#e0faf6|#2a9088|spiral
+BW8b|Thunder Knuckle|2012-12-14|ライデン/ナックル|#fff4b0|#c08a20|bolt
+BW7|Plasma Gale|2012-09-14|プラズマ/ゲイル|#e2f6ff|#3a78a0|cyclone
+BW6a|Freeze Bolt|2012-07-13|フリーズ/ボルト|#e8faff|#3c90c0|bolt
+BW6b|Cold Flare|2012-07-13|コールド/フレア|#ffeee4|#c0605a|flame
+BW5a|Dragon Blast|2012-03-16|リューズ/ブラスト|#e4eaff|#4458a8|scale
+BW5b|Dragon Blade|2012-03-16|リューノ/ブレード|#ffe8dc|#a84038|sword
+DS|Dragon Selection|2012-01-27|ドラゴン/セレクション|#fff0c4|#a8803a|scale
+BW4|Dark Rush|2011-12-16|ダーク/ラッシュ|#e4e4ec|#4a4a5c|claw
+BW3a|Psycho Drive|2011-09-16|サイコ/ドライブ|#ffe4f0|#a83c74|orbit
+BW3b|Hail Blizzard|2011-09-16|ヘイル/ブリザード|#eefaff|#4898c8|snow
+BW2|Red Collection|2011-07-15|レッド/コレクション|#ffe6d4|#c02c28|gem
+BW1a|Black Collection|2010-12-17|ブラック/コレクション|#e8e8e8|#4a4a50|half
+BW1b|White Collection|2010-12-17|ホワイト/コレクション|#ffffff|#a8b0b8|half
+BW-P|Black & White Promos|2010-11-06|BW/プロモカード|#f0f0f0|#5a5f68|promo
+L3|Clash at the Summit|2010-07-08|頂上大激突|#fff0cc|#b0602c|mountain
+LL|Lost Link|2010-04-16|ロスト/リンク|#e8e4f4|#5a5478|chain
+L2|Reviving Legends|2010-02-11|よみがえる/伝説|#ffe8b8|#c85a28|flame
+L1a|HeartGold Collection|2009-10-09|ハートゴールド/コレクション|#fff0ac|#c8922a|feather
+L1b|SoulSilver Collection|2009-10-09|ソウルシルバー/コレクション|#f4f8ff|#8898b0|feather
+L-P|Legend Promos|2009-10-09|LEGEND/プロモカード|#fff0c8|#b8842c|promo
+Pt4|Advent of Arceus|2009-07-08|アルセウス/光臨|#fff8dc|#b89a48|halo
+Pt3|Beat of the Frontier|2009-03-06|フロンティア/の鼓動|#e6fff0|#2f9068|pulse
+Pt2|Bonds to the End of Time|2008-12-26|時の果ての絆|#e8f0ff|#4a64a0|hourglass
+Pt1|Galactic's Conquest|2008-10-13|ギンガの/覇道|#e4eeff|#3a4e94|galaxy
+DPt-P|Platinum Promos|2008-10-13|DPt/プロモカード|#f0f4f8|#6c7c90|promo
+DP6|Intense Fight in the Destroyed Sky|2008-07-10|破空の激闘|#ffe8c4|#b8502c|meteor
+DP5a|Cry from the Mysterious|2008-03-14|秘境の叫び|#e8ffe8|#3c8a58|mountain
+DP5b|Temple of Anger|2008-03-14|怒りの神殿|#ffe6c0|#b04428|ruins
+DP4a|Moonlit Pursuit|2007-10-15|月光の追跡|#eceaff|#4c5aa0|moon
+DP4b|Dawn Dash|2007-10-15|夜明けの疾走|#ffeecc|#d8743c|sunrise
+DP3|Shining Darkness|2007-05-31|ひかる闇|#e8e4f4|#4a4878|eclipse
+DP2|Secret of the Lakes|2007-02-22|湖の秘密|#e4f8ff|#2f84a8|ripple
+DP1|Space-Time Creation|2006-11-30|時空の創造|#e8f2ff|#4868b0|clock
+DP-P|Diamond & Pearl Promos|2006-11-30|DP/プロモカード|#eef4ff|#5c78a8|promo
+PCG10|World Champions Pack|2007-07-05|ワールド/チャンピオンズパック|#fff0bc|#a8822c|trophy
+PCG9|Offense and Defense of the Furthest Ends|2006-06-29|さいはての/攻防|#ffeccc|#98603c|swords
+PCG8|Miracle Crystal|2006-03-10|きせきの結晶|#eafcff|#3c94b0|crystal
+PCG7|Holon Phantom|2006-01-27|ホロンの幻影|#f0ecff|#5c58a0|orbit
+PCG6|Holon Research Tower|2005-10-28|ホロンの/研究塔|#e8f8f4|#3c8880|tower
+PCG5|Mirage Forest|2005-06-30|まぼろしの森|#eaffe4|#3c8a44|forest
+PCG4|Golden Sky, Silvery Ocean|2005-04-08|金の空、/銀の海|#fff0b4|#7890a8|wave
+PCG3|Rocket Gang Strikes Back|2004-10-15|ロケット団の/逆襲|#ffe0cc|#a82c30|rocket
+PCG2|Clash of the Blue Sky|2004-07-01|蒼空の激突|#e2f4ff|#2c74b4|meteor
+PCG1|Flight of Legends|2004-04-09|伝説の飛翔|#fff0c8|#c0702c|wings
+ADV5|Undone Seal|2004-01-16|とかれた封印|#ffeccc|#98683c|seal
+ADV4|Magma VS Aqua: Two Ambitions|2003-10-24|マグマVSアクア/ふたつの野望|#ffecdc|#c0402c|firewater
+ADV3|Rulers of the Heavens|2003-06-25|天空の覇者|#e8ffec|#2f9860|wings
+ADV2|Miracle of the Desert|2003-04-18|砂漠のきせき|#fff0c8|#c08a48|sunrise
+ADV1|Expansion Pack (Ruby & Sapphire)|2003-01-31|拡張パック|#ffe8e4|#b83444|gem
+E5|Mysterious Mountains|2002-10-04|神秘なる山|#eef4ff|#5c74a0|mountain
+E4|Split Earth|2002-08-23|裂けた大地|#ffeccc|#a86838|crack
+E3|Wind from the Sea|2002-05-24|海からの風|#e4f8ff|#2c88b0|wave
+E2|The Town on No Map|2002-03-08|地図にない町|#fff4d4|#a08048|compass
+E1|Base Expansion Pack|2001-12-01|基本/拡張パック|#eef8ff|#4880a8|cards
+web1|Pokémon Card web|2001-10-20|ポケモンカード/★web|#e8fff4|#2c9078|globe|plain
+VS1|Pokémon Card VS|2001-07-19|ポケモンカード/★VS|#fff0cc|#b83c34|slash|old
+neo4|Darkness, and to Light...|2001-04-20|闇、そして/光へ...|#fff4cc|#55507c|eclipse
+neo3|Awakening Legends|2000-11-23|めざめる伝説|#ffeab8|#c05c2c|sunrise
+neo2|Crossing the Ruins...|2000-07-07|遺跡をこえて...|#fff0d4|#a07850|ruins
+neo1|Gold, Silver, to a New World...|2000-02-04|金、銀、/新世界へ...|#fff0b0|#b89038|feather
+PMCG6|Challenge from the Darkness|1999-06-25|闇からの挑戦|#e8e4ec|#54405c|eye
+PMCG5|Leaders' Stadium|1998-10-24|リーダーズ/スタジアム|#fff0c0|#b88a34|medal
+PMCG4|Rocket Gang|1997-11-21|ロケット団|#ffe0d4|#a02c30|rocket
+PMCG3|Mystery of the Fossils|1997-06-21|化石の秘密|#fff0d4|#a8804c|fossil
+PMCG2|Pokémon Jungle|1997-03-05|ポケモン/ジャングル|#f0ffd8|#4c9434|leaf
+PMCG1|Expansion Pack|1996-10-20|拡張パック|#fff0c8|#c04430|cards

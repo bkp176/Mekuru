@@ -1,5 +1,5 @@
-// Made by scripts/find_pictures.py on 2026-12-22. Don’t edit it by hand: run the script again.
-// Pictures for English cards that TCGdex has none for.
+// Made by scripts/build_english.py on 2026-12-23. Don’t edit it by hand: run the script again.
+// Pictures for English cards that TCGdex has none for, or only a dead link.
 window.PICTURES = {
 "2011bw-1":"https://images.pokemontcg.io/mcd11/1.png",
 "2011bw-10":"https://images.pokemontcg.io/mcd11/10.png",
@@ -89,6 +89,9 @@ window.PICTURES = {
 "2022swsh-7":"https://images.pokemontcg.io/mcd22/7.png",
 "2022swsh-8":"https://images.pokemontcg.io/mcd22/8.png",
 "2022swsh-9":"https://images.pokemontcg.io/mcd22/9.png",
+"30th-B":"https://images.scrydex.com/pokemon/me55-B/small",
+"30th-G":"https://images.scrydex.com/pokemon/me55-G/small",
+"30th-R":"https://images.scrydex.com/pokemon/me55-R/small",
 "30th-c-001":"https://images.scrydex.com/pokemon/me55c-4/small",
 "30th-c-002":"https://images.scrydex.com/pokemon/me55c-5/small",
 "30th-c-003":"https://images.scrydex.com/pokemon/me55c-11/small",
@@ -157,6 +160,7 @@ window.PICTURES = {
 "cel25cc-CC023":"https://images.pokemontcg.io/cel25c/97_A.png",
 "cel25cc-CC024":"https://images.pokemontcg.io/cel25c/76_A.png",
 "cel25cc-CC025":"https://images.pokemontcg.io/cel25c/60_A.png",
+"dc1-1":"https://images.pokemontcg.io/dc1/1.png",
 "ecard2-103a":"https://images.pokemontcg.io/ecard2/103.png",
 "ecard2-50a":"https://images.pokemontcg.io/ecard2/50.png",
 "ecard2-74a":"https://images.pokemontcg.io/ecard2/74.png",
@@ -225,6 +229,7 @@ window.PICTURES = {
 "ecard3-H30":"https://images.pokemontcg.io/ecard3/H30.png",
 "ecard3-H31":"https://images.pokemontcg.io/ecard3/H31.png",
 "ecard3-H32":"https://images.pokemontcg.io/ecard3/H32.png",
+"ex7-88":"https://images.pokemontcg.io/ex7/88.png",
 "exu-!":"https://images.pokemontcg.io/ex10/!.png",
 "exu-%3F":"https://images.pokemontcg.io/ex10/question.png",
 "exu-A":"https://images.pokemontcg.io/ex10/A.png",
@@ -253,6 +258,7 @@ window.PICTURES = {
 "exu-X":"https://images.pokemontcg.io/ex10/X.png",
 "exu-Y":"https://images.pokemontcg.io/ex10/Y.png",
 "exu-Z":"https://images.pokemontcg.io/ex10/Z.png",
+"g1-19":"https://images.pokemontcg.io/g1/19.png",
 "hgssp-HGSS17":"https://images.pokemontcg.io/hsp/HGSS17.png",
 "hgssp-HGSS19":"https://images.pokemontcg.io/hsp/HGSS19.png",
 "hgssp-HGSS20":"https://images.pokemontcg.io/hsp/HGSS20.png",
@@ -266,6 +272,7 @@ window.PICTURES = {
 "pop6-17":"https://images.pokemontcg.io/pop6/17.png",
 "sm10-195a":"https://images.pokemontcg.io/sm10/195a.png",
 "sm2-143":"https://images.pokemontcg.io/sm2/143.png",
+"sm3-165":"https://images.pokemontcg.io/sm3/165.png",
 "sm3.5-1":"https://images.pokemontcg.io/sm35/1.png",
 "sm3.5-10":"https://images.pokemontcg.io/sm35/10.png",
 "sm3.5-11":"https://images.pokemontcg.io/sm35/11.png",
@@ -495,6 +502,7 @@ window.PICTURES = {
 "smp-SM89":"https://images.pokemontcg.io/smp/SM89.png",
 "smp-SM90":"https://images.pokemontcg.io/smp/SM90.png",
 "smp-SM93":"https://images.pokemontcg.io/smp/SM93.png",
+"sv10-028":"https://images.pokemontcg.io/sv10/28.png",
 "sve-001":"https://images.pokemontcg.io/sve/1.png",
 "sve-002":"https://images.pokemontcg.io/sve/2.png",
 "sve-003":"https://images.pokemontcg.io/sve/3.png",
@@ -794,6 +802,7 @@ window.PICTURES = {
 "swsh4.5sv-SV120":"https://images.pokemontcg.io/swsh45sv/SV120.png",
 "swsh4.5sv-SV121":"https://images.pokemontcg.io/swsh45sv/SV121.png",
 "swsh4.5sv-SV122":"https://images.pokemontcg.io/swsh45sv/SV122.png",
+"swsh6-181":"https://images.pokemontcg.io/swsh6/181.png",
 "swsh9tg-TG01":"https://images.pokemontcg.io/swsh9tg/TG01.png",
 "swsh9tg-TG02":"https://images.pokemontcg.io/swsh9tg/TG02.png",
 "swsh9tg-TG03":"https://images.pokemontcg.io/swsh9tg/TG03.png",
@@ -887,6 +896,7 @@ window.PICTURES = {
 "tk-ex-p-7":"https://images.pokemontcg.io/tk2a/7.png",
 "tk-ex-p-8":"https://images.pokemontcg.io/tk2a/8.png",
 "tk-ex-p-9":"https://images.pokemontcg.io/tk2a/9.png",
+"xy10-79":"https://images.pokemontcg.io/xy10/79.png",
 "xy8-146a":"https://images.pokemontcg.io/xy8/146a.png",
 "xyp-XY39":"https://images.pokemontcg.io/xyp/XY39.png",
 "xyp-XY46":"https://images.pokemontcg.io/xyp/XY46.png",
