@@ -25,6 +25,12 @@ If you downloaded a zip on Windows, right-click it and choose **Extract All** fi
 Connect this repo to a static host such as Cloudflare Pages or Netlify. Leave the build command empty and
 publish the main folder. After that, every push updates the site.
 
+Two things to know about Netlify's free plan:
+
+- Keep the GitHub repo public. Pushes from a private one were blocked with "Unrecognized Git contributor".
+- New projects are private, so only you can open the site. To let everyone in, change it under
+  **Project configuration > General > Visitor access > Project visibility**.
+
 Then in Supabase under **Authentication > URL Configuration**, set the Site URL to your web address
 and add `https://your-address/**` to the redirect URLs. Password reset links need this.
 
