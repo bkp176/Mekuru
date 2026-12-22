@@ -10,7 +10,7 @@
   const sb = cfg.supabaseUrl && cfg.supabaseKey && !wrongKey
     ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce' } })
     : null;
-  const KEY = 'ninepocket.guest';
+  const KEY = 'mekuru.guest';
   const uid = () => crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], onError: () => {}, onChange: () => {} };

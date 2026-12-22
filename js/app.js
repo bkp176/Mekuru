@@ -5,7 +5,7 @@ const COLORS = { Plum: '#7a2e5d', Cobalt: '#2b4c9b', Forest: '#1f6b4f', Brick: '
 const GRADERS = ['PSA', 'BGS', 'CGC', 'SGC'];
 const wide = matchMedia('(min-width:900px)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
 
-const mem = { get: (k, d) => { try { return localStorage.getItem('ninepocket.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('ninepocket.' + k, v); } catch {} } };
+const mem = { get: (k, d) => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const ui = { lang: mem.get('lang', 'en') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), page: 0, moving: null, slot: null, query: '', ready: false };
 
 /* ---------- tiny helpers ---------- */

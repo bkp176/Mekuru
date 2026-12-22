@@ -1,8 +1,8 @@
-# Ninepocket
+# Mekuru
 
 An online binder for a trading card collection. English and Japanese cards, phone and computer.
 
-"Ninepocket" is a placeholder name. Change it in `config.js`, `index.html` and `manifest.webmanifest`.
+The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html` and `manifest.webmanifest`.
 
 ## 1. Try it (no setup)
 
