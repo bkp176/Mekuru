@@ -2,6 +2,6 @@
 // Both values are safe to be public. Never put the "secret" or "service_role" key here.
 window.CONFIG = {
   siteName: 'Mekuru',
-  supabaseUrl: '',
-  supabaseKey: '',
+  supabaseUrl: 'https://yshhqtoarqfgsmozdhyq.supabase.co',
+  supabaseKey: 'sb_publishable_BPAVVOuubyROZ2qKHhzYGw_HDFGmMyz',
 };
