@@ -181,7 +181,7 @@
     for (const color of colors) for (const pattern of [false, true]) {
       const { vars, print } = LOOK.shades(color, pattern), page = ['--bg', '--raise', '--high', '--glow', '--tabs'].map(k => vars[k]).concat(print), { contrast } = LOOK;
       const least = (what, want, on = page) => { const worst = Math.min(...on.map(c => contrast(vars[what], c))); yes(worst >= want, `${what} on ${color} is only ${worst.toFixed(2)}`); };
-      same(vars['--bg'], color, 'The page'); for (const words of ['--text', '--soft', '--brass', '--bad', '--up']) least(words, 4.5);
+      same(vars['--bg'], color, 'The page'); yes(contrast(color, print) >= 1.3, `the strongest pattern can hardly be seen on ${color}`); for (const words of ['--text', '--soft', '--brass', '--bad', '--up']) least(words, 4.5);
       least('--edge', 3); least('--hint', 4.5, [vars['--raise']]); least('--on-brass', 4.5, [vars['--brass']]); if (vars['--btn']) { least('--on-btn', 4.5, [vars['--btn']]); least('--on-btn', 4.5, [vars['--btn-hover']]); least('--btn', 3); }
     }
   });

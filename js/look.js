@@ -38,7 +38,7 @@ window.LOOK = (() => {
     const up = dark ? L <= .31 : L <= .93, [raise, high, line, glow] = (dark
       ? up ? [Math.max(L + .05, .205), Math.max(L + .105, .265), Math.max(L + .175, .335), Math.max(L + .09, .235)] : [L - .05, L - .1, L + .07, L - .06]
       : [up ? L + .045 : L - .028, up ? L + .085 : L - .062, L - .13, up ? L + .05 : L - .03]).map(at);
-    const print = color(dark ? up ? Math.min(L + .18, .425) : L - .13 : L >= .84 ? Math.max(L - .17, .73) : L + .13, C * 1.5, H), tabs = mix(bg, raise, .5);
+    const print = color(dark ? up ? Math.min(Math.max(L + .18, .33), .425) : L - .13 : L >= .84 ? Math.max(L - .17, .73) : L + .13, C * 1.5, H), tabs = mix(bg, raise, .5);
     const page = [bg, raise, high, glow, tabs, print], worst = (c, on = page) => Math.min(...on.map(b => contrast(c, b)));
     // The first of these steps that can be read everywhere, or the last one.
     const first = (from, to, steps, make, want, on) => { let c; for (let i = 0; i <= steps; i++) { c = make(from + (to - from) * i / steps); if (worst(c, on) >= want) break; } return c; };
