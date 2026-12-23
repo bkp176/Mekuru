@@ -14,7 +14,7 @@ html{-webkit-text-size-adjust:100%;background:var(--bg)}
 /* moving along with the keyboard: what you're on stays clear of the bars at the bottom */
 main{--bars:12px}
 main:has(.pickbar,.stick){--bars:100px}
-main :is(a,button,input,select){scroll-margin-bottom:var(--bars)}
+main :is(a,button,input,select,.picks){scroll-margin-bottom:var(--bars)}
 :is(.pickbar,.stick) :is(a,button){--bars:0px}
 body{margin:0;color:var(--text);overflow-x:clip;min-height:100dvh;display:flex;flex-direction:column}
 body::before{content:"";position:fixed;z-index:-1;inset:0;background:radial-gradient(85vw 62vh at 50% -14vh,#3b2a1d,transparent) var(--bg)}
@@ -282,7 +282,7 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 .size:has(:focus-visible),.option:has(:focus-visible),.swatches label:has(:focus-visible){outline:3px solid var(--brass);outline-offset:3px}
 .sides{display:flex;flex-wrap:wrap;gap:10px 24px;margin-top:12px}
 /* the form can be long, so its button stays in reach */
-.stick{position:sticky;z-index:9;bottom:0;padding:26px 0 16px;margin-top:-10px;background:linear-gradient(transparent,var(--bg) 24px);pointer-events:none}
+.stick{position:sticky;z-index:9;bottom:0;padding:26px 9px 16px;margin:-10px -9px 0;background:linear-gradient(transparent,var(--bg) 24px);pointer-events:none}
 .stick .btn{pointer-events:auto;min-width:min(280px,100%);min-height:52px}
 .sum{font-weight:700;font-variant-numeric:tabular-nums}
 .sum:empty{display:none}

@@ -341,10 +341,9 @@ function book(b, cards, o) {
   const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
   // There's always an empty page after the last card, except in a binder that can only be looked at, or that's for a set.
-  const exact = o.readOnly || b.goal && last >= 0;
-  let count = Math.max(2, Math.floor(last / n) + (exact ? 1 : 2)); if (count % 2) count++;
-  if (exact && step === 1) count = Math.max(1, Math.floor(last / n) + 1);
-  let at = Math.min(Math.floor(o.page() / step) * step, count - step); if (at < 0) at = 0;
+  const exact = o.readOnly || b.goal && last >= 0, full = Math.max(1, Math.floor(last / n) + 1);
+  const count = exact ? full : full + 1 + (full + 1) % 2;
+  let at = Math.floor(Math.min(o.page(), count - 1) / step) * step;
   o.setPage(Math.max(at, Math.min(o.page(), at + step - 1)));
   // Big pockets on sharp screens need the big pictures.
   const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), mixed: new Set(cards.map(c => c.lang)).size > 1, quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
@@ -354,7 +353,7 @@ function book(b, cards, o) {
   // Tap "Page 3 of 10" to see every page small and jump to one.
   const jump = () => {
     dialog('Go to a page', h('div', { class: 'pagelist' }, Array.from({ length: count }, (_, p) => h('button', { 'aria-current': p >= at && p < at + step ? 'page' : null, onclick: () => { sheet.close(); pages.go(p - p % step); } },
-      miniPage(size, i => { const c = byPos.get(p * n + i); return c && face(c); }), `Page ${p + 1}`))));
+      miniPage(size, i => { const c = byPos.get(p * n + i); return c && h('span', { class: c.missing ? 'missing' : null }, face(c)); }), `Page ${p + 1}`))));
     sheet.querySelector('[aria-current]').scrollIntoView({ block: 'center' });
   };
   const says = h('span', { 'aria-live': 'polite' }), counter = h('button', { class: 'count', 'aria-haspopup': 'dialog', disabled: count <= step, onclick: jump }, says, icon(I.down));
@@ -365,7 +364,7 @@ function book(b, cards, o) {
   const next = h('button', { class: 'step next', 'aria-label': 'Next page', onclick: () => pages.turn(1) }, icon(I.right));
   const show = () => {
     halves.forEach((half, i) => half.replaceChildren(page(at + i)));
-    says.textContent = step === 2 ? `Pages ${at + 1}–${at + 2} of ${count}` : `Page ${at + 1} of ${count}`;
+    says.textContent = step === 2 && at + 1 < count ? `Pages ${at + 1}–${at + 2} of ${count}` : `Page ${at + 1} of ${count}`;
     prev.disabled = !can(at - step); next.disabled = !can(at + step);
     setTimeout(() => { if (el.isConnected) for (let p = at - step; p < at + 2 * step; p++) if (p >= 0 && p < count) page(p); }, 500);      // get the pages on either side ready
   };
@@ -558,7 +557,7 @@ function makePage(b, lang, setId) {
     // What a goal has that the one before it doesn't: "Adds Secret rares (30) and RGB Mew (3)"
     const adds = goal => { const more = list.filter(g => g.goal === goal).map(g => `${g.name} (${g.slots.length.toLocaleString()})`); return more.length ? `Adds ${listed(more.length > 4 ? [...more.slice(0, 3), `${more.length - 3} more groups`] : more)}.` : 'This set has nothing to add here, so it’s the same.'; };
     const picks = h('div', { class: 'picks', role: 'group', 'aria-label': 'What goes in', hidden: true });
-    const choose = goal => { if (goal === 'custom') fill.groups = idsOf(fill.goal); fill.goal = goal; drawPicks(); recount(); };
+    const choose = goal => { if (goal === 'custom') fill.groups = idsOf(fill.goal); fill.goal = goal; drawPicks(); recount(); if (goal === 'custom') picks.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); };
     const drawPicks = () => {
       picks.hidden = fill.goal !== 'custom'; mine.textContent = '';
       picks.replaceChildren(...list.map(g => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'group', value: g.id, checked: fill.groups.includes(g.id), onchange: e => { fill.groups = list.filter(x => x === g ? e.target.checked : fill.groups.includes(x.id)).map(x => x.id); recount(); } }), h('span', {}, g.name), h('span', { class: 'soft' }, g.slots.length.toLocaleString()))));
