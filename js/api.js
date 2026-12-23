@@ -93,6 +93,19 @@
   // The Pokémon in a Japanese card name, in English. For cards that aren't in our lists.
   const englishHint = name => { const f = foldJa(name), s = isJapanese(name) && longestFirst.find(s => f.includes(s.jaKey)); return s ? s.en : ''; };
 
+  /* ---------- PriceCharting ---------- */
+  // What to search for there to find exactly this card, or '' if there's too little to go by. name: its English name.
+  // They write 4 for 4/102 and 95 for 095/069, put smaller sets under the set they came in, and call these sets something else.
+  const THEIRS = { 'sv03.5': 'Scarlet & Violet 151', SV2a: 'Scarlet & Violet 151', ex6: 'Fire Red & Leaf Green', hgss1: 'HeartGold & SoulSilver', ecard1: 'Expedition', ex4: 'Team Magma & Team Aqua' };
+  function priceCharting(c, name) {
+    const plain = s => (s || '').normalize('NFKD').replace(/[‘’]/g, "'").replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]+/g, ' ').replace(/ +/g, ' ').trim();
+    const inside = lists[c.lang].find(s => (s.parts || []).some(p => p.kind === 'subset' && p.set === c.set_id)), own = setOf(c.lang, c.set_id), full = plain((inside || own || {}).name || c.set_name);
+    const set = THEIRS[c.set_id] || (/\bPromos$/.test(full) ? 'Promo' : full), promo = c.lang === 'ja' && /^[a-z]+-P$/i.test(c.set_id);
+    const no = plain(printed(c) || c.number).replace(/\/\d+$/, '').replace(/^0+(?=\d+$)/, ''), called = isJapanese(name) ? '' : plain(name);
+    if (!(called ? no || set : no && set)) return '';
+    return [called, no && promo ? `${no}/${c.set_id}` : no, 'pokemon', c.lang === 'ja' && 'japanese', set].filter(Boolean).join(' ');
+  }
+
   /* ---------- money ---------- */
   // Today's exchange rate. Free, and needs no key (https://frankfurter.dev).
   async function dollarsPerEuro() {
@@ -125,5 +138,5 @@
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, setOf, findSets, isSubset, subsets, sizeOf, countSets, noOf, printed, nicknames, freshSets, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
+  window.API = { sets, setOf, findSets, isSubset, subsets, sizeOf, countSets, noOf, printed, nicknames, freshSets, priceCharting, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
 })();

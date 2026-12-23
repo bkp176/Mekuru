@@ -158,7 +158,7 @@ class Privacy(unittest.TestCase):
 
     def test_who_is_contacted(self):
         names = {'assets.tcgdex.net': 'TCGdex', 'api.tcgdex.net': 'TCGdex', 'api.frankfurter.dev': 'Frankfurter', 'images.pokemontcg.io': 'images.pokemontcg.io', 'images.scrydex.com': 'images.scrydex.com',
-                 'www.tcgplayer.com': 'TCGplayer', 'www.cardmarket.com': 'Cardmarket', 'www.ebay.com': 'eBay', 'www.psacard.com': 'PSA'}
+                 'www.tcgplayer.com': 'TCGplayer', 'www.pricecharting.com': 'PriceCharting', 'www.ebay.com': 'eBay', 'www.psacard.com': 'PSA'}
         found = set()
         for file in (ROOT / 'js').glob('*.js'):
             code = re.sub(r'^\s*//.*$', '', file.read_text(encoding='utf-8'), flags=re.M)
@@ -166,7 +166,7 @@ class Privacy(unittest.TestCase):
         self.assertEqual(found, set(names))
         for file in ['index.html', 'styles.css'] + LEGAL:          # these load nothing from anywhere else
             self.assertNotRegex(read(file), r'(?:src="|url\(["\']?|<link[^>]*href=")https?:', file)
-        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google', 'OpenAI'}:
+        for name in set(names.values()) | {'Cardmarket', 'Netlify', 'Supabase', 'Google', 'OpenAI'}:
             self.assertIn(name, read('privacy.html'))
         self.assertRegex(read('config.js'), r"supabaseUrl: 'https://\w+\.supabase\.co'")
 

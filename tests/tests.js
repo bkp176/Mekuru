@@ -177,6 +177,18 @@
     same(PRICE_SOURCE.read(raw(shops(1.5, 4, 1.2, 3))), { of: { '': { usd: 1.5, tp: 7, eur: 1.2, cm: 9 }, 'reverse-holofoil': { usd: 4, tp: 7, eur: 3, cm: 9 } }, usd_at: at, eur_at: at }, 'What it reads');
     const none = PRICE_SOURCE.read(raw(shops(0, null, 0, 0))); yes(Object.values(none.of).every(p => p.usd === undefined && p.eur === undefined) && !none.usd_at && !none.eur_at, text(none));
   });
+  test('What to search for on PriceCharting', () => {
+    const find = (lang, id) => { const c = CARDS.get(lang, id); return API.priceCharting(c, lang === 'ja' ? c.en : c.name); };
+    same(['30th-140', 'swsh7-215', 'base1-4', 'swshp-SWSH039', 'swsh12.5gg-GG69', '30th-c-001', 'sv03.5-199', 'ex6-105'].map(id => find('en', id)), ['Scraggy 140 pokemon 30th Celebration', 'Umbreon VMAX 215 pokemon Evolving Skies', 'Charizard 4 pokemon Base Set', 'Pikachu SWSH039 pokemon Promo',
+      'Giratina VSTAR GG69 pokemon Crown Zenith', 'Charizard 4 pokemon 30th Celebration', 'Charizard ex 199 pokemon Scarlet & Violet 151', 'Charizard ex 105 pokemon Fire Red & Leaf Green'], 'English cards');
+    same(find('ja', 'S6a-095'), 'Umbreon VMAX 95 pokemon japanese Eevee Heroes', 'A Japanese card'); same(find('ja', 'SV-P-001').split(' ').slice(-4), ['1/SV-P', 'pokemon', 'japanese', 'Promo'], 'A Japanese promo');
+    same(API.priceCharting({ ...CARDS.get('en', 'base1-4'), number: '' }, 'Charizard'), 'Charizard pokemon Base Set', 'A card without a number');
+    const bad = ['en', 'ja'].flatMap(lang => API.sets(lang).flatMap(s => CARDS.inSet(lang, s.id)).filter(c => !/^[\x20-\x7e]{12,}$/.test(API.priceCharting(c, lang === 'ja' ? c.en || API.englishHint(c.name) || c.name : c.name)))); same(bad.map(c => c.card_id), [], 'Cards in our lists without a search');
+  });
+  test('A card someone added by hand gets a PriceCharting search only if there’s enough to go by', () => {
+    const hand = (name, number, set_name, lang = 'en') => API.priceCharting({ card_id: 'manual-1', set_id: 'manual', lang, name, number, set_name, set_total: null }, name);
+    same([hand('Pikachu', '025', 'My set'), hand('Pikachu', '', 'My set'), hand('Pikachu', '25', '')], ['Pikachu 25 pokemon My set', 'Pikachu pokemon My set', 'Pikachu 25 pokemon'], 'With enough'); same([hand('Pikachu', '', ''), hand('', '', 'My set'), hand('ピカチュウ', '', '', 'ja'), hand('謎', '1', '謎', 'ja')], ['', '', '', ''], 'Without');
+  });
 
   /* ---------- binders from before ---------- */
   about('Binders people made before');

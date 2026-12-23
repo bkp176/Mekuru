@@ -152,13 +152,13 @@ function priceBox(c) {
     w.own ? soft('Your own price') : w.graded ? [none('Graded price not available'), soft('Market prices are for ungraded cards, so this one isn’t counted.')]
       : w.usd != null ? [soft(`${w.shop} price${w.about ? ` of ${eur(w.eur)}` : ''} via ${PRICES.source}, ungraded${key ? ', ' + VERSIONS.words(key) : ''}`), changes([{ ...c, quantity: 1, missing: false }])]
       : none(PRICES.waiting([c]) ? 'Checking the price…' : byHand(c) || PRICES.of(c) ? 'No price' : 'Couldn’t check the price'),
-    !byHand(c) && shops(c));
+    shops(c));
 }
 const priceText = c => { const w = PRICES.worth(c); return w.usd != null ? money(w) : PRICES.waiting([c]) ? 'Checking…' : 'No price'; };
 function shops(c) {
-  const { tp, cm } = PRICES.one(c), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
-  const links = [tp && ['TCGplayer', `https://www.tcgplayer.com/product/${tp}`], cm && ['Cardmarket', `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${cm}`], ['eBay sales', `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1 })}`]].filter(Boolean);
-  return h('p', { class: 'shops small' }, h('span', { class: 'soft' }, 'Right now on'), links.map(([name, href]) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)));
+  const { tp } = PRICES.one(c), hand = byHand(c), search = API.priceCharting(c, label(c)), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
+  const links = [!hand && tp && ['TCGplayer', `https://www.tcgplayer.com/product/${tp}`], search && ['PriceCharting', `https://www.pricecharting.com/search-products?${new URLSearchParams({ type: 'prices', q: search })}`], !hand && ['eBay sales', `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1 })}`]].filter(Boolean);
+  return links.length > 0 && h('p', { class: 'shops small' }, h('span', { class: 'soft' }, 'Right now on'), links.map(([name, href]) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)));
 }
 // "3 cards aren't counted: 2 without a price, 1 graded"
 function leftOut({ none, graded }) {

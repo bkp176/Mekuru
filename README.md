@@ -278,7 +278,10 @@ last price, and one for every day of the last 100. So changes over 7 and 30 days
 - Graded cards say "Graded price not available". Their owner can fill in what they're worth.
 - What someone still needs never counts as theirs. It adds up to what finishing the binder costs.
 
-The links under a price go to TCGplayer, Cardmarket and sold listings on eBay, for what the card goes for right now.
+The links under a price go to TCGplayer, a search on PriceCharting and sold listings on eBay, for what the card goes for
+right now. Mekuru only links to PriceCharting. It takes no prices from there. The search has the English name, the number
+and the set, the way PriceCharting writes them (`priceCharting` in `js/api.js`). A card someone added by hand only gets that
+link, if there's enough to search for.
 
 To get prices from somewhere else, write another source with the same parts in `js/price-source.js` and deploy the function
 again.
