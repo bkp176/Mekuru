@@ -9,7 +9,7 @@ const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coar
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
-const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), moving: null, slot: null, waiting: null, marking: null, query: '', rarity: undefined, ready: false };
+const ui = { lang: JAPANESE && mem.get('lang') === 'ja' ? 'ja' : 'en', binder: mem.get('binder', ''), moving: null, slot: null, waiting: null, marking: null, query: '', rarity: undefined, ready: false, after: '' };          // after: where they go once they've signed in
 
 /* ---------- tiny helpers ---------- */
 function h(tag, props = {}, ...kids) {
@@ -154,6 +154,7 @@ function priceBox(c) {
       : none(PRICES.waiting([c]) ? 'Checking the price…' : byHand(c) || PRICES.of(c) ? 'No price' : 'Couldn’t check the price'),
     !byHand(c) && shops(c));
 }
+const priceText = c => { const w = PRICES.worth(c); return w.usd != null ? money(w) : PRICES.waiting([c]) ? 'Checking…' : 'No price'; };
 function shops(c) {
   const { tp, cm } = PRICES.one(c), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
   const links = [tp && ['TCGplayer', `https://www.tcgplayer.com/product/${tp}`], cm && ['Cardmarket', `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${cm}`], ['eBay sales', `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1 })}`]].filter(Boolean);
@@ -165,15 +166,16 @@ function leftOut({ none, graded }) {
   return graded && plainly ? `${plural(none, 'card')} ${are} counted: ${plainly.toLocaleString()} without a price, ${graded.toLocaleString()} graded` : `${none.toLocaleString()} ${graded ? 'graded ' : ''}card${none === 1 ? '' : 's'}${graded ? '' : ' without a price'} ${are} counted`;
 }
 // What the cards in a binder are worth, and about what the rest of them would cost. theirs: someone shared this binder.
-function valueBox(cards, theirs) {
-  const own = PRICES.owned(cards), rest = PRICES.toFinish(cards), at = own.at > rest.at ? own.at : rest.at, need = rest.counted + rest.none, late = PRICES.waiting(cards), change = changes(cards);
+// all: also say what everything in it goes for together.
+function valueBox(cards, theirs, all) {
+  const whole = all && PRICES.sum(cards.map(c => ({ ...c, missing: false }))), own = PRICES.owned(cards), rest = PRICES.toFinish(cards), at = own.at > rest.at ? own.at : rest.at, need = rest.counted + rest.none, late = PRICES.waiting(cards), change = changes(cards);
   if (!cards.length) return [];
   const tile = (name, sum, ...more) => h('div', {}, h('dt', {}, name), h('dd', {}, sum.counted ? money(sum) : late ? 'Checking…' : 'No price'), h('dd', { class: 'soft small' }, more, sum.none > 0 && !late && h('p', {}, leftOut(sum))));
   return [h('h2', {}, 'Value', h('span', {}, late ? 'Updating prices…' : at ? `Updated ${ago(at)}` : '')),
-    h('dl', {}, own.counted + own.none > 0 && tile(theirs ? 'The cards in it' : 'Your cards', own, change), need > 0 && tile('To finish it', rest, h('p', {}, `An estimate for the ${need === 1 ? 'one card' : plural(need, 'card')} ${theirs ? 'still needed' : 'you still need'}`))),
+    h('dl', {}, whole && own.counted + own.none > 0 && need > 0 && tile('Whole binder', whole), own.counted + own.none > 0 && tile(theirs ? 'The cards in it' : 'Your cards', own, change), need > 0 && tile('To finish it', rest, h('p', {}, `An estimate for the ${need === 1 ? 'one card' : plural(need, 'card')} ${theirs ? 'still needed' : 'you still need'}`))),
     h('p', { class: 'soft small' }, `In US dollars, for ungraded cards. ${PRICES.shops} prices via ${PRICES.source}${own.about || rest.about ? ', and ≈ is turned from euros into dollars' : ''}.${S.user && !theirs && own.counted && !change.length ? ' Changes over 7 and 30 days show up once there’s a week of prices.' : ''}`)];
 }
-let painting = 0, repaint = null;       // repaint: draws the prices in the open card window again
+let painting = 0, repaint = null, paintPages = null;       // repaint: draws the prices in the open card window again. paintPages: those next to the open pages
 const paintSoon = () => { painting ||= setTimeout(() => { painting = 0; paintStats(); if (repaint) repaint(); }, 300); };
 PRICES.onChange = paintSoon;
 // Every card in their binders, the ones they still need too, starting with the binder they used last.
@@ -313,11 +315,15 @@ function numbersBox(lang, id, group) {
 
 /* ---------- binder ---------- */
 let pages = null;          // the pages on screen (see js/motion.js)
-// o.marking: tapping a card says if they have it. o.mixed: there are Japanese and English cards in this binder.
+const byAI = b => !!(b.goal && b.goal.ai);
+// What happens when someone taps a card, taps an empty pocket or drags a card. A binder that isn't saved yet has its own (see draftPage).
+const HANDS = { knows: id => S.cards.some(c => c.id === id), open: c => editCard(c), fill: pos => { ui.slot = pos; location.hash = '#/search'; }, move: (id, pos) => move(id, pos) };
+// o.marking: tapping a card says if they have it. o.mixed: there are Japanese and English cards in this binder. o.hands: see HANDS
 function pocket(c, pos, o) {
+  const hands = o.hands || HANDS;
   const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
   const tag = c && [o.mixed && c.lang === 'ja' && 'JP', VERSIONS.tag(c.finish)].filter(Boolean).join(' ');
-  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag), !c.missing && copies(c) > 1 && h('span', { class: 'times' }, '×' + copies(c)),
+  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag), !c.missing && copies(c) > 1 && h('span', { class: 'times' }, '×' + copies(c)), c.lock && h('span', { class: 'held' }, icon(I.lock)),
     (c.missing || o.marking) && h('span', { class: 'cap' }, h('span', {}, h('b', {}, API.printed(c) || c.number), tag && h('i', {}, tag)), h('span', {}, label(c)))];
   if (!c && (o.readOnly || o.marking)) return h('div', { class: 'pocket' });
   if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
@@ -328,14 +334,14 @@ function pocket(c, pos, o) {
   const drag = {
     ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
     ondragleave: e => e.currentTarget.classList.remove('drop'),
-    ondrop: e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (S.cards.some(x => x.id === id)) move(id, pos); },
+    ondrop: e => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (hands.knows(id)) hands.move(id, pos); },
   };
   const click = () => {
-    if (ui.moving) return move(ui.moving, pos);
-    if (c) return editCard(c);
-    ui.slot = pos; location.hash = '#/search';
+    if (ui.moving) return hands.move(ui.moving, pos);
+    if (c) return hands.open(c);
+    hands.fill(pos);
   };
-  const nth = pos % perPage(o.size) + 1, name = ui.moving ? `Move here, pocket ${nth}` : c ? about(c) : `Add a card to pocket ${nth}`;
+  const nth = pos % perPage(o.size) + 1, name = ui.moving ? `Move here, pocket ${nth}` : c ? about(c) + (c.lock ? ', locked' : '') : `Add a card to pocket ${nth}`;
   return h('button', { ...props, ...drag, 'aria-label': name, onclick: click, draggable: c ? 'true' : null,
     ondragstart: c && (e => { e.dataTransfer.setData('text/plain', c.id); e.dataTransfer.effectAllowed = 'move'; }) }, inside || h('span', { class: 'plus' }, icon(I.plus)));
 }
@@ -348,17 +354,18 @@ function move(id, pos) {
   render();
 }
 
-// The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at.
+// The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at. o.pages: exactly
+// this many pages. o.hands: see HANDS.
 function book(b, cards, o) {
   const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
   // There's always an empty page after the last card, except in a binder that can only be looked at, or that's for a set.
   const exact = o.readOnly || b.goal && last >= 0, full = Math.max(1, Math.floor(last / n) + 1);
-  const count = exact ? full : full + 1 + (full + 1) % 2;
+  const count = o.pages || (exact ? full : full + 1 + (full + 1) % 2);
   let at = Math.floor(Math.min(o.page(), count - 1) / step) * step;
   o.setPage(Math.max(at, Math.min(o.page(), at + step - 1)));
   // Big pockets on sharp screens need the big pictures.
-  const how = { ...o, size, free: o.readOnly ? -1 : S.freeSlot(b.id), mixed: new Set(cards.map(c => c.lang)).size > 1, quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
+  const how = { ...o, size, free: o.readOnly ? -1 : o.hands ? o.hands.free : S.freeSlot(b.id), mixed: new Set(cards.map(c => c.lang)).size > 1, quality: (wide.matches ? 480 : innerWidth - 48) / size.cols * devicePixelRatio > 360 ? 'high' : 'low' };
   const made = new Map(), make = p => h('div', { class: 'sheet' }, Array.from({ length: n }, (_, i) => pocket(byPos.get(p * n + i), p * n + i, how)));
   const page = p => made.get(p) || made.set(p, make(p)).get(p), blank = () => h('div', { class: 'sheet' }, Array.from({ length: n }, () => h('div', { class: 'pocket' })));
   const halves = Array.from({ length: step }, () => h('div', { class: 'half' }));
@@ -370,18 +377,19 @@ function book(b, cards, o) {
   };
   const says = h('span', { 'aria-live': 'polite' }), counter = h('button', { class: 'count', 'aria-haspopup': 'dialog', disabled: count <= step, onclick: jump }, says, icon(I.down));
   const stage = h('div', { class: 'stage' }, halves, h('div', { class: 'rings' }, ['14%', '50%', '86%'].map(top => h('i', { style: { top } }))));
-  const el = h('div', { class: `book ${material(b.color)}` + (step === 2 ? ' two' : '') + (ui.moving ? ' moving' : ''), style: { '--c': size.cols, '--r': size.rows, '--cover': b.color }, role: 'group', 'aria-label': 'Binder pages' }, stage);
+  const el = h('div', { class: `book ${material(b.color)}` + (step === 2 ? ' two' : '') + (ui.moving ? ' moving' : '') + (byAI(b) && !o.marking ? ' vivid' : ''), style: { '--c': size.cols, '--r': size.rows, '--cover': b.color }, role: 'group', 'aria-label': 'Binder pages' }, stage);
   const can = p => p >= 0 && p < count;
   const prev = h('button', { class: 'step prev', 'aria-label': 'Previous page', onclick: () => pages.turn(-1) }, icon(I.left));
   const next = h('button', { class: 'step next', 'aria-label': 'Next page', onclick: () => pages.turn(1) }, icon(I.right));
   const show = () => {
-    halves.forEach((half, i) => half.replaceChildren(page(at + i)));
+    halves.forEach((half, i) => half.replaceChildren(o.pages && at + i >= count ? blank() : page(at + i)));
     says.textContent = step === 2 && at + 1 < count ? `Pages ${at + 1}–${at + 2} of ${count}` : `Page ${at + 1} of ${count}`;
     prev.disabled = !can(at - step); next.disabled = !can(at + step);
     setTimeout(() => { if (el.isConnected) for (let p = at - step; p < at + 2 * step; p++) if (p >= 0 && p < count) page(p); }, 500);      // get the pages on either side ready
   };
   show();
   pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: p => { at = p; o.setPage(p); show(); dropOffer(); } });
+  if (o.hands) MOTION.carry(el, (from, to) => o.hands.move(byPos.get(from).id, to));
   return h('div', { class: 'reader' }, prev, el, next, counter);
 }
 // "23 of 161 cards"
@@ -395,7 +403,7 @@ function stats(cards, full) {
 // What a set binder is for: { lang, set, name, groups }. Binders from before goals were saved have none, so if one still
 // needs cards, it's for the set most of its cards are from.
 function goalOf(b, cards) {
-  const g = b.goal, s = g && ['en', 'ja'].includes(g.lang) && API.setOf(g.lang, g.set);
+  if (byAI(b)) return null; const g = b.goal, s = g && ['en', 'ja'].includes(g.lang) && API.setOf(g.lang, g.set);
   if (s) return { lang: g.lang, set: s.id, name: (GROUPS.GOALS.find(x => x.id === g.goal) || { name: 'Your goal' }).name, groups: Array.isArray(g.groups) ? g.groups : [] };
   const n = new Map(); if (cards.some(c => c.missing)) for (const c of cards) if (!byHand(c)) { const k = c.lang + c.set_id; n.set(k, [(n.get(k) || [0])[0] + 1, c]); }
   const [, most] = [...n.values()].sort((a, b) => b[0] - a[0])[0] || []; return most ? { lang: most.lang, set: most.set_id, name: 'Your progress', groups: [] } : null;
@@ -414,24 +422,41 @@ const worthText = cards => { const t = PRICES.owned(cards); return t.counted ? m
 function paintStats() {
   for (const box of document.querySelectorAll('[data-goal]')) { const b = S.binders.find(b => b.id === box.dataset.goal) || shared && shared.data; if (b) refill(box, () => goalRows(b, b.cards || S.inBinder(b.id))); }
   for (const box of document.querySelectorAll('[data-stats]')) box.replaceChildren(...stats(S.inBinder(box.dataset.stats), 'full' in box.dataset));
-  for (const box of document.querySelectorAll('[data-value]')) { const b = S.binders.find(b => b.id === box.dataset.value) || shared && shared.data; if (b) box.replaceChildren(...valueBox(b.cards || S.inBinder(b.id), !!b.cards)); }
+  for (const box of document.querySelectorAll('[data-value]')) { const b = S.binders.find(b => b.id === box.dataset.value) || shared && shared.data; if (b) box.replaceChildren(...valueBox(b.cards || S.inBinder(b.id), !!b.cards, byAI(b))); }
+  if (paintPages) paintPages();
   const el = $('[data-shared]'); if (el && shared && shared.data) el.textContent = worthText(shared.data.cards);
+}
+// What's on the open pages, by name and price, because on a phone the cards of a big page are small. o.now(): the page that's open.
+// o.count: how many there are. o.open(c): what tapping one does. own: they have it, if that isn't what missing says (see draftCards).
+function onPage(cards, size, o) {
+  const box = h('section', { class: 'onpage' }), n = perPage(size), got = c => 'own' in c ? c.own : !c.missing;
+  box.paint = () => {
+    const step = wide.matches ? 2 : 1, first = Math.floor(o.now() / step) * step;
+    refill(box, () => Array.from({ length: step }, (_, i) => first + i).filter(p => p < o.count).map(p => {
+      const here = cards.filter(c => Math.floor(c.position / n) === p), sum = PRICES.sum(here.map(c => ({ ...c, missing: false }))), late = PRICES.waiting(here); if (!here.length) return null;
+      return h('div', {}, h('h2', {}, `Page ${p + 1}`, h('span', {}, sum.counted ? money(sum) : late ? 'Checking prices…' : 'No price')),
+        h('ul', { class: 'lines' }, here.map(c => h('li', {}, h('button', { onclick: () => o.open(c) }, h('span', {}, h('b', {}, label(c)), h('span', { class: 'small' }, h('span', { class: 'soft' }, where(c)), ' ', got(c) ? h('span', { class: 'got' }, 'You have it') : h('span', { class: 'soft' }, 'You need it'))), c.lock && h('span', { class: 'held', role: 'img', 'aria-label': 'Locked' }, icon(I.lock)), h('span', { class: 'cost' }, priceText(c)))))),
+        sum.none > 0 && !late && h('p', { class: 'soft small' }, leftOut(sum)));
+    }));
+  };
+  return box;
 }
 const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
   const cards = S.inBinder(b.id), marking = ui.marking === b.id && cards.length > 0;
   if (ui.moving && !S.cards.some(c => c.id === ui.moving)) ui.moving = null;
   const moving = S.cards.find(c => c.id === ui.moving);
+  const list = byAI(b) && cards.length > 0 && !marking && onPage(cards, S.size(b), { count: pageOf(b, cards.at(-1).position) + 1, now: () => pageAt(b.id), open: c => editCard(c) }); if (list) paintPages = list.paint;
   main.replaceChildren(
     ...[h('div', { class: 'binder-head' }, back('#/', 'All binders'),
       h('div', { class: 'head-actions' }, h('a', { class: 'btn quiet', href: '#/edit/' + b.id }, 'Edit'), h('button', { class: 'btn quiet', onclick: () => shareBinder(b) }, 'Share')),
       h('div', { class: 'title' }, h('h1', {}, b.name), h('div', { class: 'stats', 'data-stats': b.id, 'data-full': true }))),
     marking && markBar(b, cards),
     moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
-    book(b, cards, { marking, page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
+    book(b, cards, { marking, page: () => pageAt(b.id), setPage: p => { keepPage(b.id, p); if (list) list.paint(); } }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
     has(cards).length < cards.length && !marking && h('p', { class: 'hint' }, h('button', { class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark the cards you have')),
-    h('section', { class: 'goal', 'data-goal': b.id }), h('section', { class: 'value', 'data-value': b.id }),
+    list, h('section', { class: 'goal', 'data-goal': b.id }), h('section', { class: 'value', 'data-value': b.id }),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
   PRICES.want(cards); paintStats();
 }
@@ -512,7 +537,8 @@ function kindPage() {
     h('p', { class: 'soft' }, first && emptied ? 'Make a new binder to start again. What kind should it be?' : 'What kind of binder should it be?'),
     h('ul', { class: 'shelf kinds' },
       h('li', {}, h('button', { onclick: () => chooseSet((lang, id) => { location.hash = `#/new/${lang}/${encodeURIComponent(id)}`; }) }, kind(COVERS[3][0], 'Complete a set', 'Fills itself. You mark off the cards you have.', pockets(9)))),
-      h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))))].filter(Boolean));
+      h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))),
+      sb && h('li', {}, h('a', { href: '#/new/ai' }, kind(COVERS[4][0], 'Create with AI', 'Describe a theme. An AI picks cards that fit.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[2 + i % 3 + Math.floor(i / 3)] } }))))))].filter(Boolean));
 }
 // b: the binder to edit, or nothing for a new one. lang and setId: the set a new one should complete.
 function makePage(b, lang, setId) {
@@ -645,6 +671,236 @@ function shareBinder(b) {
       h('p', { class: 'soft small' }, 'Turning this off breaks the old link for good. Turning it back on makes a new one.')] : h('p', { class: 'soft' }, 'Right now only you can see this binder.'));
 }
 
+/* ---------- a binder from a theme, with AI ---------- */
+// They type a theme, and on the server an AI picks cards out of our own list (supabase/functions/binder-ai). What it sends back
+// goes through the rules in js/theme.js again here, so only cards we know get in, and the ones they asked for always do.
+// wish: what's in the form. said: which card they meant by a name in the theme, "umbreon vmax" -> its ID, or '' to leave it out.
+// draft: the binder it made, until it's saved. These two stay in this browser, so nothing is lost if a try fails or the page closes.
+// read: what the theme asks for. job: the try that's going on. bad: why the last one failed. of: whose all of this is.
+const ai = { of: 0, wish: null, draft: null, read: null, left: null, job: null, bad: null };
+const WISH = { theme: '', cols: 3, rows: 3, pages: 1, budget: '', own: false, must: [], said: {} }, ONLY = list => [...new Set(list)];
+const keepAI = () => mem.set('ai', JSON.stringify({ by: ai.of, wish: ai.wish, draft: ai.draft }));
+function openAI() {
+  const me = S.user ? S.user.id : null; if (ai.of === me) return; let kept = {}; try { kept = JSON.parse(mem.get('ai', '{}')) || {}; } catch {}
+  if (kept.by && kept.by !== me) kept = {}; if (ai.job) ai.job.stop.abort();
+  Object.assign(ai, { of: me, wish: { ...WISH, ...kept.wish }, draft: kept.draft || null, read: null, left: null, job: null, bad: null });
+}
+const briefOf = id => CARDS.ready('en') && CARDS.get('en', id) || null;
+// What it takes to get a card: nothing if they have it, and null if there's no price for it
+function costs() { const own = owned(); return id => own.has('en:' + id) ? 0 : PRICES.worth(briefOf(id)).usd ?? null; }
+const NOPE = {
+  signin: 'You’re signed out. Sign in and try again. Your theme stays here.', day: 'That was your last try for today. You get new ones within a day.', off: 'Making binders with AI isn’t switched on yet.',
+  busy: 'The AI is very busy right now. Try again in a minute.', refused: 'The AI can’t work with this theme. Try other words.', failed: 'That didn’t work this time. Nothing is lost, so you can try again.', wrong: 'Something in there can’t be right. Check your theme and the cards you added.'
+};
+function whyNot({ why, trouble: t, lost }) {
+  if (why === 'trouble') return t.kind === 'room' ? `You asked for ${plural(t.cards, 'card')}, and there ${t.pockets === 1 ? 'is 1 pocket' : `are ${t.pockets} pockets`}. Add pages, or leave some out.` : `The cards you asked for cost about ${usd(t.usd)}, and your limit is ${usd(t.budget)}. Raise it, or leave some out.`;
+  if (why === 'month') { const now = new Date(); return `The AI is at its limit for this month. It’s back on ${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`; }
+  if (lost) return `${listed(lost.map(id => briefOf(id) ? about(briefOf(id)) : id))} can’t go in, because the AI’s list doesn’t have ${lost.length > 1 ? 'them' : 'it'}. Pick another card.`;
+  return NOPE[why] || 'Can’t reach the server. Check your connection and try again.';
+}
+
+// Finds one card in a window. fits: cards to show before they type. leave: they can also do without it.
+// Gives back its ID, '' to leave it out, or null if they closed the window. It stays open, because there may be another one to ask about.
+function pickCard(title, { note, q = '', fits = [], leave } = {}) {
+  return new Promise(done => {
+    let turn = 0, show = 24, timer; const end = id => { clearTimeout(timer); turn = -1; sheet.removeEventListener('close', shut); repaint = null; done(id); }, shut = () => { if (!sheet.open) end(null); };
+    const box = h('input', { type: 'search', value: q, placeholder: 'Charizard 4/102', 'aria-label': 'Card name, set or number', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', oninput: () => { show = 24; clearTimeout(timer); timer = setTimeout(look, 180); } });
+    const say = h('p', { class: 'soft small', role: 'status' }), list = h('ul', { class: 'grid dense' }), more = h('div', { class: 'actions' });
+    const prices = () => { for (const el of list.querySelectorAll('[data-cost]')) el.textContent = priceText(briefOf(el.dataset.cost)); };
+    const draw = cards => {
+      const some = cards.slice(0, show); list.hidden = !some.length;
+      list.replaceChildren(...some.map(c => h('li', { class: 'tile' }, h('button', { type: 'button', class: 'open', 'aria-label': `Pick ${label(c)}, ${where(c)}`, onclick: () => end(c.card_id) }, face(c)), h('div', { class: 'meta small' }, h('b', {}, label(c)), h('span', { class: 'soft' }, where(c)), h('span', { 'data-cost': c.card_id })))));
+      more.replaceChildren(...[cards.length > show && h('button', { type: 'button', class: 'btn quiet', onclick: () => { show += 24; draw(cards); } }, `Show more (${(cards.length - show).toLocaleString()} left)`)].filter(Boolean));
+      PRICES.want(some); prices();
+    };
+    const look = async () => {
+      const me = ++turn, text = box.value.trim(); if (text.length < 2 && !/^n$/i.test(text)) { say.textContent = ''; return draw(fits); }
+      try { const r = await SEARCH.find(text, 'en', ''); if (me !== turn) return; say.textContent = !r.cards.length ? 'No cards match that.' : (r.fixed ? `Showing results for ${r.fixed}. ` : r.short ? 'No exact match, so these are the closest. ' : '') + plural(r.cards.length, 'card'); draw(r.cards); }
+      catch { if (me === turn) say.textContent = 'Couldn’t load the cards. Check your connection.'; }
+    };
+    dialog(title, note && h('p', {}, note), h('div', { class: 'toolbar' }, box, leave && h('button', { type: 'button', class: 'btn quiet', onclick: () => end('') }, 'Leave it out')), say, list, more);
+    repaint = prices; sheet.addEventListener('close', shut); look(); if (!coarse.matches && !q) box.focus();
+  });
+}
+// The cards a theme names. One that can only be one card is taken. For all the others they say which one it is, because
+// another card should never get in without them knowing. Gives back the IDs, or null if they closed the window.
+async function pickNamed(named) {
+  const out = [], sharp = r => r.cards.length > 0 && !r.short && !r.fixed && !r.ignored.length;
+  try {
+    for (const { said, sure, longer } of named) {
+      const q = longer || said, key = THEME.plain(q); if (Object.hasOwn(ai.wish.said, key)) { out.push(ai.wish.said[key]); continue; }
+      const r = await SEARCH.find(q, 'en', ''), good = sharp(r); if (!sure && !(good && r.cards.some(c => THEME.plain(label(c)) === key))) continue;        // "include beaches" isn't about a card
+      const id = good && r.cards.length === 1 ? r.cards[0].card_id : await pickCard('Which card do you mean?', { q, leave: true,
+        note: good ? `Your theme names “${q}”, and that could be ${plural(r.cards.length, 'card')}.` : r.cards.length ? `Your theme names “${q}”, but no card is called exactly that. Is it one of these?` : `Your theme names “${q}”, but we have no card like that. Search for another one, or leave it out.` });
+      if (id === null) return null; ai.wish = { ...ai.wish, said: { ...ai.wish.said, [key]: id } }; keepAI(); out.push(id);
+    }
+  } finally { if (sheet.open) sheet.close(); }
+  return out.filter(Boolean);
+}
+
+// One try, from the theme to a full binder. again: other cards for the one that's open. Locked cards stay in their pockets, and
+// the ones they asked for stay in the binder.
+async function runAI(again) {
+  const from = again ? ai.draft : ai.wish, before = ai.draft, job = { again, says: again ? 'Picking other cards…' : 'Reading your theme…', stop: new AbortController() }, on = () => ai.job === job;
+  const ask = async body => { const r = await S.askAI(body, job.stop.signal); if (on() && r.left != null) ai.left = r.left; return r; }, halt = (why, more) => { throw Object.assign(new Error(why), { why, ...more }); };
+  Object.assign(ai, { job, bad: null }); render(); if (!again) scrollTo(0, 0);
+  try {
+    await CARDS.load('en'); const inside = again ? from.slots.filter(Boolean).map(s => s.id) : [], locked = again ? from.slots.flatMap((s, i) => s && s.lock ? [[i, s.id]] : []) : [];
+    const wish = must => THEME.request({ ...from, must: must.filter(briefOf), locked, seen: again ? ONLY([...from.seen, ...inside]).slice(-400) : [] }) || halt('wrong');
+    // Cards that can't fit, whatever the AI does, are told before it's asked
+    const check = async r => { if (r.budget !== null) await PRICES.want(r.must.map(briefOf)); const trouble = THEME.trouble(r, costs()); if (trouble) halt('trouble', { trouble }); return r; };
+    let r = await check(wish(from.must)), read = again ? from.read : ai.read && ai.read.theme === r.theme ? ai.read : null; if (!on()) return;
+    if (!read) { read = { theme: r.theme, ...await ask({ step: 'read', theme: r.theme }) }; if (!on()) return; ai.read = read; }
+    if (!again) {
+      const named = await pickNamed(read.named); if (!on()) return; if (!named) { ai.job = null; return render(); }
+      r = await check(wish(ONLY([...from.must, ...named]))); if (!on()) return; job.says = 'Picking the cards…'; const el = $('[data-says]'); if (el) el.textContent = job.says;
+    }
+    const got = await ask({ step: 'fill', ask: read.ask, again: read.again, euro: PRICES.euro(), ...r }); if (!on()) return;
+    const n = perPage(r), pages = Array.from({ length: r.pages }, (_, p) => (got.slots || []).slice(p * n, p * n + n)), held = new Set(locked.map(l => l[1]));
+    const { slots } = THEME.fill({ request: { ...r, budget: null }, pages, known: id => !!briefOf(id), again: read.again });          // no budget here: the server just made sure of that, with the same prices
+    ai.draft = { theme: r.theme, cols: r.cols, rows: r.rows, pages: r.pages, budget: r.budget, own: r.own, must: r.must, seen: r.seen, read: { ask: read.ask, again: read.again }, few: !!got.few, page: again ? from.page : 0,
+      slots: slots.map(id => id && { key: S.newId(), id, lock: held.has(id) }), spares: (got.spares || []).filter(briefOf), name: again ? from.name : got.name || r.theme.slice(0, 60), color: again ? from.color : COVERS[(S.binders.length + 3) % 7][0] };
+    ai.job = null; keepAI(); const there = route(), here = there.name === 'new' && there.a === 'ai', open = () => { location.hash = '#/new/ai/result'; };
+    if (!here) return toast('Your binder is ready', ['See it', open, true]);
+    if (there.b === 'result') render(); else open();
+    if (again) toast('These are other cards', ['Undo', () => { ai.draft = before; keepAI(); render(); }]);
+  } catch (e) {
+    if (!on()) return; ai.job = null; ai.bad = { why: e.why, trouble: e.trouble, lost: e.lost }; if (route().name !== 'new') return toast(whyNot(ai.bad)); render(); const el = $('[data-bad]'); if (el) el.scrollIntoView({ block: 'center' });
+  }
+}
+const stopAI = () => { if (!ai.job) return; ai.job.stop.abort(); ai.job = null; render(); };
+const badNote = () => ai.bad && h('p', { class: 'error', role: 'alert', 'data-bad': true }, whyNot(ai.bad), ai.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => { ui.after = '#/new/ai'; } }, 'Sign in')]);
+
+// #/new/ai is the form, and #/new/ai/result the binder that came out
+function aiPage(step) {
+  openAI(); if (step === 'result' && ai.draft) return draftPage(); if (step) history.replaceState(null, '', '#/new/ai');
+  return ai.job && !ai.job.again ? makingPage() : wishPage();
+}
+function wishPage() {
+  const set = patch => { ai.wish = { ...ai.wish, ...patch }; keepAI(); }, w = ai.wish, musts = h('ul', { class: 'lines' }), preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), sum = h('p', { class: 'sum', role: 'status' });
+  // The ones they picked, and the ones they said their theme means. Taking one of those out means they'll be asked again.
+  const asked = () => { const { must, said } = ai.wish; return [...must.map(id => [id, () => set({ must: ai.wish.must.filter(x => x !== id) })]), ...Object.entries(said).filter(([, id]) => id && !must.includes(id)).map(([k, id]) => [id, () => { const { [k]: _, ...rest } = ai.wish.said; set({ said: rest }); }])]; };
+  const paint = () => {
+    const w = ai.wish, cards = asked().map(([id]) => briefOf(id)).filter(Boolean), room = w.cols * w.rows * w.pages;
+    const front = cover({ name: w.theme.trim() || 'Your theme', color: COVERS[(S.binders.length + 3) % 7][0], page_cols: w.cols, page_rows: w.rows }, []); front.querySelector('.stats').remove(); preview.firstElementChild.replaceWith(front); preview.lastElementChild.replaceWith(miniPage(w, i => cards[i] && face(cards[i], 'low', true)));
+    sum.textContent = `${plural(w.pages, 'page')}, up to ${plural(room, 'card')}`;
+  };
+  const drawMusts = () => {
+    if (!CARDS.ready('en')) { if (asked().length) CARDS.load('en').then(() => { if (musts.isConnected) { drawMusts(); paint(); } }, () => {}); return; }
+    musts.replaceChildren(...asked().map(([id, drop]) => { const c = briefOf(id); return c && h('li', {}, face(c), h('span', {}, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c))), h('button', { type: 'button', class: 'x', 'aria-label': `Take out ${label(c)}, ${where(c)}`, onclick: () => { drop(); drawMusts(); paint(); add.focus(); } }, icon(I.close))); }).filter(Boolean)); musts.hidden = !musts.childElementCount;
+  };
+  const add = h('button', { type: 'button', class: 'btn quiet', onclick: async () => {
+    const id = await pickCard('Add a card'); if (sheet.open) sheet.close(); if (id) { set({ must: ONLY([...ai.wish.must, id]) }); drawMusts(); paint(); }
+  } }, 'Add a card');
+  const theme = h('textarea', { name: 'theme', rows: 3, required: true, maxlength: THEME.MAX.theme, placeholder: 'cozy sleeping Pokémon', 'aria-describedby': 'theme-tip', value: w.theme, oninput: () => { set({ theme: theme.value, said: {} }); drawMusts(); paint(); } });
+  const count = h('input', { id: 'pages', name: 'pages', type: 'number', min: 1, max: THEME.MAX.pages, step: 1, required: true, inputmode: 'numeric', value: w.pages, oninput: () => pagesTo(count.value, true) });
+  const pagesTo = (n, typing) => { n = Math.min(THEME.MAX.pages, Math.max(1, parseInt(n, 10) || 1)); if (!typing) count.value = n; set({ pages: n }); paint(); }, step = (by, sign, name) => h('button', { type: 'button', class: 'btn quiet', 'aria-label': name, onclick: () => pagesTo(ai.wish.pages + by) }, sign);
+  const budget = h('input', { name: 'budget', type: 'number', min: 0, max: THEME.MAX.budget, step: '0.01', inputmode: 'decimal', placeholder: 'No limit', value: w.budget, oninput: () => set({ budget: budget.value }) });
+  const go = S.user ? h('button', { class: 'btn' }, ai.bad ? 'Try again' : 'Create binder') : h('a', { class: 'btn', href: '#/account', onclick: () => { ui.after = '#/new/ai'; } }, 'Sign in to create it');
+  main.replaceChildren(...[back('#/new', 'New binder'), h('h1', {}, 'Create with AI'), h('p', { class: 'soft' }, 'Describe a theme, and an AI picks cards that fit and arranges them.'),
+    ai.draft && h('div', { class: 'note' }, h('p', {}, `${ai.draft.name} isn’t saved yet.`), h('a', { class: 'btn quiet', href: '#/new/ai/result' }, 'Open it')),
+    h('form', { class: 'make wish', onsubmit: e => { e.preventDefault(); if (!theme.value.trim()) { theme.value = ''; return theme.reportValidity(); } if (S.user) runAI(); } }, preview, h('div', { class: 'fields' },
+      h('div', { class: 'field' }, h('label', {}, 'Theme', theme), h('p', { class: 'soft small', id: 'theme-tip' }, 'To have a certain card in it, name it, like “all-blue ocean page, include Umbreon VMAX 215/203”.')),
+      h('fieldset', {}, h('legend', {}, 'Page size, across × down'), h('div', { class: 'sizes' }, THEME.SIZES.map(z => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value: sizeText(z), checked: sizeText(z) === sizeText(w), onchange: () => { set(z); paint(); } }), miniPage(z), h('b', {}, sizeText(z)), h('span', { class: 'soft small' }, perPage(z) + '-pocket'))))),
+      h('div', { class: 'howmany' }, h('label', { for: 'pages' }, 'Pages'), h('div', {}, step(-1, '−', 'One page less'), count, step(1, '+', 'One page more'))),
+      h('fieldset', {}, h('legend', {}, 'Cards it must include'), musts, add),
+      h('div', { class: 'field' }, h('label', {}, 'Most it may cost, in US dollars', budget), h('p', { class: 'soft small' }, 'Cards you already have don’t count.')),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'own', checked: w.own, onchange: e => set({ own: e.target.checked }) }), h('span', {}, 'Only use cards I have', h('span', { class: 'soft small' }, 'Cards it must include go in anyway.'))),
+      badNote(), h('p', { class: 'soft small' }, 'Your theme is sent to Anthropic, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy'), ai.left != null && ` You have ${ai.left === 1 ? '1 try' : `${ai.left} tries`} left today.`),
+      h('div', { class: 'actions stick' }, sum, go)))].filter(Boolean));
+  drawMusts(); paint(); CARDS.load('en').catch(() => {});
+}
+// While it's being made: an empty binder with the pages they asked for
+function makingPage() {
+  const { cols, rows, theme } = ai.wish, color = COVERS[(S.binders.length + 3) % 7][0], half = () => h('div', { class: 'half' }, h('div', { class: 'sheet' }, Array.from({ length: cols * rows }, (_, i) => h('div', { class: 'pocket', style: { '--i': i } }))));
+  main.replaceChildren(h('h1', {}, 'Making your binder'), h('p', { class: 'soft' }, `“${theme.trim()}”`), h('div', { class: 'reader making' }, h('div', { class: `book ${material(color)}` + (wide.matches ? ' two' : ''), 'aria-hidden': 'true', style: { '--c': cols, '--r': rows, '--cover': color } }, h('div', { class: 'stage' }, half(), wide.matches && half(), h('div', { class: 'rings' }, ['14%', '50%', '86%'].map(top => h('i', { style: { top } })))))),
+    h('div', { class: 'waiting' }, h('p', { role: 'status', 'data-says': true }, ai.job.says), h('p', { class: 'soft small' }, 'This can take up to a minute. You can keep using the rest of the site.'), h('button', { class: 'btn quiet', onclick: stopAI }, 'Cancel')));
+}
+
+// The cards of the draft, as if they were in a binder. own: the card of theirs that this one is, if they have it.
+function draftCards() {
+  const mine = new Map(), odd = c => !!(c.finish || c.grader); for (const c of has(S.cards).sort((a, b) => odd(a) - odd(b))) if (c.lang === 'en') mine.set(c.card_id, [...mine.get(c.card_id) || [], c]);
+  return ai.draft.slots.flatMap((s, position) => {
+    const c = s && briefOf(s.id); if (!c) return []; const own = (mine.get(s.id) || []).shift();
+    return [{ ...c, ...own && { finish: own.finish, grader: own.grader, grade: own.grade, custom_usd: own.custom_usd }, id: s.key, position, lock: s.lock, own }];
+  });
+}
+// Changes the draft, says so, and can take it back
+function tweak(text, fn) { const was = JSON.stringify(ai.draft); fn(ai.draft); keepAI(); render(); if (text) toast(text, ['Undo', () => { ai.draft = JSON.parse(was); keepAI(); render(); }]); }
+// Puts a card they picked themselves in a pocket. It's locked, so it's still there after "Regenerate".
+async function fillPocket(at) {
+  const d = ai.draft, old = d.slots[at], inside = new Set(d.slots.map(s => s && s.id)), c = old && briefOf(old.id);
+  const id = await pickCard(c ? `Swap ${label(c)}` : 'Add a card', { fits: d.spares.filter(x => !inside.has(x)).map(briefOf), note: d.spares.some(x => !inside.has(x)) && 'These fit your theme too. Or search for any other card.' }); if (sheet.open) sheet.close(); if (!id || ai.draft !== d) return;
+  if (inside.has(id) && !d.read.again) return toast(`${label(briefOf(id))} is in this binder already`);
+  tweak(c ? `Swapped ${label(c)} for ${label(briefOf(id))}` : `Added ${label(briefOf(id))}`, d => { d.slots[at] = { key: S.newId(), id, lock: true }; if (old) { d.must = d.must.filter(x => x !== old.id); d.spares = ONLY([...d.spares, old.id]); } }); PRICES.want([briefOf(id)]);
+}
+async function openDraft(c) {
+  await listFor(c); const d = ai.draft, at = c.position, big = art(c), [, price] = cardPrices({ ...c }, big), act = (text, fn) => () => { sheet.close(); tweak(text, fn); }, key = VERSIONS.clean(c.finish);
+  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, true), price, !c.grader && h('p', { class: 'soft small' }, `That’s for the ${key ? VERSIONS.words(key) : 'regular'} version. ${PRICES.source} doesn’t say which condition.`),
+    h('p', {}, c.own ? 'You have this card.' : 'You don’t have this card yet.', d.must.includes(c.card_id) ? ' You asked for it, so it stays when you regenerate.' : c.lock ? ' It’s locked, so it stays in this pocket when you regenerate.' : ''),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fillPocket(at) }, 'Swap'),
+      h('button', { class: 'btn quiet', onclick: act(c.lock ? `Unlocked ${label(c)}` : `Locked ${label(c)}`, d => { d.slots[at].lock = !c.lock; }) }, c.lock ? 'Unlock' : 'Lock'),
+      h('button', { class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
+      h('button', { class: 'btn bad', onclick: act(`Removed ${label(c)}`, d => { d.slots[at] = null; d.must = d.must.filter(x => x !== c.card_id); }) }, 'Remove')))));
+}
+function draftPage() {
+  const d = ai.draft, size = { cols: d.cols, rows: d.rows }, job = ai.job;
+  if (!CARDS.ready('en')) {
+    main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening your binder…')); const here = location.hash;
+    return CARDS.load('en').then(() => { if (location.hash === here) render(); }, () => { if (location.hash === here) main.replaceChildren(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.'), h('button', { class: 'btn', onclick: render }, 'Try again')); });
+  }
+  const cards = draftCards(), moving = cards.find(c => c.id === ui.moving), empty = d.slots.length - cards.length; if (!moving) ui.moving = null;
+  const hands = { free: d.slots.indexOf(null), knows: id => cards.some(c => c.id === id), open: openDraft, fill: fillPocket, move: (id, pos) => {
+    const from = d.slots.findIndex(s => s && s.key === id), a = cards.find(c => c.id === id), b = cards.find(c => c.position === pos); ui.moving = null; if (from === pos) return render();
+    tweak(b ? `Swapped ${label(a)} and ${label(b)}` : `Moved ${label(a)}`, d => { [d.slots[from], d.slots[pos]] = [d.slots[pos], d.slots[from]]; });
+  } };
+  const list = onPage(cards, size, { count: d.pages, now: () => d.page, open: openDraft }), sums = h('section', { class: 'value' }), locks = cards.filter(c => c.lock).length;
+  const el = book({ id: 'ai', color: d.color, page_cols: d.cols, page_rows: d.rows }, cards, { hands, pages: d.pages, page: () => d.page, setPage: p => { d.page = p; keepAI(); list.paint(); } }); if (job) el.inert = true;
+  const why = !cards.length ? d.own ? 'None of your cards fit this theme. Try other words, or let it use cards you don’t have.' : 'No cards fit this theme. Try other words.' : `${empty === 1 ? '1 pocket is' : `${empty} pockets are`} empty, because ${d.own ? 'you don’t have more cards that fit' : d.budget !== null ? `there’s nothing else that fits and stays within ${usd(d.budget)}` : 'no other cards fit well'}. Tap one to put a card in yourself.`;
+  main.replaceChildren(...[h('div', { class: 'binder-head alone' }, back('#/new/ai', 'Change the theme'), h('div', { class: 'title' }, h('h1', {}, d.name), h('p', { class: 'soft idea' }, `“${d.theme}”`))),
+    d.few && empty > 0 && h('div', { class: 'note' }, h('p', {}, why)),
+    moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
+    el, cards.length > 0 && h('p', { class: 'hint soft small' }, `${coarse.matches ? 'Tap a card to swap, lock or remove it. Press and hold one to drag it.' : 'Click a card to swap, lock or remove it. Drag one to move it.'}`),
+    h('div', { class: 'toolbar mid' }, h('label', {}, 'Page size', h('select', { name: 'layout', disabled: !!job, onchange: e => {
+      const to = THEME.SIZES[e.target.selectedIndex], { slots, pages } = THEME.reflow(d.slots, to); tweak(`Now ${sizeText(to)}, on ${plural(pages, 'page')}`, d => { Object.assign(d, to, { slots, pages, page: Math.min(pages - 1, Math.floor(d.page * perPage(size) / perPage(to))) }); });
+    } }, THEME.SIZES.map(z => h('option', { selected: sizeText(z) === sizeText(d) }, sizeText(z)))))),
+    list, sums, badNote(),
+    h('div', { class: 'actions stick two' }, job ? [h('p', { class: 'sum', role: 'status', 'data-says': true }, job.says), h('button', { class: 'btn quiet', onclick: stopAI }, 'Cancel')]
+      : [h('p', { class: 'sum' }, [locks && `${locks} locked`, ai.left != null && `${ai.left === 1 ? '1 try' : `${ai.left} tries`} left today`].filter(Boolean).join(', ')), h('button', { class: 'btn quiet', onclick: () => runAI(true) }, 'Regenerate'), h('button', { class: 'btn', disabled: !cards.length, onclick: () => saveDraft(cards) }, 'Save binder')])].filter(Boolean));
+  paintPages = () => { list.paint(); sums.replaceChildren(...draftValue(cards, d)); }; PRICES.want(cards); paintPages();
+}
+// What the whole draft goes for, what they have of it, and what's left to buy
+function draftValue(cards, d) {
+  if (!cards.length) return []; const all = PRICES.sum(cards), own = PRICES.sum(cards.filter(c => c.own)), buy = PRICES.sum(cards.filter(c => !c.own)), late = PRICES.waiting(cards), n = cards.filter(c => c.own).length, over = d.budget !== null && buy.usd - d.budget;
+  const tile = (name, sum, note) => h('div', {}, h('dt', {}, name), h('dd', {}, sum.counted ? money(sum) : late ? 'Checking…' : 'No price'), h('dd', { class: 'soft small' }, note, sum.none > 0 && !late && h('p', {}, leftOut(sum))));
+  return [h('h2', {}, 'Value', h('span', {}, late ? 'Updating prices…' : all.at ? `Updated ${ago(all.at)}` : '')),
+    h('dl', {}, tile('Whole binder', all, h('p', {}, plural(cards.length, 'card'))), n > 0 && tile('Cards you have', own, h('p', {}, plural(n, 'card'))), n < cards.length && tile('Cards to buy', buy, [h('p', {}, plural(cards.length - n, 'card')), over !== false && h('p', { class: over > .004 ? 'error' : '' }, over > .004 ? `${usd(over)} over your limit of ${usd(d.budget)}` : `Within your limit of ${usd(d.budget)}`)])),
+    h('p', { class: 'soft small' }, `In US dollars, for ungraded cards in the regular version${cards.some(c => c.own && (c.finish || c.grader)) ? ', or the one you have' : ''}. ${PRICES.shops} prices via ${PRICES.source}, which doesn’t say which condition they’re for.${all.about ? ' ≈ is turned from euros into dollars.' : ''}`)];
+}
+function saveDraft(cards) {
+  const d = ai.draft, mine = cards.filter(c => c.own), look = { name: d.name, color: d.color }; let come = d.own;
+  const go = h('button', { class: 'btn' }, 'Save binder'), bad = h('p', { class: 'error', role: 'alert', hidden: true });
+  const form = h('form', { class: 'fields', onsubmit: async e => {
+    e.preventDefault(); look.name = form.elements.name.value.trim(); if (!look.name) return form.elements.name.focus();
+    go.disabled = true; go.textContent = 'Saving…'; bad.hidden = true;
+    // The draft only goes away once all of it is saved. d.binder: the one a try that failed was making. Maybe it's there, or half of it.
+    try {
+      if (d.binder) await S.load();
+      if (!S.binders.some(b => b.id === d.binder)) { const { binder, saved } = S.addBinder({ ...look, page_cols: d.cols, page_rows: d.rows, goal: { ai: true } }); d.binder = binder.id; keepAI(); try { await saved; } catch (e) { S.binders = S.binders.filter(b => b.id !== d.binder); throw e; } }
+      else S.updateBinder(d.binder, { ...look, page_cols: d.cols, page_rows: d.rows }).catch(() => {});
+      // A card can only be in one binder. The ones they have come along, or stay where they are and are still needed here.
+      const id = d.binder, there = new Map(S.inBinder(id).map(c => [c.position, c.card_id])), left = cards.filter(c => there.get(c.position) !== c.card_id), moved = left.filter(c => come && c.own), rest = left.filter(c => !moved.includes(c));
+      await Promise.all([moved.length && S.placeCards(id, moved.map(c => [c.own.id, c.position])), rest.length && S.addCards(id, rest.map(c => ({ ...briefOf(c.card_id), at: c.position, missing: true }))).saved]);
+      if (ai.draft && ai.draft.binder === id) { ai.draft = null; ai.wish = { ...WISH }; ai.read = null; keepAI(); } sheet.close(); useBinder(id); location.hash = '#/binder/' + id; toast(`Saved ${look.name}`);
+    } catch { go.disabled = false; go.textContent = 'Try again'; bad.textContent = 'That didn’t work. Your binder is still here, so you can try again.'; bad.hidden = false; }
+  } },
+    h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, autocomplete: 'off' })),
+    mine.length > 0 && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'move', checked: come, onchange: e => { come = e.target.checked; } }), h('span', {}, mine.length === 1 ? 'Move in the one you already have' : `Move in the ${mine.length} you already have`, h('span', { class: 'soft small' }, `${mine.length === 1 ? 'It leaves the binder it’s in now. If not, it’s' : 'They leave the binders they’re in now. If not, they’re'} marked as still needed here.`))),
+    h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
+    bad, h('div', { class: 'actions' }, go));
+  dialog('Save this binder', form);
+}
+
 /* ---------- card windows ---------- */
 // The big card. Drag it to tilt it. Holo cards also get a foil shine.
 const shine = (el, c) => el.classList.toggle('shiny', versionOf(c).shiny);
@@ -679,7 +935,7 @@ async function editCard(c) {
       toast(`Removed ${label(c)}`, ['Undo', () => { quiet(S.addCard(copy.binder_id, copy, copy.position).saved); render(); }]);
     } }, 'Remove')];
   // In the binder of a set, a card they don't have after all keeps its pocket.
-  const home = S.binders.find(b => b.id === c.binder_id); if (!c.missing && home && goalOf(home, S.inBinder(home.id))) more.splice(1, 0, h('button', { type: 'button', class: 'btn quiet', onclick: () => {
+  const home = S.binders.find(b => b.id === c.binder_id); if (!c.missing && home && (byAI(home) || goalOf(home, S.inBinder(home.id)))) more.splice(1, 0, h('button', { type: 'button', class: 'btn quiet', onclick: () => {
     quiet(S.updateCards([c.id], { missing: true })); sheet.close(); render();
     toast(`${label(c)} is still needed`, ['Undo', () => { quiet(S.updateCards([c.id], { missing: false })); render(); }]);
   } }, 'I don’t have it'));
@@ -1106,7 +1362,7 @@ function lookBox() {
 addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
 
 // What this browser remembers about someone who deleted their account goes too: which binders and pages they had open, and their searches.
-function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '' })) mem.set(k, v); }
+function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}' })) mem.set(k, v); }
 const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
   try { await S.deleteAccount(); forget(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
@@ -1152,7 +1408,7 @@ function nav() {
 }
 function render() {
   if (!ui.ready) return;
-  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); pages = paintSet = null; faces.clear(); document.title = CONFIG.siteName; document.body.dataset.page = r.name;
+  const r = route(), one = ['binder', 'edit'].includes(r.name) && S.binders.find(b => b.id === r.a); nav(); pages = paintSet = paintPages = null; faces.clear(); document.title = CONFIG.siteName; document.body.dataset.page = r.name;
   if (one) useBinder(one.id);
   if (!['search', 'sets'].includes(r.name)) ui.slot = null;
   if (!one || r.name !== 'binder') ui.marking = null;
@@ -1162,6 +1418,7 @@ function render() {
   if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
+  if (r.name === 'new' && r.a === 'ai' && sb) return aiPage(r.b);
   if (r.name === 'new') { const lang = r.a === 'ja' && JAPANESE ? 'ja' : 'en'; return r.b && API.setOf(lang, r.b) ? makePage(null, lang, r.b) : r.a === 'custom' || ui.waiting ? makePage() : kindPage(); }
   if (one) return r.name === 'edit' ? makePage(one) : binderPage(one);
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone
@@ -1229,7 +1486,7 @@ async function start(user, came) {
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user, came) }, 'Try again')); return; } finally { clearTimeout(slow); }
   dress(); await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
-  ui.ready = true; if (came && route().name === 'account') location.hash = '#/'; else render();         // came: they just signed in on the account page
+  ui.ready = true; if (came && route().name === 'account') { location.hash = ui.after || '#/'; ui.after = ''; } else render();         // came: they just signed in on the account page
   refreshPrices();
   // Searching and looking through sets need the card list, so get it while nothing else is going on.
   (window.requestIdleCallback || setTimeout)(() => { CARDS.load(ui.lang).catch(() => {}); if (sb && !user && on == null) askWays().catch(() => {}); });

@@ -226,6 +226,52 @@
     LOOK.keep(look); same(JSON.parse(storage.getItem('mekuru.look')), look, 'The browser’s copy'); LOOK.keep({ ...LOOK.DEFAULT }); same(storage.getItem('mekuru.look'), null, 'For the default');
   });
 
+  /* ---------- the binder an AI fills ---------- */
+  // What the AI picks from here: real cards, and what they'd cost. The AI itself is a list of IDs, right or wrong.
+  about('A binder made with AI');
+  const POOL = count(60).map(i => `sv03.5-${String(i + 1).padStart(3, '0')}`), isKnown = id => POOL.includes(id) || id === 'swsh7-215', wish = more => THEME.request({ theme: 'cozy sleeping Pokémon', cols: 3, rows: 3, pages: 2, ...more });
+  const filled = (more, rest) => THEME.fill({ request: wish(more), known: isKnown, ...rest }), pagesOf = (ids, n) => Array.from({ length: Math.ceil(ids.length / n) }, (_, i) => ids.slice(i * n, i * n + n)), inIt = out => out.slots.filter(Boolean), A = 'swsh7-215';
+  test('3×3 and 2 pages: 18 cards that exist, no two the same', () => { const out = filled({}, { pages: pagesOf(POOL.slice(0, 18), 9) }); same(out.slots, POOL.slice(0, 18), 'The pockets, in the order the AI chose'); yes(inIt(out).every(id => CARDS.get('en', id)) && unique(out.slots) && !out.empty, 'Something is wrong with them'); });
+  test('A made-up card never gets in, and a spare takes its pocket', () => {
+    const out = filled({}, { pages: [['sv03.5-999', 'nope', '', null, 7, 'constructor', ...POOL.slice(0, 9)], POOL.slice(9, 17)], spares: ['fake-1', POOL[30]] }); yes(inIt(out).every(isKnown) && unique(inIt(out)), 'There’s a card in it that isn’t on the list'); same([out.empty, out.slots.includes(POOL[30]), out.wrong], [0, true, 7], 'Empty pockets, the spare, and wrong ones');
+  });
+  test('Twice the same card: only if they asked for that', () => { const twice = { pages: [Array(9).fill(POOL[0]), POOL.slice(1, 10)] }; same(inIt(filled({}, twice)).filter(id => id === POOL[0]).length, 1, 'Not asked for'); same(inIt(filled({}, { ...twice, again: true })).filter(id => id === POOL[0]).length, 9, 'Asked for'); });
+  test('A must-include card is in, also when the AI forgets it', () => {
+    for (const pages of [[], [[]], pagesOf(POOL.slice(0, 18), 9), [['nope']], [[A], []]]) { const out = filled({ must: [A] }, { pages, spares: POOL.slice(20, 40) }); same(out.slots.filter(id => id === A).length, 1, 'How often it’s in there'); yes(unique(inIt(out)), 'Something is in there twice'); }
+    same(inIt(filled({ must: POOL.slice(0, 18) }, { pages: pagesOf(POOL.slice(30, 48), 9) })).sort(), POOL.slice(0, 18), 'Eighteen of them, for eighteen pockets');
+  });
+  test('Trying again keeps locked cards in their pockets, and must-include cards', () => {
+    let slots = filled({ must: [A] }, { pages: pagesOf(POOL.slice(0, 18), 9) }).slots;
+    for (const from of [20, 30, 40]) { const locked = [[0, slots[0]], [13, slots[13]]], out = filled({ must: [A], locked, seen: slots }, { pages: pagesOf(POOL.slice(from, from + 18), 9) }); same([out.slots[0], out.slots[13], out.slots.includes(A), out.empty], [slots[0], slots[13], true, 0], 'After trying again'); yes(unique(out.slots), 'Something is in there twice'); slots = out.slots; }
+  });
+  test('Never over the budget, and cards without a price stay out of it', () => {
+    const cost = id => id === A ? 6 : POOL.indexOf(id) === 3 ? null : POOL.indexOf(id) === 5 ? 0 : 2, out = filled({ budget: 20, must: [A] }, { pages: pagesOf(POOL.slice(0, 18), 9), cost }), usd = inIt(out).reduce((n, id) => n + cost(id), 0);
+    yes(usd <= 20 && usd > 16, `It costs ${usd}`); yes(out.slots.includes(A) && out.slots.includes(POOL[5]) && !out.slots.includes(POOL[3]), 'The one they asked for, the one they have, or the one without a price'); same(out.empty, 18 - inIt(out).length, 'Empty pockets');
+    same(inIt(filled({ budget: 0 }, { pages: pagesOf(POOL.slice(0, 18), 9), cost })), [POOL[5]], 'With nothing to spend');
+  });
+  test('Must-include cards that can’t fit: it says so before asking the AI', () => {
+    same(THEME.trouble(wish({ pages: 1, must: POOL.slice(0, 10) }), () => 0), { kind: 'room', cards: 10, pockets: 9 }, 'Too many'); same(THEME.trouble(wish({ budget: 10, must: POOL.slice(0, 3) }), () => 4), { kind: 'budget', usd: 12, budget: 10 }, 'Too expensive');
+    same(THEME.trouble(wish({ budget: 12, must: POOL.slice(0, 3) }), () => 4), null, 'Just enough'); same(THEME.trouble(wish({ must: POOL.slice(0, 18) }), () => 9), null, 'No budget');
+  });
+  test('Too few cards: the rest of the pockets stay empty', () => { const out = filled({}, { pages: [POOL.slice(0, 5), []], spares: [POOL[7]] }); same([inIt(out).length, out.empty, out.slots[5]], [6, 12, POOL[7]], 'Cards, empty pockets, and the spare'); });
+  test('Other pages keep every card, in the same order', () => {
+    const at = (cols, rows) => ({ cols, rows }), was = POOL.slice(0, 18);
+    let { slots, pages } = THEME.reflow(was, at(2, 2)); same([pages, slots.length, slots.filter(Boolean)], [5, 20, was], '3×3 to 2×2'); for (const [c, r] of [[4, 4], [4, 3], [2, 2], [3, 3]]) { ({ slots, pages } = THEME.reflow(slots, at(c, r))); same(slots.filter(Boolean), was, `To ${c}×${r}`); same(slots.length, pages * c * r, 'Pockets'); }
+    const gaps = [null, POOL[0], null, null, null, null, null, null, null, null, POOL[1], ...Array(7).fill(null)]; same(THEME.reflow(gaps, at(2, 2)), { pages: 3, slots: [null, POOL[0], ...Array(8).fill(null), POOL[1], null] }, 'With empty pockets in between'); same(THEME.reflow([], at(3, 3)).pages, 1, 'Without cards');
+    let most = { slots: Array(160).fill('x-1'), pages: 10 }; for (const [c, r] of [[3, 3], [4, 3], [2, 2], [4, 4]]) { most = THEME.reflow(most.slots, at(c, r)); yes(THEME.request({ theme: 'x', ...at(c, r), pages: most.pages }), `The biggest binder can still be made again as ${c}×${r}`); }
+  });
+  test('Totals are the priced cards added up, and change after a swap', async () => {
+    const FOUR = count(4).map(i => `swsh10-00${i + 1}`), price = n => ({ usd_at: '2026-12-20T00:00:00.000Z', of: { '': { usd: n } } }); await start({ binders: [BINDER], prices: { 'en:swsh10-001': price(1.5), 'en:swsh10-002': price(2.25), 'en:swsh10-004': price(10), 'en:swsh10-003': { of: {} } } });
+    const draft = ids => ids.map((id, position) => ({ ...CARDS.get('en', id), position, missing: position > 0 })), sums = cards => [PRICES.sum(cards.map(c => ({ ...c, missing: false }))), PRICES.owned(cards), PRICES.toFinish(cards)].map(s => [Math.round(s.usd * 100) / 100, s.none]); let cards = draft(FOUR.slice(0, 3));
+    await PRICES.want([...cards, CARDS.get('en', FOUR[3])]); same(sums(cards), [[3.75, 1], [1.5, 0], [2.25, 1]], 'All of it, what they have, and what’s left to buy, with how many have no price'); cards = draft([FOUR[0], FOUR[3], FOUR[2]]); same(sums(cards), [[11.5, 1], [1.5, 0], [10, 1]], 'After swapping the second one');
+  });
+  test('What doesn’t make sense isn’t asked', () => { for (const x of [null, {}, { theme: ' ' }, { theme: 'x'.repeat(301) }, { cols: 5 }, { rows: 2 }, { pages: 0 }, { pages: 23 }, { pages: 1.5 }, { budget: -1 }, { budget: 'lots' }]) same(x && Object.keys(x).length ? wish(x) : THEME.request(x), null, text(x)); same([wish({ budget: '' }).budget, wish({ budget: '25' }).budget, wish({ must: [A, A, 'a b', 5] }).must], [null, 25, [A]], 'Tidied up'); });
+  test('Cards named in the text are found without the AI too', () => {
+    const said = t => THEME.named(t).map(x => x.said), all = (t, ai) => THEME.allNamed(t, ai).map(x => x.longer || x.said);
+    same(said('all-blue ocean page, include Umbreon VMAX 215/203'), ['Umbreon VMAX 215/203'], 'One'); same(said('sunsets. Must include “Charizard ex”, Mew and Lapras please!'), ['Charizard ex', 'Mew', 'Lapras'], 'Three'); same(said('cozy sleeping Pokémon'), [], 'None'); same(said('include lots of blue cards and only holos'), [], 'Nothing that’s a card');
+    same(all('blue page, include Umbreon VMAX 215/203', ['Umbreon VMAX']), ['Umbreon VMAX 215/203'], 'The AI’s, and more of it in the text'); same(all('blue page, include Mew', []), ['Mew'], 'Missed by the AI'); same(all('blue page', ['Charizard']), [], 'Made up by the AI'); same(all('a page for Pikachu and friends, plus Flabébé', ['Flabebe']), ['Flabebe'], 'Accents');
+  });
+
   /* ---------- running them ---------- */
   await Promise.all([CARDS.load('en'), CARDS.load('ja')]);
   const failed = [], place = new Map(), add = (tag, parent, words, kind) => { const el = document.createElement(tag); el.textContent = words; if (kind) el.className = kind; parent.append(el); return el; };

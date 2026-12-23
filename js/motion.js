@@ -157,6 +157,35 @@
     return { turn, go, busy: () => !!now };
   }
 
+  /* ---------- picking up a card ---------- */
+  // On a touch screen: hold a card to pick it up, and let go of it over another pocket. With a mouse the browser does that itself.
+  // drop(from, to): the numbers of the two pockets
+  function carry(book, drop) {
+    let hold = 0, held = null, at = null, spot = null, done = false, touch = false;          // hold: still waiting. held: the card that's up. at: where the finger came down
+    const over = el => { if (spot === el) return; if (spot) spot.classList.remove('drop'); spot = el; if (el) el.classList.add('drop'); };
+    const end = () => { clearTimeout(hold); hold = 0; over(null); if (held) { held.ghost.remove(); held.el.classList.remove('picked'); held = null; } };
+    book.addEventListener('pointerdown', e => {
+      if (!e.isPrimary) return end(); end(); done = false; touch = e.pointerType !== 'mouse'; const el = e.target.closest('.pocket.full'); if (!el) return;
+      el.draggable = !touch; if (!touch) return; const x = e.clientX, y = e.clientY, id = e.pointerId;
+      hold = setTimeout(() => {
+        hold = 0; const r = el.getBoundingClientRect(), ghost = div('ghost', el.querySelector('.face').cloneNode(true)); ghost.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+        document.body.append(ghost); el.classList.add('picked'); held = { el, ghost, x, y, id }; if (navigator.vibrate) navigator.vibrate(12);
+      }, 360);
+      at = { x, y };
+    }, true);
+    book.addEventListener('pointermove', e => {
+      if (hold && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 9) { clearTimeout(hold); hold = 0; }          // that's turning a page, or scrolling
+      if (!held || held.id !== e.pointerId) return; e.stopPropagation();
+      held.ghost.style.transform = `translate(${e.clientX - held.x}px,${e.clientY - held.y}px) scale(1.06)`;
+      const el = document.elementFromPoint(e.clientX, e.clientY), p = el && el.closest('.pocket[data-pos]'); over(p && p !== held.el && book.contains(p) ? p : null);
+    }, true);
+    book.addEventListener('pointerup', () => { if (!held) return end(); const from = held.el, to = spot; done = true; end(); if (to) drop(+from.dataset.pos, +to.dataset.pos); }, true);
+    book.addEventListener('pointercancel', end, true);
+    book.addEventListener('touchmove', e => { if (held) e.preventDefault(); }, { passive: false });          // the page stays still under the card
+    book.addEventListener('contextmenu', e => { if (touch) e.preventDefault(); });
+    book.addEventListener('click', e => { if (done) { done = false; e.preventDefault(); e.stopPropagation(); } }, true);
+  }
+
   /* ---------- opening and closing a binder ---------- */
   const fly = (flap, cover, r) => { const el = div('fly', flap); el.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--cover:${cover.style.getPropertyValue('--cover')}`; el.inert = true; document.body.append(el); return el; };
   const between = (a, b) => `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})`;
@@ -212,5 +241,5 @@
     setTimeout(() => { if (!frame && art.isConnected) { lean(.42, -.12, .9); setTimeout(() => { if (!from && goal.x === .42) rest(); }, 420); } }, 260);
   }
 
-  window.MOTION = { pager, open, shut, closed, clear, tilt, calm };
+  window.MOTION = { pager, carry, open, shut, closed, clear, tilt, calm };
 })();

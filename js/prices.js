@@ -17,6 +17,8 @@
     return eur * euro;
   };
 
+  P.euro = () => euro;
+
   /* ---------- adding up ---------- */
   // Everything known about a card's price: from the server, or what was saved with the card before the server had any.
   // { usd_at, eur_at, of, at, was } (see js/price-source.js). was: what it went for 7 and 30 days before.

@@ -26,7 +26,8 @@
   const S = { sb, wrongKey, back, user: null, profile: null, binders: [], cards: [], prices: new Map(), onError: () => {}, onChange: () => {} };
 
   const blank = () => ({ binders: [], cards: [] });
-  // look = { name, color, page_cols, page_rows }, and goal if it's for a set: { lang, set, goal, groups, sort } (see js/groups.js)
+  // look = { name, color, page_cols, page_rows }, and goal if it's for a set: { lang, set, goal, groups, sort } (see js/groups.js),
+  // or { ai: true } if an AI filled it from a theme
   const newBinder = look => ({ id: uid(), ...look, share_id: null, share_values: false, created_at: new Date().toISOString() });
   // Pockets on one page, across and down. Binders saved before sizes existed have none: those are 3 by 3.
   const side = n => Number.isInteger(n) && n >= 1 && n <= 5 ? n : 3;
@@ -127,10 +128,10 @@
   const newCard = (binderId, { card_id, lang, name, number, set_id, set_name, set_total, image, finish, grader, grade, cert, custom_usd, prices, missing, quantity }, position) => ({
     id: uid(), binder_id: binderId, card_id, lang, name, number, set_id, set_name, set_total, image, position, finish: finish || null, grader: grader ?? null, grade: grade ?? null, cert: cert ?? null,
     custom_usd: custom_usd ?? null, prices: prices ?? null, created_at: new Date().toISOString(), ...missing && { missing: true }, ...quantity > 1 && { quantity } });
-  // New cards go into the pockets that are still empty, from a certain one on.
+  // New cards go into the pockets that are still empty, from a certain one on. at: the pocket a card should be in, if it matters.
   function place(binderId, briefs, from) {
     const used = new Set(S.inBinder(binderId).map(c => c.position)); let at = from || 0;
-    const cards = briefs.map(b => { while (used.has(at)) at++; return newCard(binderId, b, at++); }); S.cards.push(...cards); return cards;
+    const cards = briefs.map(b => { at = b.at ?? at; while (used.has(at)) at++; return newCard(binderId, b, at++); }); S.cards.push(...cards); return cards;
   }
   S.addCards = (binderId, briefs, from) => {
     const cards = place(binderId, briefs, from), rows = even(cards);
@@ -198,6 +199,15 @@
     }
     for (const [id, p] of Object.entries(prices)) S.prices.set(lang + ':' + id, p);
     if (!S.user) saveGuestSoon();
+  };
+
+  // Asks the AI on the server for something (supabase/functions/binder-ai says what). If that doesn't work it throws an error
+  // with why: one of the words that function uses, or nothing if there's no connection.
+  S.askAI = async (body, signal) => {
+    const { data } = await sb.auth.getSession(), stop = why => { throw Object.assign(new Error('No answer from the AI: ' + why), { why }); }; if (!data.session) stop('signin');
+    const r = await fetch(cfg.supabaseUrl + '/functions/v1/binder-ai', { method: 'POST', headers: { apikey: cfg.supabaseKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    const out = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error('No answer from the AI: ' + r.status), { why: out.error || 'failed', trouble: out.trouble, lost: out.lost });
+    return out;
   };
 
   // Binders made before signing up
