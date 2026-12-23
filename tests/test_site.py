@@ -72,12 +72,18 @@ class LegalPages(unittest.TestCase):
     def test_every_link_leads_somewhere(self):
         for page in ['index.html'] + LEGAL:
             for link in re.findall(r'(?:href|src)="([^"]*)"', read(page)):
-                if link.startswith(('https://', './#/', '#/')):
+                if link.startswith(('https://', 'mailto:', './#/', '#/')):
                     continue
                 name, _, part = link.partition('#')
                 self.assertTrue((ROOT / (name or page)).is_file(), f'{page}: {link}')
                 if part:
                     self.assertIn(f'id="{part}"', read(name or page), f'{page}: {link}')
+
+    def test_there_is_one_contact_address(self):
+        links = {page: re.findall(r'<a href="mailto:([^"]*)">([^<]*)</a>', read(page)) for page in LEGAL}
+        self.assertEqual(sum(read(page).count('mailto:') for page in LEGAL), sum(map(len, links.values())), links)
+        self.assertTrue(all(to == words for found in links.values() for to, words in found), links)
+        self.assertLessEqual(len({to for found in links.values() for to, _ in found}), 1, links)
 
     def test_every_license_is_linked_from_the_credits(self):
         linked = re.findall(r'href="licenses/([^"]*)"', read('credits.html'))
