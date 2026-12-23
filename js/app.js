@@ -5,7 +5,7 @@ const main = $('#main'), sheet = $('#sheet'), toastBox = $('#toast');
 const COVERS = [['#7a2e5d', 'silk', 'Plum'], ['#2b4c9b', 'denim', 'Cobalt'], ['#1f6b4f', 'leather', 'Forest'], ['#a63a24', 'linen', 'Brick'], ['#0f6674', 'waves', 'Teal'], ['#855600', 'corduroy', 'Ochre'], ['#3a424b', 'nylon', 'Graphite']];
 const material = color => (COVERS.find(c => c[0] === color) || [])[1] || 'plain';
 const GRADERS = ['PSA', 'BGS', 'CGC', 'SGC'];
-const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coarse)');
+const wide = matchMedia('(min-width:900px)'), coarse = matchMedia('(pointer:coarse)'), calm = matchMedia('(prefers-reduced-motion:reduce)');
 
 const mem = { get: (k, d = '') => { try { return localStorage.getItem('mekuru.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('mekuru.' + k, v); } catch {} } };
 const JAPANESE = !!CONFIG.japanese;        // off: everything is in English, whatever this browser used last
@@ -294,7 +294,8 @@ let pages = null;          // the pages on screen (see js/motion.js)
 function pocket(c, pos, o) {
   const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
   const tag = c && [o.mixed && c.lang === 'ja' && 'JP', VERSIONS.tag(c.finish)].filter(Boolean).join(' ');
-  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag)];
+  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag),
+    (c.missing || o.marking) && h('span', { class: 'cap' }, h('span', {}, h('b', {}, API.printed(c) || c.number), tag && h('i', {}, tag)), h('span', {}, label(c)))];
   if (!c && (o.readOnly || o.marking)) return h('div', { class: 'pocket' });
   if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
   if (o.marking) return h('button', { ...props, role: 'checkbox', 'aria-checked': String(!c.missing), 'aria-label': about({ ...c, missing: false }), onclick: e => {
@@ -328,8 +329,10 @@ function move(id, pos) {
 function book(b, cards, o) {
   const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
-  let count = Math.max(2, Math.floor(last / n) + (o.readOnly ? 1 : 2)); if (count % 2) count++;
-  if (o.readOnly && step === 1) count = Math.max(1, Math.floor(last / n) + 1);
+  // There's always an empty page after the last card, except in a binder that can only be looked at, or that's for a set.
+  const exact = o.readOnly || b.goal && last >= 0;
+  let count = Math.max(2, Math.floor(last / n) + (exact ? 1 : 2)); if (count % 2) count++;
+  if (exact && step === 1) count = Math.max(1, Math.floor(last / n) + 1);
   let at = Math.min(Math.floor(o.page() / step) * step, count - step); if (at < 0) at = 0;
   o.setPage(Math.max(at, Math.min(o.page(), at + step - 1)));
   // Big pockets on sharp screens need the big pictures.
@@ -367,7 +370,25 @@ function stats(cards, full) {
   return [h('span', { class: 'soft' }, howMany(cards) + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), mine.length > t.none && h('b', {}, t.text),
     full && (late || t.at) && h('span', { class: 'soft small' }, late ? 'Updating prices…' : `Prices from ${day(t.at)}`)].filter(Boolean);
 }
+// What a set binder is for: { lang, set, name, groups }. Binders from before goals were saved have none, so if one still
+// needs cards, it's for the set most of its cards are from.
+function goalOf(b, cards) {
+  const g = b.goal, s = g && ['en', 'ja'].includes(g.lang) && API.setOf(g.lang, g.set);
+  if (s) return { lang: g.lang, set: s.id, name: (GROUPS.GOALS.find(x => x.id === g.goal) || { name: 'Your goal' }).name, groups: Array.isArray(g.groups) ? g.groups : [] };
+  const n = new Map(); if (cards.some(c => c.missing)) for (const c of cards) if (!byHand(c)) { const k = c.lang + c.set_id; n.set(k, [(n.get(k) || [0])[0] + 1, c]); }
+  const [, most] = [...n.values()].sort((a, b) => b[0] - a[0])[0] || []; return most ? { lang: most.lang, set: most.set_id, name: 'Your progress', groups: [] } : null;
+}
+// How far a set binder is, group by group: "RGB Mew 1 of 3". Tap a group to go to its first page.
+function goalRows(b, cards) {
+  const goal = goalOf(b, cards); if (!goal) return [];
+  if (!CARDS.ready(goal.lang)) { CARDS.load(goal.lang).then(paintStats, () => {}); return []; }
+  const all = GROUPS.of(goal.lang, goal.set), picked = all.filter(g => goal.groups.includes(g.id)), rows = GROUPS.progress(picked.length ? picked : all, cards), sum = k => rows.reduce((n, r) => n + r[k], 0);
+  const go = r => { const p = pageOf(b, r.position), step = wide.matches ? 2 : 1; $('.reader').scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); pages.go(p - p % step); };
+  return rows.length ? [h('h2', {}, goal.name, h('span', {}, `${sum('have').toLocaleString()} of ${sum('of').toLocaleString()}`)),
+    h('ul', {}, rows.map(r => h('li', {}, h('button', { class: r.have === r.of ? 'done' : null, onclick: () => go(r) }, h('span', {}, r.name), h('span', {}, `${r.have.toLocaleString()} of ${r.of.toLocaleString()}`), meter(r.have, r.of, r.name)))))] : [];
+}
 function paintStats() {
+  for (const box of document.querySelectorAll('[data-goal]')) { const b = S.binders.find(b => b.id === box.dataset.goal) || shared && shared.data; if (b) refill(box, () => goalRows(b, b.cards || S.inBinder(b.id))); }
   for (const box of document.querySelectorAll('[data-stats]')) box.replaceChildren(...stats(S.inBinder(box.dataset.stats), 'full' in box.dataset));
   for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = total(has(cards)).text; }
 }
@@ -385,6 +406,7 @@ function binderPage(b) {
     book(b, cards, { marking, page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
     has(cards).length < cards.length && !marking && h('p', { class: 'hint' }, h('button', { class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark the cards you have')),
+    h('section', { class: 'goal', 'data-goal': b.id }),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
   wantPrices(has(cards)); paintStats();
 }
@@ -413,7 +435,7 @@ function cover(b, cards = S.inBinder(b.id)) {
 }
 const chip = b => h('i', { class: 'chip ' + material(b.color), style: { '--cover': b.color } });
 function shelfPage() {
-  if (!S.binders.length) return S.user && S.guest() ? main.replaceChildren(h('h1', {}, 'Welcome'), guestNote(), h('a', { class: 'link', href: '#/new' }, 'Or start with a new binder')) : makePage();
+  if (!S.binders.length) return S.user && S.guest() ? main.replaceChildren(h('h1', {}, 'Welcome'), guestNote(), h('a', { class: 'link', href: '#/new' }, 'Or start with a new binder')) : kindPage();
   main.replaceChildren(...[S.user && S.guest() && guestNote(), h('h1', {}, 'Your binders'),
     h('ul', { class: 'shelf' },
       S.binders.map(b => h('li', {}, h('a', { href: '#/binder/' + b.id }, cover(b)))),
@@ -447,21 +469,6 @@ function chooseSet(done) {
   draw();
 }
 
-// Filling a new binder with a whole set. fill: { lang, id, extra: with the smaller sets that come inside it, level }
-const LEVELS = [, 'One of each card', 'Master set', 'Grandmaster set'];
-const cardsOf = fill => [API.setOf(fill.lang, fill.id), ...fill.extra ? API.subsets(fill.lang, API.setOf(fill.lang, fill.id)) : []].flatMap(s => CARDS.inSet(fill.lang, s.id));
-// Each card with its versions next to it, up to a level (see js/versions.js): 1 is one of each card, 2 adds the reverse
-// holos and patterns, 3 every other version.
-const upTo = (level, cards) => cards.flatMap(c => CARDS.versions(c).filter(v => v.level <= level).map(v => ({ ...c, finish: v.key || null })));
-// Only the levels that make a difference: [{ level, n, adds }]
-function levelsOf(cards) {
-  const all = kinds(cards).filter(k => k.key), out = [];
-  for (const level of [1, 2, 3]) {
-    const n = upTo(level, cards).length, names = all.filter(k => k.level === level).map(k => VERSIONS.words(k.key)), more = names.length - 3;
-    if (!out.length || n > out.at(-1).n) out.push({ level, n, adds: names.length ? `Adds ${listed(more > 1 ? [...names.slice(0, 3), `${more} more kinds`] : names)}` : '' });
-  }
-  return out;
-}
 // The cards someone already has, for a list of cards: its place in the list -> their card
 function already(cards) {
   const mine = new Map(), out = new Map();
@@ -470,22 +477,37 @@ function already(cards) {
   return out;
 }
 
-// b: the binder to edit, or nothing for a new one. lang and setId: a set to fill it with.
+// A new binder starts with one question: what kind is it?
+function kindPage() {
+  const first = !S.binders.length, emptied = mem.get('emptied');
+  const kind = (color, name, note, inside) => h('span', { class: 'cover ' + material(color), style: { '--cover': color } }, h('span', { class: 'window', 'aria-hidden': 'true' }, inside),
+    h('span', { class: 'strip' }, h('b', {}, name), h('span', { class: 'stats' }, h('span', { class: 'soft' }, note))));
+  const pockets = full => miniPage(SIZES[2], i => i < full && h('b', { style: { '--tint': TINTS[i % 8] } }));
+  main.replaceChildren(...[!first && back('#/', 'All binders'), h('h1', {}, first ? emptied ? 'Your shelf is empty' : 'Make your first binder' : 'New binder'),
+    h('p', { class: 'soft' }, first && emptied ? 'Make a new binder to start again. What kind should it be?' : 'What kind of binder should it be?'),
+    h('ul', { class: 'shelf kinds' },
+      h('li', {}, h('button', { onclick: () => chooseSet((lang, id) => { location.hash = `#/new/${lang}/${encodeURIComponent(id)}`; }) }, kind(COVERS[3][0], 'Complete a set', 'Fills itself. You mark off the cards you have.', pockets(9)))),
+      h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))))].filter(Boolean));
+}
+// b: the binder to edit, or nothing for a new one. lang and setId: the set a new one should complete.
 function makePage(b, lang, setId) {
   const was = S.size(b || {}), preset = SIZES.some(z => sizeText(z) === sizeText(was));
   const look = { name: b ? b.name : '', color: b ? b.color : COVERS[(S.binders.length + 3) % 7][0], ...was };
-  let custom = !preset, whole = false, fill = null, cards = [], ours = '';       // cards: what goes in from the start. ours: the name we filled in ourselves
-  const count = b ? S.inBinder(b.id).length : 0, waiting = !b && ui.waiting;
-  const preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), warning = h('p', { class: 'soft small', role: 'status' }), sizes = h('div', { class: 'sizes' }), sides = h('div', { class: 'sides' }), go = h('button', { class: 'btn' });
+  // fill: how much of the set goes in. groups: picked one by one, for a goal of their own. move: the ones in other binders come along.
+  const fill = setId ? { lang, id: setId, goal: 'master', groups: [], sort: 'set', have: false, move: false } : null;
+  let custom = !preset, cards = [], ours = '';       // cards: what goes in from the start. ours: the name we filled in ourselves
+  const count = b ? S.inBinder(b.id).length : 0, waiting = !b && !fill && ui.waiting;
+  const preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), warning = h('p', { class: 'soft small', role: 'status' }), sizes = h('div', { class: 'sizes' }), sides = h('div', { class: 'sides' }), sum = h('p', { class: 'sum', role: 'status' }), go = h('button', { class: 'btn' });
   const resized = () => count > 0 && sizeText(look) !== sizeText(was);
   const paintCover = () => preview.firstElementChild.replaceWith(cover({ ...look, id: b && b.id, page_cols: look.cols, page_rows: look.rows }, cards.length ? cards : undefined));
   const paint = () => {
-    paintCover(); preview.lastElementChild.replaceWith(miniPage(look, i => cards[i] && face(cards[i], 'low', true)));
+    const page = miniPage(look, i => cards[i] && face(cards[i], 'low', true)); if (fill && !fill.have) page.classList.add('missing');
+    paintCover(); preview.lastElementChild.replaceWith(page);
     warning.textContent = resized() ? `Your ${plural(count, 'card')} will move to different pockets.` : '';
     sides.hidden = !custom;
     const own = sizes.querySelector('[data-custom]'); if (own) own.replaceChildren(miniPage(custom ? look : { cols: 5, rows: 3 }));
-    go.disabled = !!(whole && fill && !fill.failed && !CARDS.ready(fill.lang));
-    go.textContent = b ? 'Save changes' : cards.length ? `Make binder with ${plural(cards.length, 'card')}` : 'Make binder';
+    sum.textContent = cards.length ? `${plural(cards.length, 'card')} on ${plural(Math.ceil(cards.length / perPage(look)), 'page')}` : '';
+    go.textContent = b ? 'Save changes' : 'Make binder'; go.disabled = !!fill && !cards.length;
   };
   const size = (value, on, picture, title, note) => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value, checked: on, onchange: () => {
     custom = value === 'custom';
@@ -497,40 +519,48 @@ function makePage(b, lang, setId) {
   const fillSides = () => sides.replaceChildren(...[['cols', 'Across'], ['rows', 'Down']].map(([k, t]) => h('div', { class: 'side-row' }, h('span', { id: 'side-' + k }, t), h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'side-' + k },
     [1, 2, 3, 4, 5].map(n => h('button', { type: 'button', 'aria-pressed': String(look[k] === n), onclick: () => { look[k] = n; fillSides(); paint(); sides.querySelectorAll('.seg')[k === 'cols' ? 0 : 1].children[n - 1].focus(); } }, n))))));
 
-  // A whole set: which one, which versions of its cards, and if they're all here already
-  const setPart = h('div', { class: 'fields' }), moving = h('div');
+  // Completing a set: which one, how much of it, and in what order
+  const setPart = h('div', { class: 'fields' }), order = h('div'), moving = h('div'), mine = h('span', { class: 'soft' });
+  const groups = () => CARDS.ready(fill.lang) ? GROUPS.of(fill.lang, fill.id) : [];
+  const idsOf = goal => goal === 'custom' ? fill.groups : GROUPS.upTo(groups(), GROUPS.GOALS.find(g => g.id === goal).goal);
+  const slotsOf = goal => GROUPS.fill(fill.lang, groups(), idsOf(goal), fill.sort);
   async function useSet(lang, id) {
-    const s = API.setOf(lang, id); if (!s) return;
-    whole = true; fill = { lang, id, extra: true, level: 1, have: false, move: null };
+    const s = API.setOf(lang, id); Object.assign(fill, { lang, id, goal: fill.goal === 'custom' ? 'master' : fill.goal, sort: 'set', failed: false });
     if (!look.name.trim() || look.name === ours) form.elements.name.value = look.name = ours = s.name.slice(0, 60);
     drawSet(); if (CARDS.ready(lang)) return;
     const loaded = await CARDS.load(lang).then(() => true, () => false);
-    if (fill && fill.id === id && form.isConnected) { fill.failed = !loaded; drawSet(); }
+    if (fill.id === id && form.isConnected) { fill.failed = !loaded; drawSet(); }
   }
+  const change = () => chooseSet((lang, id) => { history.replaceState(null, '', `#/new/${lang}/${encodeURIComponent(id)}`); useSet(lang, id); });
   const recount = () => {
-    cards = whole && fill && CARDS.ready(fill.lang) ? upTo(fill.level, cardsOf(fill)).map((c, position) => ({ ...c, position })) : [];
-    const here = cards.length ? [...already(cards).values()] : [], mine = here.length, sets = new Set(cards.map(c => c.set_id));
-    // Did they start this set in a binder of its own? Then those cards come along, unless they say no.
-    if (fill) fill.come = mine > 0 && (fill.move ?? (mine < cards.length && [...new Set(here.map(c => c.binder_id))].every(id => S.inBinder(id).every(c => c.lang === fill.lang && sets.has(c.set_id)))));
-    moving.replaceChildren(...mine ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: fill.come, onchange: e => { fill.move = fill.come = e.target.checked; } }), h('span', {}, mine === 1 ? 'Move in the one you already have' : `Move in the ${mine.toLocaleString()} you already have`, h('span', { class: 'soft small' }, mine === 1 ? 'It leaves the binder it’s in now.' : 'They leave the binders they’re in now.')))] : []);
+    cards = slotsOf(fill.goal).map((c, position) => ({ ...c, position, missing: !fill.have }));
+    if (fill.goal === 'custom') mine.textContent = cards.length.toLocaleString();
+    const n = already(cards).size;
+    moving.replaceChildren(...n ? [h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'move', checked: fill.move, onchange: e => { fill.move = e.target.checked; } }), h('span', {}, n === 1 ? 'Move in the one you already have' : `Move in the ${n.toLocaleString()} you already have`, h('span', { class: 'soft small' }, n === 1 ? 'It leaves the binder it’s in now.' : 'They leave the binders they’re in now.')))] : []);
     paint();
   };
   function drawSet() {
-    setPart.hidden = !whole; for (const el of form.querySelectorAll('[name=whole]')) el.checked = (el.value === 'set') === whole;
-    if (!fill) setPart.replaceChildren(h('div', {}, h('button', { type: 'button', class: 'btn quiet', onclick: () => chooseSet(useSet) }, 'Pick a set')));
-    else {
-      const s = API.setOf(fill.lang, fill.id), inside = API.subsets(fill.lang, s), ready = CARDS.ready(fill.lang), levels = ready ? levelsOf(cardsOf(fill)) : [];
-      if (levels.length) fill.level = levels.filter(x => x.level <= fill.level).at(-1).level;
-      setPart.replaceChildren(...[h('button', { type: 'button', class: 'target setbtn', onclick: () => chooseSet(useSet) }, logo(s), h('span', {}, h('b', {}, s.name), h('span', { class: 'soft small' }, setNote(fill.lang, s))), h('u', {}, 'Change')),
-        !ready && (fill.failed ? h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection, then pick the set again.') : h('p', { class: 'soft' }, 'Loading the cards…')),
-        ready && !levels[0].n && h('p', {}, 'There’s no list of the cards in this set yet. Pick another one, or start with an empty binder.'),
-        inside.length > 0 && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'extra', checked: fill.extra, onchange: e => { fill.extra = e.target.checked; drawSet(); setPart.querySelector('[name=extra]').focus(); } }), `With the ${listed(inside.map(x => x.name.replace(s.name + ' ', '')))} (${plural(inside.reduce((n, x) => n + x.cardCount.total, 0), 'card')})`),
-        levels.length === 1 && levels[0].n > 0 && h('p', { class: 'soft small' }, 'The card data has just one version of each of these, so this is the whole grandmaster set.'),
-        levels.length > 1 && h('fieldset', {}, h('legend', {}, 'Which cards?'), h('div', { class: 'options' }, levels.map(x => option('level', x.level === fill.level, LEVELS[x.level], x.n.toLocaleString(), x.adds, () => { fill.level = x.level; recount(); }))),
-          cardsOf(fill).some(c => CARDS.versions(c).some(v => v.level > 3)) && h('p', { class: 'soft small' }, 'Jumbo cards, misprints and tournament prizes are left out.')),
-        h('fieldset', {}, h('legend', {}, 'Do you have them all?'), h('div', { class: 'options two' }, option('have', !fill.have, 'Still collecting', null, 'Cards start faded. Tap the ones you have.', () => { fill.have = false; }), option('have', fill.have, 'I have them all', null, 'Every card counts as yours.', () => { fill.have = true; }))), moving].filter(Boolean));
-    }
-    recount();
+    const s = API.setOf(fill.lang, fill.id), list = groups(), ready = CARDS.ready(fill.lang);
+    // What a goal has that the one before it doesn't: "Adds Secret rares (30) and RGB Mew (3)"
+    const adds = goal => { const more = list.filter(g => g.goal === goal).map(g => `${g.name} (${g.slots.length.toLocaleString()})`); return more.length ? `Adds ${listed(more.length > 4 ? [...more.slice(0, 3), `${more.length - 3} more groups`] : more)}.` : 'This set has nothing to add here, so it’s the same.'; };
+    const picks = h('div', { class: 'picks', role: 'group', 'aria-label': 'What goes in', hidden: true });
+    const choose = goal => { if (goal === 'custom') fill.groups = idsOf(fill.goal); fill.goal = goal; drawPicks(); recount(); };
+    const drawPicks = () => {
+      picks.hidden = fill.goal !== 'custom'; mine.textContent = '';
+      picks.replaceChildren(...list.map(g => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'group', value: g.id, checked: fill.groups.includes(g.id), onchange: e => { fill.groups = list.filter(x => x === g ? e.target.checked : fill.groups.includes(x.id)).map(x => x.id); recount(); } }), h('span', {}, g.name), h('span', { class: 'soft' }, g.slots.length.toLocaleString()))));
+    };
+    setPart.replaceChildren(...[h('button', { type: 'button', class: 'target setbtn', onclick: change }, logo(s), h('span', {}, h('b', {}, s.name), h('span', { class: 'soft small' }, setNote(fill.lang, s))), h('u', {}, 'Change')),
+      !ready && (fill.failed ? h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection, then pick the set again.') : h('p', { class: 'soft' }, 'Loading the cards…')),
+      ready && !list.length && h('p', {}, 'There’s no list of the cards in this set yet. Pick another one, or make a custom binder.'),
+      list.length === 1 && h('p', { class: 'soft' }, `The card data has no secret rares or other versions for this set. These ${plural(list[0].slots.length, 'card')} are its base set and its master set.`),
+      list.length > 1 && h('fieldset', {}, h('legend', {}, 'What’s your goal?'), h('div', { class: 'options' },
+        GROUPS.GOALS.map(g => option('goal', fill.goal === g.id, g.name, slotsOf(g.id).length.toLocaleString(), g.goal === 1 ? 'The main numbered cards, one of each.' : adds(g.goal), () => choose(g.id))),
+        option('goal', fill.goal === 'custom', 'Custom', mine, 'Pick what goes in yourself.', () => choose('custom'))), picks,
+        CARDS.inSet(fill.lang, fill.id).some(c => CARDS.versions(c).some(v => v.level > 3)) && h('p', { class: 'soft small' }, 'Jumbo cards, misprints and tournament prizes are left out.'))].filter(Boolean));
+    setPart.querySelectorAll('[name=goal]').forEach((el, i) => { el.value = [...GROUPS.GOALS.map(g => g.id), 'custom'][i]; });
+    const sorts = GROUPS.SORTS.filter(([id]) => id !== 'groups' || list.some(g => g.versions)), note = h('span', { class: 'soft small' }), say = () => { note.textContent = fill.sort === 'set' && !list.some(g => g.versions) ? 'By number.' : sorts.find(([id]) => id === fill.sort)[2]; };
+    order.replaceChildren(h('label', {}, 'Order', h('select', { name: 'sort', onchange: e => { fill.sort = e.target.value; say(); recount(); } }, sorts.map(([id, name]) => h('option', { value: id, selected: id === fill.sort }, name))), note)); say();
+    drawPicks(); recount();
   }
 
   const save = () => {
@@ -540,11 +570,11 @@ function makePage(b, lang, setId) {
       keepPage(b.id, Math.floor(pageAt(b.id) * perPage(was) / perPage(look)));
       quiet(S.updateBinder(b.id, row)); location.hash = '#/binder/' + b.id; return;
     }
-    const { binder, saved } = S.addBinder(row); quiet(saved);
+    const { binder, saved } = S.addBinder({ ...row, ...fill && { goal: { lang: fill.lang, set: fill.id, goal: fill.goal, groups: idsOf(fill.goal), sort: fill.sort } } }); quiet(saved);
     useBinder(binder.id); ui.waiting = null;
-    if (cards.length) {
-      const mine = fill.come ? already(cards) : new Map(), rest = cards.filter((_, i) => !mine.has(i)).map(c => ({ ...c, missing: !fill.have }));
-      if (mine.size) quiet(S.placeCards(binder.id, [...mine].map(([i, c]) => [c.id, i])));
+    if (fill) {
+      const come = fill.move ? already(cards) : new Map(), rest = cards.filter((_, i) => !come.has(i));
+      if (come.size) quiet(S.placeCards(binder.id, [...come].map(([i, c]) => [c.id, i])));
       if (rest.length) quiet(S.addCards(binder.id, rest).saved);
       if (!fill.have) ui.marking = binder.id;
     }
@@ -552,29 +582,27 @@ function makePage(b, lang, setId) {
     location.hash = '#/binder/' + binder.id;
   };
   const form = h('form', { class: 'make', onsubmit: e => {
-    e.preventDefault(); if (whole && !cards.length) return chooseSet(useSet); if (!look.name.trim()) return form.elements.name.focus();
+    e.preventDefault(); if (!look.name.trim()) return form.elements.name.focus();
     if (!resized()) return save();
     const pages = size => plural(Math.floor(S.inBinder(b.id).at(-1).position / perPage(size)) + 1, 'page');
     confirmBox(`Change to ${sizeText(look)} pages?`, `Your ${plural(count, 'card')} will stay in the same order but move to different pockets, from ${pages(was)} to ${pages(look)}. You can change the size back later.`, 'Change page size', save, true);
   } },
     preview,
     h('div', { class: 'fields' },
-      !b && h('fieldset', {}, h('legend', {}, 'What goes in it?'), h('div', { class: 'options two' },
-        option('whole', true, 'My own cards', null, 'Starts empty. You add them.', () => { whole = false; drawSet(); }),
-        option('whole', false, 'A whole set', null, 'The pages fill themselves.', () => { whole = true; drawSet(); if (!fill) chooseSet(useSet); }))),
-      !b && setPart,
-      h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, placeholder: '30th Celebration', autocomplete: 'off', oninput: e => { look.name = e.target.value; paintCover(); } })),
+      fill && setPart,
+      h('label', { style: fill && { order: 1 } }, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, placeholder: '30th Celebration', autocomplete: 'off', oninput: e => { look.name = e.target.value; paintCover(); } })),
       h('fieldset', {}, h('legend', {}, 'Page size, across × down'), sizes, sides, warning),
-      h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paintCover(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
-      h('div', { class: 'actions' + (b ? '' : ' stick') }, go, count > 0 && h('button', { type: 'button', class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark which cards you have'),
+      fill && order,
+      fill && h('fieldset', {}, h('legend', {}, 'Cards you have'), h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'have', onchange: e => { fill.have = e.target.checked; recount(); } }), h('span', {}, 'I already have all of these', h('span', { class: 'soft small' }, 'If not, they start faded, and you tap the ones you have.'))), moving),
+      h('fieldset', { class: 'swatches', style: fill && { order: 1 } }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; paintCover(); } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
+      h('div', { class: 'actions' + (b ? '' : ' stick'), style: fill && { order: 2 } }, fill && sum, go, count > 0 && h('button', { type: 'button', class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark which cards you have'),
         b && h('button', { type: 'button', class: 'btn bad', onclick: () => confirmBox(`Delete ${b.name}?`, count ? `This removes the binder and the ${plural(count, 'card')} in it. It can’t be undone.` : 'This binder is empty. It can’t be undone.', 'Delete binder', async () => { await quiet(S.removeBinder(b.id)); keepPage(b.id); mem.set('emptied', '1'); location.hash = '#/'; }) }, 'Delete binder'))));
-  form.querySelectorAll('[name=whole]').forEach((el, i) => { el.value = i ? 'set' : 'own'; });
-  fillSides(); if (b) paint(); else drawSet();
-  main.replaceChildren(...[(b || S.binders.length > 0) && back(b ? '#/binder/' + b.id : '#/', b ? 'Back to binder' : 'All binders'),
-    h('h1', {}, b ? 'Edit binder' : S.binders.length ? 'New binder' : mem.get('emptied') ? 'Your shelf is empty' : 'Make your first binder'),
+  fillSides(); if (!fill) paint();
+  main.replaceChildren(...[b ? back('#/binder/' + b.id, 'Back to binder') : waiting ? S.binders.length > 0 && back('#/', 'All binders') : back('#/new', 'New binder'),
+    h('h1', {}, b ? 'Edit binder' : fill ? 'Complete a set' : waiting ? 'New binder' : 'Custom binder'),
     waiting ? h('p', { class: 'soft' }, waiting.length === 1 ? `${label(waiting[0])} will go in first.` : `Your ${plural(waiting.length, 'card')} will go in first.`)
-      : !b && !S.binders.length && h('p', { class: 'soft' }, mem.get('emptied') ? 'Make a new binder to start again.' : 'Start empty and add your own cards, or pick a set and the pages fill themselves.'), form].filter(Boolean));
-  if (setId) useSet(lang === 'ja' && JAPANESE ? 'ja' : 'en', setId);
+      : !b && !fill && h('p', { class: 'soft' }, 'It starts empty, and you put in any cards you like.'), form].filter(Boolean));
+  if (fill) useSet(lang, setId);
 }
 const home = () => location.href.split(/[?#]/)[0];
 function shareBinder(b) {
@@ -626,6 +654,11 @@ async function editCard(c) {
       const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
       toast(`Removed ${label(c)}`, ['Undo', () => { quiet(S.addCard(copy.binder_id, copy, copy.position).saved); render(); }]);
     } }, 'Remove')];
+  // In the binder of a set, a card they don't have after all keeps its pocket.
+  const home = S.binders.find(b => b.id === c.binder_id); if (!c.missing && home && goalOf(home, S.inBinder(home.id))) more.splice(1, 0, h('button', { type: 'button', class: 'btn quiet', onclick: () => {
+    quiet(S.updateCards([c.id], { missing: true })); sheet.close(); render();
+    toast(`${label(c)} is still needed`, ['Undo', () => { quiet(S.updateCards([c.id], { missing: false })); render(); }]);
+  } }, 'I don’t have it'));
   if (c.missing) return dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, true), h('p', {}, h('b', {}, 'You still need this one.')), price, h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => {
     quiet(S.updateCards([c.id], { missing: false })); sheet.close(); render();
     toast(`${label(c)} is yours`, ['Undo', () => { quiet(S.updateCards([c.id], { missing: true })); render(); }]);
@@ -911,7 +944,8 @@ async function sharedPage(id) {
   document.title = `${d.name} on ${CONFIG.siteName}`;
   main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, howMany(d.cards) + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, total(has(d.cards)).text))),
     !S.user && h('div', { class: 'head-actions' }, h('a', { class: 'btn', href: '#/' }, 'Start your own'))),
-    book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }));
+    book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }), h('section', { class: 'goal', 'data-goal': 'shared' }));
+  paintStats();
   if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
 }
 
@@ -933,7 +967,7 @@ function render() {
   if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
-  if (r.name === 'new') return makePage(null, r.a, r.b);
+  if (r.name === 'new') { const lang = r.a === 'ja' && JAPANESE ? 'ja' : 'en'; return r.b && API.setOf(lang, r.b) ? makePage(null, lang, r.b) : r.a === 'custom' || ui.waiting ? makePage() : kindPage(); }
   if (one) return r.name === 'edit' ? makePage(one) : binderPage(one);
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone
   shelfPage();

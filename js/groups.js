@@ -58,7 +58,7 @@
   const groupName = (key, level) => key === 'reverse-holofoil' ? 'Reverse holos' : level === 2 && !/pattern$/.test(VERSIONS.name(key)) ? VERSIONS.name(key) + ' pattern' : VERSIONS.name(key);
 
   /* ---------- filling a binder ---------- */
-  const SORTS = [['set', 'Set order', 'Every version next to its card.'], ['groups', 'Set order, other versions last', 'Reverse holos and other versions come after all the cards.'], ['rarity', 'Rarity', 'The rarest first.'], ['name', 'Name', 'From A to Z.']];
+  const SORTS = [['set', 'Set order', 'By number, with every version next to its card.'], ['groups', 'Set order, other versions last', 'By number. Reverse holos and other versions come after all the cards.'], ['rarity', 'Rarity', 'The rarest first.'], ['name', 'Name', 'From A to Z.']];
   // The groups a goal has. goal: 1 to 3
   const upTo = (groups, goal) => groups.filter(g => g.goal <= goal).map(g => g.id);
   // Every slot in the chosen groups, in order, and never one twice

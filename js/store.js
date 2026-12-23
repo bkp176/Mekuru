@@ -16,7 +16,7 @@
   const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], onError: () => {}, onChange: () => {} };
 
   const blank = () => ({ binders: [], cards: [] });
-  // look = { name, color, page_cols, page_rows }
+  // look = { name, color, page_cols, page_rows }, and goal if it's for a set: { lang, set, goal, groups, sort } (see js/groups.js)
   const newBinder = look => ({ id: uid(), ...look, share_id: null, share_values: false, created_at: new Date().toISOString() });
   // Pockets on one page, across and down. Binders saved before sizes existed have none: those are 3 by 3.
   const side = n => Number.isInteger(n) && n >= 1 && n <= 5 ? n : 3;
@@ -142,10 +142,10 @@
   S.guest = () => { const g = readGuest(); return g && { binders: g.binders.length, cards: g.cards.length }; };
   S.importGuest = async () => {
     const g = readGuest(); if (!g || !S.user) return 0;
-    const ids = new Map(), binders = [], cards = [];
+    const ids = new Map(), binders = [], cards = [], goals = g.binders.some(b => b.goal);        // rows sent together need the same columns
     for (const b of g.binders) {
       const { cols, rows } = S.size(b);
-      const n = { ...newBinder({ name: b.name, color: b.color, page_cols: cols, page_rows: rows }), created_at: b.created_at };    // same date, so they stay in order
+      const n = { ...newBinder({ name: b.name, color: b.color, page_cols: cols, page_rows: rows, ...goals && { goal: b.goal || null } }), created_at: b.created_at };    // same date, so they stay in order
       ids.set(b.id, n.id); binders.push(n);
     }
     for (const c of g.cards) if (ids.has(c.binder_id)) cards.push({ ...c, id: uid(), binder_id: ids.get(c.binder_id) });
