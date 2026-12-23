@@ -341,12 +341,13 @@ create or replace function public.facts_sent(p_job text, p_batch text) returns v
 language sql volatile security definer set search_path = '' as $$
   update public.card_facts set batch = p_batch where batch = 'sending ' || p_job
 $$;
--- What the AI saw: [{ id, shows, colors }]. Cards it said nothing about are free for one more try.
+-- What the AI saw: [{ id, shows, colors }]. Cards it said nothing about are free for one more try. p_usd null: it never got to
+-- see them, because there was no money left, for example. Then it wasn't a try either.
 create or replace function public.facts_save(p_batch text, p_rows jsonb, p_usd numeric) returns void
 language sql volatile security definer set search_path = '' as $$
-  with paid as (insert into public.ai_runs (kind, usd, ok) select 'pictures', p_usd, true where exists (select 1 from public.card_facts where batch = p_batch) returning id),
+  with paid as (insert into public.ai_runs (kind, usd, ok) select 'pictures', p_usd, true where p_usd is not null and exists (select 1 from public.card_facts where batch = p_batch) returning id),
   rows as (select r.id, left(r.shows, 400) as shows, array(select jsonb_array_elements_text(r.colors)) as colors from jsonb_to_recordset(p_rows) as r(id text, shows text, colors jsonb))
-  update public.card_facts f set batch = null, shows = coalesce(r.shows, f.shows), colors = coalesce(r.colors, f.colors)
+  update public.card_facts f set batch = null, tries = f.tries - (p_usd is null)::int, shows = coalesce(r.shows, f.shows), colors = coalesce(r.colors, f.colors)
   from public.card_facts o left join rows r on r.id = o.card_id where o.batch = p_batch and f.card_id = o.card_id
 $$;
 revoke execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),

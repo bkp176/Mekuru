@@ -151,9 +151,9 @@ class Privacy(unittest.TestCase):
     def test_what_the_ai_gets(self):
         """The text of a question to the AI has nothing in it about who asks."""
         server = read('supabase/functions/_shared/server.js') + read('supabase/functions/binder-ai/index.js')
-        asked = re.findall(r'messages\.create\(\{(.*?)\}\);', server)
-        self.assertEqual(asked, [" model: MODEL, max_tokens: out, system, messages: [{ role: 'user', content: text }], output_config: { effort, format } "])
-        texts = server[server.index('const line ='):server.index('return ask_(ai, user')]
+        asked = re.findall(r"gpt\('responses', \{(.*?)\}\);", server)
+        self.assertEqual(asked, [" model: MODEL, instructions: system, input: text, text: { format }, reasoning: { effort }, max_output_tokens: out, store: false "])
+        texts = server[server.index('const line ='):server.index('return ask_(user')]
         self.assertNotRegex(texts.split('const must =')[1], r'\b(?:user|email|req)\b')
 
     def test_who_is_contacted(self):
@@ -166,7 +166,7 @@ class Privacy(unittest.TestCase):
         self.assertEqual(found, set(names))
         for file in ['index.html', 'styles.css'] + LEGAL:          # these load nothing from anywhere else
             self.assertNotRegex(read(file), r'(?:src="|url\(["\']?|<link[^>]*href=")https?:', file)
-        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google', 'Anthropic'}:
+        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google', 'OpenAI'}:
             self.assertIn(name, read('privacy.html'))
         self.assertRegex(read('config.js'), r"supabaseUrl: 'https://\w+\.supabase\.co'")
 

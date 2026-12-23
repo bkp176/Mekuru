@@ -7,7 +7,7 @@
 // Anything else that can happen is { error: "signin" | "day" | "month" | "off" | "busy" | "refused" | "failed" | "wrong" },
 // or { error: "trouble", trouble } when the cards they want can't fit (see js/theme.js).
 import '../../../js/theme.js';
-import { answer, choices, claude, cost, db, env, lists, MODEL, most, publishable, serve, shape, words } from '../_shared/server.js';
+import { answer, broke, choices, cost, db, env, gpt, lists, MODEL, most, on, publishable, refused, serve, shape, words } from '../_shared/server.js';
 
 // A person gets 10 binders a day, new tries included. Everyone together can't cost more than this in a month, in dollars.
 const LIMITS = { day: 10, calls: 40, month: 5 };
@@ -68,7 +68,7 @@ async function pricesOf(ids, euro) {
   return id => { const p = prices[id] && prices[id].of && prices[id].of['']; return p && p.usd > 0 ? p.usd : p && p.eur > 0 ? p.eur * euro : null; };
 }
 
-async function fill(user, r, body, ai) {
+async function fill(user, r, body) {
   const ask = tidy(body.ask), again = body.again === true, euro = body.euro > .5 && body.euro < 2 ? body.euro : 1.15, room = T.room(r), fixed = [...new Set([...r.must, ...r.locked.map(([, id]) => id)])];
   // About six cards to choose from for every pocket. With a budget more, because some of those will be too expensive.
   const { found, wanted } = await db('ai_find', { p_user: user, p_ask: ask, p_own: r.own, p_ids: fixed, p_seen: r.seen, p_limit: Math.min(r.budget === null ? 320 : 400, Math.max(100, room * (r.budget === null ? 6 : 9))) });
@@ -84,22 +84,23 @@ async function fill(user, r, body, ai) {
   const must = r.must.filter(id => ![...held.values()].includes(id)).map(id => line(known.get(id), 'MUST')), text = [`Theme: ${JSON.stringify(r.theme)}`, `${r.pages === 1 ? 'One page' : r.pages + ' pages'} of ${r.cols} across and ${r.rows} down.`, ...free,
     again ? 'You may use an ID more than once, as the theme asks.' : '', r.budget === null ? '' : `The cards you pick may cost $${left.toFixed(2)} together at most. The price is at the end of each line. Cards at $0.00 are already owned.`,
     `Also give ${Math.min(40, Math.max(8, Math.ceil(room / 2)))} spares, if that many fit.`, '', 'Cards, as ID | name | set | colors | what the picture shows:', ...must, ...pool.map(c => line(c, usd(c)))].filter((x, i, all) => x || all[i - 1]).join('\n');
-  return ask_(ai, user, 'fill', { system: FILL, text, format: FILL_SHAPE, effort: 'medium', out: 12000 }, a => finish(a.pages, a.spares, String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 60)));
+  return ask_(user, 'fill', { system: FILL, text, format: FILL_SHAPE, effort: 'medium', out: 12000 }, a => finish(a.pages, a.spares, String(a.name || '').replace(/\s+/g, ' ').trim().slice(0, 60)));
 }
 
 /* ---------- asking ---------- */
 // One question to the AI, within the limits. done turns its answer into ours.
-async function ask_(ai, user, kind, { system, text, format, effort, out }, done) {
+async function ask_(user, kind, { system, text, format, effort, out }, done) {
   const hold = most(system + text + JSON.stringify(format), out), may = await db('ai_start', { p_user: user, p_kind: kind, p_most: hold, p_limits: LIMITS }); if (may.no) return [429, { error: may.no }];
   const over = (usd, ok) => db('ai_done', { p_run: may.run, p_usd: usd, p_ok: ok });
-  let message;
-  try { message = await ai.messages.create({ model: MODEL, max_tokens: out, system, messages: [{ role: 'user', content: text }], output_config: { effort, format } }); }
+  let reply;
+  try { reply = await gpt('responses', { model: MODEL, instructions: system, input: text, text: { format }, reasoning: { effort }, max_output_tokens: out, store: false }); }
   catch (e) {
     // It said no: that's free. No answer at all: it may still have worked on it, so count the most it can cost.
     console.error(e); await over(e.status ? 0 : hold, false);
-    return [503, { error: [400, 401, 403].includes(e.status) ? 'off' : [429, 529].includes(e.status) ? 'busy' : 'failed' }];          // 400: also when there's no credit left
+    if (e.code === 'invalid_prompt') return [502, { error: 'refused' }];
+    return [503, { error: [401, 403, 404].includes(e.status) || broke(e) ? 'off' : [429, 503].includes(e.status) ? 'busy' : 'failed' }];          // 403, 404: this key can't use this model
   }
-  const said = answer(message), usd = cost(message.usage); if (!said) { console.error('No answer:', message.stop_reason); await over(usd, false); return [502, { error: message.stop_reason === 'refusal' ? 'refused' : 'failed' }]; }
+  const said = answer(reply), usd = reply.usage ? cost(reply.usage) : hold; if (!said) { console.error('No answer:', reply.status, reply.incomplete_details); await over(usd, false); return [502, { error: refused(reply) ? 'refused' : 'failed' }]; }
   const result = done(said); await over(usd, true);
   return [200, { ...result, left: may.left - (kind === 'fill' ? 1 : 0) }];
 }
@@ -113,10 +114,10 @@ async function whose(req) {
 
 serve(async (body, req) => {
   const user = await whose(req); if (!user) return [401, { error: 'signin' }];
-  const ai = claude(); if (!ai) return [503, { error: 'off' }];
+  if (!on()) return [503, { error: 'off' }];
   if (body.step === 'read') {
     const theme = String(body.theme || '').replace(/\s+/g, ' ').trim(); if (!theme || theme.length > T.MAX.theme) return [400, { error: 'wrong' }];
-    return ask_(ai, user, 'read', { system: READ, text: `Theme: ${JSON.stringify(theme)}`, format: READ_SHAPE, effort: 'low', out: 4000 }, a => ({ ask: tidy(a), named: T.allNamed(theme, a.named || []), again: a.again === true }));
+    return ask_(user, 'read', { system: READ, text: `Theme: ${JSON.stringify(theme)}`, format: READ_SHAPE, effort: 'low', out: 4000 }, a => ({ ask: tidy(a), named: T.allNamed(theme, a.named || []), again: a.again === true }));
   }
-  const r = body.step === 'fill' && T.request(body); return r ? fill(user, r, body, ai) : [400, { error: 'wrong' }];
+  const r = body.step === 'fill' && T.request(body); return r ? fill(user, r, body) : [400, { error: 'wrong' }];
 });

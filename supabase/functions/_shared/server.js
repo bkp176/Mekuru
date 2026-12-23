@@ -1,5 +1,4 @@
-// What the two functions that use an AI have in common: the database, answering, and Claude.
-import Anthropic from 'npm:@anthropic-ai/sdk@1.25.0';
+// What the two functions that use an AI have in common: the database, answering, and GPT.
 
 export const env = name => Deno.env.get(name) || '';
 const keys = name => { try { return JSON.parse(env(name)); } catch { return {}; } };
@@ -25,22 +24,39 @@ export const serve = work => Deno.serve(async req => {
   catch (e) { console.error(e); return say(500, { error: 'failed' }); }
 });
 
-/* ---------- Claude ---------- */
-export const MODEL = 'claude-haiku-5-5';
-// Dollars for a million tokens, in and out, for questions of up to 100,000 tokens. Ours are far shorter. Batches cost half.
-// https://platform.claude.com/docs/en/about-claude/pricing
-const PRICE = { in: .1, out: .5 };
-export const cost = (u, part = 1) => part * (((u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 1.25 + (u.cache_read_input_tokens || 0) * .1) * PRICE.in + (u.output_tokens || 0) * PRICE.out) / 1e6;
-// The most one question can cost: a letter is never more than one token.
-export const most = (text, out) => (text.length * PRICE.in + out * PRICE.out) / 1e6;
+/* ---------- GPT ---------- */
+export const MODEL = 'gpt-6-luna';
+// Dollars for a million tokens, for questions of the length we ask. Batches cost half.
+// written and cached: OpenAI remembers a long question for a while. Remembering costs a little more, the same start again far less.
+// https://developers.openai.com/api/docs/models/gpt-6-luna
+const PRICE = { in: .1, written: .125, cached: .01, out: .5 };
+export function cost(u, part = 1) {
+  const { cached_tokens: cached = 0, cache_write_tokens: written = 0 } = u.input_tokens_details || {};
+  return part * ((u.input_tokens - cached - written) * PRICE.in + written * PRICE.written + cached * PRICE.cached + u.output_tokens * PRICE.out) / 1e6;
+}
+// The most one question can cost. Text like ours has far fewer tokens than letters.
+export const most = (text, out) => (text.length * PRICE.written + out * PRICE.out) / 1e6;
 // The key is a secret of the project. Without one, the builder isn't switched on.
-export const claude = () => env('ANTHROPIC_API_KEY') ? new Anthropic({ apiKey: env('ANTHROPIC_API_KEY'), timeout: 70000, maxRetries: 1 }) : null;
+export const on = () => !!env('OPENAI_API_KEY');
+// Is there no money left, or did it reach a limit that was set at OpenAI? Then trying again won't help.
+export const broke = e => /quota|credit|spend_limit|usage_limit/.test(e.code);
+// Asks OpenAI something. If it's only busy, once more. Errors have the status and the code it gave. Without those, it never answered.
+export async function gpt(path, body, { read = r => r.json(), again = true } = {}) {
+  const form = body instanceof FormData;
+  const r = await fetch('https://api.openai.com/v1/' + path, { method: body ? 'POST' : 'GET', body: form || !body ? body : JSON.stringify(body), signal: AbortSignal.timeout(70000),
+    headers: { Authorization: 'Bearer ' + env('OPENAI_API_KEY'), ...body && !form && { 'Content-Type': 'application/json' } } });
+  if (r.ok) return read(r);
+  const { error } = await r.json().catch(() => ({})), e = Object.assign(new Error(`OpenAI ${path}: ${r.status} ${error?.message || ''}`), { status: r.status, code: error?.code || '' });
+  if (!again || r.status !== 429 && r.status < 500 || broke(e)) throw e;
+  await new Promise(done => setTimeout(done, 1500)); return gpt(path, body, { read, again: false });
+}
 // What it said, in the shape that was asked for. Null if it stopped early or wouldn't answer.
-export function answer(message) {
-  if (message.stop_reason !== 'end_turn') return null;
-  const text = message.content.filter(b => b.type === 'text').map(b => b.text).join('');
-  try { return JSON.parse(text); } catch { return null; }
+const parts = reply => (reply.output || []).filter(o => o.type === 'message').flatMap(o => o.content);
+export const refused = reply => reply.error?.code === 'invalid_prompt' || reply.incomplete_details?.reason === 'content_filter' || parts(reply).some(p => p.type === 'refusal');
+export function answer(reply) {
+  if (reply.status !== 'completed' || refused(reply)) return null;
+  try { return JSON.parse(parts(reply).filter(p => p.type === 'output_text').map(p => p.text).join('')); } catch { return null; }
 }
 const list = (items, description) => ({ type: 'array', items, description });
-export const shape = properties => ({ type: 'json_schema', schema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false } });
+export const shape = properties => ({ type: 'json_schema', name: 'answer', strict: true, schema: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false } });
 export const words = description => list({ type: 'string' }, description), choices = (all, description) => list({ type: 'string', enum: all }, description), lists = description => list(list({ type: 'string' }), description);

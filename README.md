@@ -77,9 +77,10 @@ People can have an AI fill a binder from a theme, like "cozy sleeping Pokémon".
 add one. What it costs and how it works is under **Create with AI** below.
 
 1. Run `supabase/schema.sql` again if you ran it before December 2026.
-2. Make an account at [platform.claude.com](https://platform.claude.com), buy some credit (5 dollars is the least), set a monthly
-   limit there too, and make an API key.
-3. In Supabase, under **Edge Functions > Secrets**, add the key with the name `ANTHROPIC_API_KEY`. It belongs there and nowhere
+2. Make an account at [platform.openai.com](https://platform.openai.com), buy some credit (5 dollars is the least, and the model
+   isn't there without it), and make an API key. A ChatGPT subscription doesn't count. Set a hard monthly limit there too, under
+   **Settings > Limits**, and leave sharing your data with OpenAI off, because the privacy page doesn't mention it.
+3. In Supabase, under **Edge Functions > Secrets**, add the key with the name `OPENAI_API_KEY`. It belongs there and nowhere
    else: not in `config.js`, not in this project. Whoever has it can spend your money.
 4. In this folder:
 
@@ -172,10 +173,11 @@ everywhere else on the site.
 
 What it costs:
 
-- The AI is Claude Haiku 5.5, the cheapest one from Anthropic. A binder should cost well under one cent.
+- The AI is GPT-6 Luna, the cheapest one from OpenAI. A binder should cost well under one cent. To use another one, change `MODEL`
+  and `PRICE` in `supabase/functions/_shared/server.js`.
 - `LIMITS` in `binder-ai/index.js`: 10 binders a day for each person, new tries included, and 5 dollars a month for everyone
   together. The most a question can cost is put aside before it's asked, so the limit holds with many people at once too.
-- Looking at all the pictures costs 1 to 2 dollars, once. `MOST` in `card-facts/index.js` stops it at 3.
+- Looking at all the pictures costs about 1 dollar, once. `MOST` in `card-facts/index.js` stops it at 3.
 
 Good to know:
 
@@ -184,7 +186,7 @@ Good to know:
 - It only uses English cards.
 - A saved binder is a normal one. It only remembers that an AI made it, so its cards aren't faded, and shows a list of the cards
   on the page with their prices. Themes aren't saved in the database.
-- What Anthropic gets is on the privacy page. If you change what's sent, change it there as well.
+- What OpenAI gets is on the privacy page. If you change what's sent, change it there as well.
 
 ## Searching
 

@@ -806,7 +806,7 @@ function wishPage() {
       h('fieldset', {}, h('legend', {}, 'Cards it must include'), musts, add),
       h('div', { class: 'field' }, h('label', {}, 'Most it may cost, in US dollars', budget), h('p', { class: 'soft small' }, 'Cards you already have don’t count.')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'own', checked: w.own, onchange: e => set({ own: e.target.checked }) }), h('span', {}, 'Only use cards I have', h('span', { class: 'soft small' }, 'Cards it must include go in anyway.'))),
-      badNote(), h('p', { class: 'soft small' }, 'Your theme is sent to Anthropic, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy'), ai.left != null && ` You have ${ai.left === 1 ? '1 try' : `${ai.left} tries`} left today.`),
+      badNote(), h('p', { class: 'soft small' }, 'Your theme is sent to OpenAI, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy'), ai.left != null && ` You have ${ai.left === 1 ? '1 try' : `${ai.left} tries`} left today.`),
       h('div', { class: 'actions stick' }, sum, go)))].filter(Boolean));
   drawMusts(); paint(); CARDS.load('en').catch(() => {});
 }
