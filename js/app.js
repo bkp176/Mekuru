@@ -169,8 +169,6 @@ const refreshPrices = () => PRICES.want([...S.cards].sort((a, b) => (b.binder_id
 
 /* ---------- putting cards in ---------- */
 const ownKey = c => c.lang + ':' + c.card_id;
-// How many they have of each card, and of each version of it: "en:swsh7-215" and "en:swsh7-215|reverse-holofoil" -> 2
-const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) for (const k of [ownKey(c), versionKey(c)]) m.set(k, (m.get(k) || 0) + copies(c)); return m; };
 // The binder new cards go into: the last one used. Null when there are no binders at all.
 const activeBinder = () => S.binders.find(b => b.id === ui.binder) || S.binders[0] || null;
 function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.moving = ui.slot = null; }
@@ -182,19 +180,10 @@ const perPage = size => size.cols * size.rows;
 const sizeText = size => `${size.cols}×${size.rows}`;
 const pageOf = (b, position) => Math.floor(position / perPage(S.size(b)));
 
-const versionKey = c => ownKey(c) + '|' + VERSIONS.clean(c.finish);
-// Puts cards into a binder. briefs: cards from js/cards.js, with a finish if they aren't the regular version.
-// A card the binder was still missing takes the pocket that was kept free for it. stack: another copy of a card that's in
-// this binder goes into the same pocket.
+const versionKey = GROUPS.keyOf, owned = S.owned;
+// Puts cards into a binder, and asks what they're worth. See S.put in js/store.js for which pockets they go to.
 function put(b, briefs, slot, stack) {
-  const needed = new Map(), mine = new Map(), fresh = [], filled = [], more = [];
-  if (briefs.length > 1 || slot == null) for (const c of S.inBinder(b.id)) { const m = c.missing ? needed : mine; if (!c.grader && !m.has(versionKey(c))) m.set(versionKey(c), c); }
-  for (const c of briefs) {
-    const key = versionKey(c), spot = needed.get(key), same = stack && mine.get(key);
-    if (spot) { needed.delete(key); filled.push(spot); } else if (same) more.push(same); else fresh.push(c);
-  }
-  const { cards, saved, undo } = S.addMany(b.id, fresh, [...filled.map(c => [c.id, { missing: false }]), ...more.map(c => [c.id, { quantity: Math.min(999, copies(c) + 1) }])], slot); quiet(saved);
-  const all = [...filled, ...more, ...cards]; PRICES.want(all);
+  const { all, filled, saved, undo } = S.put(b.id, briefs, slot, stack); quiet(saved); PRICES.want(all);
   return { all, filled, undo: () => quiet(undo()) };
 }
 // Puts cards into the binder in use, and says so. skipped: how many of the selected ones they had already.
@@ -266,7 +255,7 @@ function picked() {
   return [...many.picks.values()].sort((a, b) => at(a) - at(b) || nth(a) - nth(b));
 }
 // The ones they have already, in any binder, are skipped unless they asked for another copy: [the cards to add, how many are skipped]
-function toAdd() { const own = owned(), all = picked(), add = many.stack ? all : all.filter(c => !own.has(versionKey(c))); return [add, all.length - add.length]; }
+function toAdd() { const all = picked(), add = S.toAdd(all, many.stack); return [add, all.length - add.length]; }
 // The bar at the bottom: how many, where they go, and one button to add them. all: every card on the page, in order. cards: what's shown
 function pickBar(all, cards) {
   if (!many.on) return null;

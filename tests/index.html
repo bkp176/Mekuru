@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mekuru tests</title>
+<base href="../">
+<style>
+body{margin:0 auto;padding:24px 16px 48px;max-width:760px;background:#17110d;color:#f5ebdc;font:16px/1.5 system-ui,sans-serif}
+h1{margin:0;font-size:1.5rem}
+h2{margin:28px 0 6px;font-size:1.1rem}
+ul{margin:0;padding:0;list-style:none}
+li{padding:4px 0 4px 26px;position:relative}
+li::before{content:"✓";position:absolute;left:0;color:#b9cf9c}
+li.bad::before{content:"✗";color:#ffa28e}
+li p{margin:0;color:#ffa28e;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<h1>Mekuru tests</h1>
+<p id="result" role="status">Running…</p>
+<div id="list"></div>
+<!-- The stand-ins come first: from here on nothing can reach real binders, a real account or the internet. -->
+<script src="tests/stand-ins.js"></script>
+<script src="config.js"></script>
+<script src="js/names.js"></script>
+<script src="js/pictures.js"></script>
+<script src="js/sets.js"></script>
+<script src="js/sets-ja.js"></script>
+<script src="js/versions.js"></script>
+<script src="js/price-source.js"></script>
+<script src="js/cards.js"></script>
+<script src="js/api.js"></script>
+<script src="js/search.js"></script>
+<script src="js/groups.js"></script>
+<script src="js/store.js"></script>
+<script src="js/prices.js"></script>
+<script src="tests/tests.js"></script>
+</body>
+</html>

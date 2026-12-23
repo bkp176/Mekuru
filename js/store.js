@@ -137,6 +137,24 @@
     return { cards, saved: all.length ? write(all.map(c => c.id), () => pieces(rows, 1000, some => sb.from('cards').upsert(some)), binderId) : Promise.resolve(),
       undo: () => Promise.all([cards.length && S.removeCards(cards.map(c => c.id)), before.length && S.addMany(binderId, [], before).saved]) };
   };
+  // How many they have of each card, and of each version of it: "en:swsh7-215" and "en:swsh7-215|reverse-holofoil" -> 2
+  const copies = c => c.quantity > 1 ? c.quantity : 1;
+  S.owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) for (const k of [c.lang + ':' + c.card_id, GROUPS.keyOf(c)]) m.set(k, (m.get(k) || 0) + copies(c)); return m; };
+  // The ones of these to add. What they have already, in any binder, is skipped, unless they asked for another copy.
+  S.toAdd = (briefs, stack) => { const own = S.owned(); return stack ? briefs : briefs.filter(c => !own.has(GROUPS.keyOf(c))); };
+  // Puts cards into a binder. briefs: cards from js/cards.js, with a finish if they aren't the regular version. from: the
+  // pocket to start at. stack: another copy of a card that's in this binder goes into the same pocket.
+  // A card the binder was still missing takes the pocket that was kept free for it. The rest go into the next empty ones.
+  S.put = (binderId, briefs, from, stack) => {
+    const needed = new Map(), mine = new Map(), fresh = [], filled = [], more = [];
+    if (briefs.length > 1 || from == null) for (const c of S.inBinder(binderId)) { const m = c.missing ? needed : mine, k = GROUPS.keyOf(c); if (!c.grader && !m.has(k)) m.set(k, c); }
+    for (const c of briefs) {
+      const k = GROUPS.keyOf(c), spot = needed.get(k), same = stack && mine.get(k);
+      if (spot) { needed.delete(k); filled.push(spot); } else if (same) more.push(same); else fresh.push(c);
+    }
+    const { cards, saved, undo } = S.addMany(binderId, fresh, [...filled.map(c => [c.id, { missing: false }]), ...more.map(c => [c.id, { quantity: Math.min(999, copies(c) + 1) }])], from);
+    return { all: [...filled, ...more, ...cards], filled, saved, undo };
+  };
   S.addCard = (binderId, brief, position) => {
     const taken = position != null && S.inBinder(binderId).some(c => c.position === position), { cards, saved } = S.addCards(binderId, [brief], taken ? 0 : position);
     return { card: cards[0], saved };
