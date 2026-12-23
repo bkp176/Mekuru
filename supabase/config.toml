@@ -4,3 +4,11 @@ project_id = "mekuru"    # just a name on your own computer
 [functions.prices]
 entrypoint = "./functions/prices/index.js"
 verify_jwt = false      # it checks the publishable key itself
+
+[functions.binder-ai]
+entrypoint = "./functions/binder-ai/index.js"
+verify_jwt = false      # it asks Supabase who is signed in itself
+
+[functions.card-facts]
+entrypoint = "./functions/card-facts/index.js"
+verify_jwt = false      # it checks the publishable key itself

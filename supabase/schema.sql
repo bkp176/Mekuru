@@ -205,3 +205,151 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- The AI binder builder. Nobody reaches these two tables directly. Only the server does, through the functions below.
+-- What it knows about every English card. shows and colors are what's in the picture: an AI looks at each picture once
+-- (supabase/functions/card-facts). The rest is from supabase/facts/cards.json.
+create table if not exists public.card_facts (
+  card_id text primary key check (char_length(card_id) <= 60),
+  name text not null,
+  key text not null,                                         -- the name in small letters, without accents
+  set_id text not null,
+  set_name text not null,
+  rarity text not null default '',
+  kind text not null default '',                             -- pokemon, trainer or energy
+  types text[] not null default '{}',
+  artist text not null default '',
+  picture text,                                              -- the picture an AI may look at. null = none
+  pictured boolean not null default false,                   -- the site has a picture of its own to show
+  shows text check (char_length(shows) <= 400),              -- null = nobody looked yet
+  colors text[] not null default '{}',                       -- the most common one first
+  tries smallint not null default 0,                         -- how often an AI was asked about this picture. Twice at most
+  batch text,                                                -- the job it's in now
+  sent_at timestamptz,
+  words tsvector generated always as (to_tsvector('english'::regconfig, coalesce(shows, ''))) stored
+);
+create index if not exists card_facts_words on public.card_facts using gin (words);
+create index if not exists card_facts_batch on public.card_facts (batch) where batch is not null;
+-- Every time the AI was asked, and what that cost, to keep to the limits. Never what somebody typed.
+create table if not exists public.ai_runs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users on delete set null,     -- null = the pictures, or an account that's gone
+  kind text not null check (kind in ('read', 'fill', 'pictures')),
+  usd numeric not null default 0,                            -- while it's running: the most it could cost
+  ok boolean,                                                -- null = still running, or it never came back
+  at timestamptz not null default now()
+);
+create index if not exists ai_runs_at on public.ai_runs (at);
+create index if not exists ai_runs_user on public.ai_runs (user_id, at);
+alter table public.card_facts enable row level security;
+alter table public.ai_runs enable row level security;
+revoke all on public.card_facts, public.ai_runs from anon, authenticated;
+
+-- May this person ask the AI now? p_limits: { day: binders a day, calls: questions a day, month: dollars a month for
+-- everyone together }. Binders that failed don't count for the first. One at a time, so nobody slips past the limits.
+create or replace function public.ai_start(p_user uuid, p_kind text, p_most numeric, p_limits jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare made int; asked int; spent numeric; run uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext('ai_start'));
+  select count(*) filter (where kind = 'fill' and (ok or ok is null and at > now() - interval '5 minutes')), count(*) into made, asked
+    from public.ai_runs where user_id = p_user and at > now() - interval '1 day';
+  select coalesce(sum(usd), 0) into spent from public.ai_runs where kind <> 'pictures' and at >= date_trunc('month', now());
+  if made >= (p_limits ->> 'day')::int or asked >= (p_limits ->> 'calls')::int then return '{"no": "day"}'; end if;
+  if spent + p_most > (p_limits ->> 'month')::numeric then return '{"no": "month"}'; end if;
+  insert into public.ai_runs (user_id, kind, usd) values (p_user, p_kind, p_most) returning id into run;
+  return jsonb_build_object('run', run, 'left', (p_limits ->> 'day')::int - made);
+end $$;
+create or replace function public.ai_done(p_run uuid, p_usd numeric, p_ok boolean) returns void
+language sql volatile security definer set search_path = '' as $$
+  update public.ai_runs set usd = p_usd, ok = p_ok where id = p_run
+$$;
+-- The cards that fit a theme best. p_ask: { looks, names, colors, types, artists, rarities, sets, only }, lists of words in
+-- small letters. only: which of those a card can't do without. p_ids: cards that are wanted anyway, whatever the theme.
+-- p_seen: cards they were shown before. Those come last.
+create or replace function public.ai_find(p_user uuid, p_ask jsonb, p_own boolean, p_ids text[], p_seen text[], p_limit int) returns jsonb
+language sql volatile security definer set search_path = '' as $$
+  with ask as (
+    select array(select jsonb_array_elements_text(p_ask -> 'names')) as names, array(select jsonb_array_elements_text(p_ask -> 'colors')) as colors,
+      array(select jsonb_array_elements_text(p_ask -> 'types')) as types, array(select jsonb_array_elements_text(p_ask -> 'artists')) as artists,
+      array(select jsonb_array_elements_text(p_ask -> 'rarities')) as rarities, array(select jsonb_array_elements_text(p_ask -> 'sets')) as sets,
+      array(select jsonb_array_elements_text(p_ask -> 'only')) as only_these
+  ), looks as (
+    select distinct plainto_tsquery('english'::regconfig, w) as q from jsonb_array_elements_text(p_ask -> 'looks') w
+  ), hits as (
+    select f.card_id, l.q from looks l join public.card_facts f on f.words @@ l.q where numnode(l.q) > 0
+  ), rare as (       -- a word that's in few pictures says more than one that's in many
+    select q, ln(1 + (select count(*) from public.card_facts where shows is not null)::numeric / count(*)) as worth from hits group by q
+  ), seen as (
+    select h.card_id, sum(r.worth) as worth from hits h join rare r on r.q = h.q group by h.card_id
+  ), mine as (
+    select distinct c.card_id from public.cards c where c.user_id = p_user and c.lang = 'en' and not c.missing
+  ), fits as (
+    select f.*, m.card_id is not null as owned, coalesce(s.worth, 0) as looks,
+      exists (select 1 from unnest(a.names) n where ' ' || f.key || ' ' like '% ' || n || ' %') as named,
+      case when f.colors[1] = any (a.colors) then 2 when f.colors && a.colors then 1 else 0 end as colored,
+      f.types && a.types as typed,
+      exists (select 1 from unnest(a.artists) x where strpos(lower(f.artist), x) > 0) as drawn,
+      lower(f.rarity) = any (a.rarities) as rarely,
+      exists (select 1 from unnest(a.sets) x where strpos(lower(f.set_name), x) > 0) as in_set, a.only_these
+    from public.card_facts f cross join ask a left join seen s on s.card_id = f.card_id left join mine m on m.card_id = f.card_id
+  ), best as (
+    select x.*, x.looks + x.named::int * 5 + x.colored * 1.5 + x.typed::int + x.drawn::int * 5 + x.rarely::int * 2 + x.in_set::int * 3 as score from fits x
+    where x.pictured and (x.owned or not p_own)
+      and (x.named or 'names' <> all (x.only_these)) and (x.colored = 2 or 'colors' <> all (x.only_these)) and (x.typed or 'types' <> all (x.only_these))
+      and (x.drawn or 'artists' <> all (x.only_these)) and (x.rarely or 'rarities' <> all (x.only_these)) and (x.in_set or 'sets' <> all (x.only_these))
+  ), top as (
+    select b.*, row_number() over (order by b.card_id = any (p_seen), b.score desc, random()) as place from best b where b.score > 0
+  )
+  select jsonb_build_object(
+    'found', coalesce((select jsonb_agg(jsonb_build_object('id', t.card_id, 'name', t.name, 'set', t.set_name, 'rarity', t.rarity, 'types', t.types, 'artist', t.artist, 'shows', t.shows, 'colors', t.colors, 'owned', t.owned) order by t.place)
+      from top t where t.place <= least(p_limit, 400)), '[]'),
+    'wanted', coalesce((select jsonb_agg(jsonb_build_object('id', x.card_id, 'name', x.name, 'set', x.set_name, 'rarity', x.rarity, 'types', x.types, 'artist', x.artist, 'shows', x.shows, 'colors', x.colors, 'owned', x.owned))
+      from fits x where x.card_id = any (p_ids)), '[]'))
+$$;
+
+-- The job that looks at the pictures (supabase/functions/card-facts). First, the cards themselves. A card with another
+-- picture than before is looked at again.
+create or replace function public.facts_put(p_rows jsonb) returns void
+language sql volatile security definer set search_path = '' as $$
+  insert into public.card_facts as f (card_id, name, key, set_id, set_name, rarity, kind, types, artist, picture, pictured)
+  select r.card_id, r.name, r.key, r.set_id, r.set_name, r.rarity, r.kind, array(select jsonb_array_elements_text(r.types)), r.artist, r.picture, r.pictured
+  from jsonb_to_recordset(p_rows) as r(card_id text, name text, key text, set_id text, set_name text, rarity text, kind text, types jsonb, artist text, picture text, pictured boolean)
+  on conflict (card_id) do update set name = excluded.name, key = excluded.key, set_id = excluded.set_id, set_name = excluded.set_name, rarity = excluded.rarity, kind = excluded.kind,
+    types = excluded.types, artist = excluded.artist, pictured = excluded.pictured, picture = excluded.picture,
+    shows = case when excluded.picture is distinct from f.picture then null else f.shows end, tries = case when excluded.picture is distinct from f.picture then 0 else f.tries end
+  where (f.name, f.key, f.set_id, f.set_name, f.rarity, f.kind, f.types, f.artist, f.picture, f.pictured) is distinct from
+    (excluded.name, excluded.key, excluded.set_id, excluded.set_name, excluded.rarity, excluded.kind, excluded.types, excluded.artist, excluded.picture, excluded.pictured)
+$$;
+-- How far that job is. What got lost on the way to the AI is free again after 20 minutes.
+create or replace function public.facts_state() returns jsonb
+language sql volatile security definer set search_path = '' as $$
+  with lost as (update public.card_facts set batch = null where batch like 'sending %' and sent_at < now() - interval '20 minutes' returning card_id)
+  select jsonb_build_object('cards', count(*), 'done', count(shows), 'open', count(batch), 'left', count(*) filter (where shows is null and picture is not null and tries < 2 and batch is null),
+    'batches', coalesce(jsonb_agg(distinct batch) filter (where batch not like 'sending %'), '[]'), 'usd', (select coalesce(sum(usd), 0) from public.ai_runs where kind = 'pictures')) from public.card_facts
+$$;
+create or replace function public.facts_take(p_job text, p_limit int) returns jsonb
+language sql volatile security definer set search_path = '' as $$
+  with next as (
+    select card_id from public.card_facts where shows is null and picture is not null and tries < 2 and batch is null order by tries, card_id limit least(p_limit, 2000) for update skip locked
+  ), taken as (
+    update public.card_facts f set batch = 'sending ' || p_job, sent_at = now(), tries = f.tries + 1 from next where next.card_id = f.card_id returning f.card_id, f.name, f.picture
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('id', card_id, 'name', name, 'picture', picture)), '[]') from taken
+$$;
+create or replace function public.facts_sent(p_job text, p_batch text) returns void
+language sql volatile security definer set search_path = '' as $$
+  update public.card_facts set batch = p_batch where batch = 'sending ' || p_job
+$$;
+-- What the AI saw: [{ id, shows, colors }]. Cards it said nothing about are free for one more try.
+create or replace function public.facts_save(p_batch text, p_rows jsonb, p_usd numeric) returns void
+language sql volatile security definer set search_path = '' as $$
+  with paid as (insert into public.ai_runs (kind, usd, ok) select 'pictures', p_usd, true where exists (select 1 from public.card_facts where batch = p_batch) returning id),
+  rows as (select r.id, left(r.shows, 400) as shows, array(select jsonb_array_elements_text(r.colors)) as colors from jsonb_to_recordset(p_rows) as r(id text, shows text, colors jsonb))
+  update public.card_facts f set batch = null, shows = coalesce(r.shows, f.shows), colors = coalesce(r.colors, f.colors)
+  from public.card_facts o left join rows r on r.id = o.card_id where o.batch = p_batch and f.card_id = o.card_id
+$$;
+revoke execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
+  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) from public, anon, authenticated;
+grant execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
+  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) to service_role;
