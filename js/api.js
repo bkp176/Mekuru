@@ -1,6 +1,6 @@
-// Everything that isn't in the site's own files: prices, pictures, and sets that came out since js/cards-en.js and
-// js/cards-ja.js were made. All of it comes from TCGdex (https://tcgdex.dev), so swapping to another card database
-// later mostly means changing this file.
+// Everything that isn't in the site's own files: pictures, and sets that came out since js/cards-en.js and js/cards-ja.js
+// were made. All of it comes from TCGdex (https://tcgdex.dev), so swapping to another card database later mostly means
+// changing this file. Prices are in js/price-source.js.
 (() => {
   const BASE = 'https://api.tcgdex.net/v2';
   const IMG = 'https://assets.tcgdex.net/';
@@ -93,49 +93,7 @@
   // The Pokémon in a Japanese card name, in English. For cards that aren't in our lists.
   const englishHint = name => { const f = foldJa(name), s = isJapanese(name) && longestFirst.find(s => f.includes(s.jaKey)); return s ? s.en : ''; };
 
-  /* ---------- prices ---------- */
-  // What's kept with a card: when we asked, when each kind of price was last updated, and per version of the card
-  // (see js/versions.js) its price in dollars from TCGplayer and in euros from Cardmarket, with their product numbers.
-  // { at, usd_at, eur_at, of: { '': { usd, eur, tp, cm }, 'reverse-holofoil': { ... } } }
-  function prices(card, versions) {
-    const raw = card.variants_detailed || [], set = card.set ? card.set.id : '', theirs = new Map(VERSIONS.list(raw, set, card.rarity).map(v => [v.key, raw[v.i]]));
-    const out = { at: new Date().toISOString(), of: {} }, keys = [...new Set([...versions.map(v => v.key), ...theirs.keys()])], main = card.pricing || {};
-    // Only the regular card and the plain reverse holo can go by the card's own prices. The others need theirs.
-    const from = new Map(keys.map(key => { const v = theirs.get(key); return [key, v && v.pricing || (key === '' || key === 'reverse-holofoil' ? main : {})]; }));
-    const product = (key, shop, id) => { const p = from.get(key)[shop]; return p && id(p); }, more = n => n > 0;
-    const tpId = p => (Object.values(p).find(x => x && x.productId) || {}).productId, cmId = p => p.idProduct, base = theirs.get('');
-    for (const key of keys) {
-      const v = theirs.get(key) || {}, tp = from.get(key).tcgplayer, cm = from.get(key).cardmarket, one = {};
-      if (tp) {
-        const reverse = v.type === 'reverse' || key === 'reverse-holofoil', first = /1st-edition/.test(key), holo = v.type === 'holo';
-        const names = first ? ['1st-edition-holofoil', '1st-edition'] : reverse ? ['reverse-holofoil'] : holo ? ['holofoil', 'unlimited-holofoil'] : ['normal', 'unlimited'];
-        const lists = Object.keys(tp).filter(k => tp[k] && typeof tp[k] === 'object'), alone = key !== '' && product('', 'tcgplayer', tpId) !== tpId(tp);
-        const k = names.find(k => tp[k]) || (key === '' ? ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil'].find(k => tp[k]) : alone && lists.length === 1 && lists[0]);
-        const usd = k && (tp[k].marketPrice ?? tp[k].midPrice); if (more(usd)) one.usd = usd;
-        if (k && tp[k].productId) one.tp = tp[k].productId;
-        out.usd_at ??= tp.updated;
-      }
-      if (!one.tp && v.thirdParty && v.thirdParty.tcgplayer) one.tp = v.thirdParty.tcgplayer;
-      if (cm) {
-        // One product there can cover several versions. Then its price is for the regular card, and trend-holo for the reverse.
-        const shared = keys.some(k => k !== key && !(k === '' && key === 'reverse-holofoil') && product(k, 'cardmarket', cmId) === cm.idProduct), withBase = key !== '' && product('', 'cardmarket', cmId) === cm.idProduct;
-        const eur = key === '' ? [cm.trend, cm.avg, ...from.has('reverse-holofoil') ? [] : [cm['trend-holo'], cm['avg-holo']]] : key === 'reverse-holofoil' && withBase ? [cm['trend-holo'], cm['avg-holo']] : shared ? [] : [cm.trend, cm.avg, cm['trend-holo'], cm['avg-holo']];
-        const price = eur.find(more); if (price) one.eur = price;
-        if (cm.idProduct) one.cm = cm.idProduct;
-        out.eur_at ??= cm.updated;
-      }
-      if (one.usd || one.eur || one.tp || one.cm) out.of[key] = one;
-    }
-    return out;
-  }
-  // Prices of a card right now. Nothing if TCGdex doesn't have the card.
-  async function details(card, fresh) {
-    const path = `/${card.lang}/cards/${encodeURIComponent(card.card_id)}`;
-    if (fresh) mem.delete(path);
-    const [c] = await Promise.all([get(path), CARDS.load(card.lang).catch(() => {})]);
-    return c && prices(c, CARDS.versions(card));
-  }
-
+  /* ---------- money ---------- */
   // Today's exchange rate. Free, and needs no key (https://frankfurter.dev).
   async function dollarsPerEuro() {
     const r = await fetch('https://api.frankfurter.dev/v2/rate/EUR/USD'), { rate } = await r.json();
@@ -160,5 +118,5 @@
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, setOf, findSets, isSubset, subsets, sizeOf, countSets, noOf, printed, nicknames, freshSets, details, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
+  window.API = { sets, setOf, findSets, isSubset, subsets, sizeOf, countSets, noOf, printed, nicknames, freshSets, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
 })();

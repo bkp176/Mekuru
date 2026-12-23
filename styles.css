@@ -220,16 +220,24 @@ footer p{max-width:80ch}
 .note .actions{flex:none}
 .hint{text-align:center;margin:14px auto 0;max-width:46ch}
 /* how far a set binder is, group by group */
-.goal{max-width:860px;margin:34px auto 0}
-.goal:empty{display:none}
-.goal h2{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
-.goal h2 span{flex:none;font-size:1rem;font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
+.goal,.value{max-width:860px;margin:34px auto 0}
+:is(.goal,.value):empty{display:none}
+:is(.goal,.value) h2{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+:is(.goal,.value) h2 span{flex:none;font-size:1rem;font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
 .goal ul{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .goal button{width:100%;height:100%;min-height:62px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;gap:0 12px;padding:10px 15px 13px;border:0;border-radius:9px;background:var(--raise);text-align:left;font-weight:700}
 .goal button span+span{font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
 .goal button.done span+span{color:var(--brass);font-weight:700}
 .goal .meter{grid-column:1/-1}
 @media (hover:hover){.goal button:hover{background:var(--high)}}
+/* what it's worth, and what's left to buy */
+.value dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;margin:10px 0 12px}
+.value dl div{padding:12px 15px 13px;border-radius:9px;background:var(--raise)}
+.value dt{font-weight:700}
+.value dd{margin:0}
+.value dt+dd{font-weight:900;font-size:1.5rem;line-height:1.35;font-variant-numeric:tabular-nums}
+.up{color:#b9cf9c}
+.down{color:var(--bad)}
 
 /* ---------- making a binder ---------- */
 .make{display:grid;grid-template-columns:minmax(0,400px) minmax(0,580px);gap:48px;align-items:start;margin-top:22px}

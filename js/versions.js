@@ -66,5 +66,5 @@
   // The name on the little tag in a pocket. The regular card has none.
   const tag = finish => { const key = clean(finish); return key === 'reverse-holofoil' ? 'Reverse' : key && name(key); };
 
-  window.VERSIONS = { list, name, words, tag, clean };
+  globalThis.VERSIONS = { list, name, words, tag, clean };
 })();

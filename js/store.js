@@ -13,7 +13,8 @@
   const KEY = 'mekuru.guest';
   const uid = () => crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
-  const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], onError: () => {}, onChange: () => {} };
+  // prices: "en:base1-4" -> what's known about that card's price, whoever has it (see js/prices.js)
+  const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], prices: new Map(), onError: () => {}, onChange: () => {} };
 
   const blank = () => ({ binders: [], cards: [] });
   // look = { name, color, page_cols, page_rows }, and goal if it's for a set: { lang, set, goal, groups, sort } (see js/groups.js)
@@ -25,8 +26,11 @@
     try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.binders.length) return d; } catch {}
     return null;
   }
+  // Not signed in, prices of the cards they have are kept in the browser too, to have some without a connection.
+  const openGuest = () => { const { binders, cards, prices } = readGuest() || blank(); Object.assign(S, { binders, cards }); for (const [k, p] of Object.entries(prices || {})) S.prices.set(k, p); };
   function saveGuest() {
-    try { localStorage.setItem(KEY, JSON.stringify({ binders: S.binders, cards: S.cards })); }
+    const prices = {}; for (const c of S.cards) { const k = c.lang + ':' + c.card_id; if (S.prices.has(k)) { prices[k] = S.prices.get(k); c.prices = null; } }      // null: they used to be with each card
+    try { localStorage.setItem(KEY, JSON.stringify({ binders: S.binders, cards: S.cards, prices })); }
     catch { S.onError(new Error(readGuest() ? 'This browser has no room left. Create an account to keep more cards.' : 'This browser is blocking storage, so these cards won’t be kept.')); }
   }
   // Prices come in one after another. Not signed in, that's one long text to write each time, so save up a few.
@@ -34,7 +38,7 @@
   const saveGuestSoon = () => { soon ||= setTimeout(() => { soon = 0; if (!S.user) saveGuest(); }, 800); };
   addEventListener('pagehide', () => { if (soon && !S.user) saveGuest(); });
   // Not signed in, with the site open in two tabs: keep them the same.
-  addEventListener('storage', e => { if (e.key === KEY && !S.user) { Object.assign(S, readGuest() || blank()); S.onChange(); } });
+  addEventListener('storage', e => { if (e.key === KEY && !S.user) { openGuest(); S.onChange(); } });
 
   async function ok(q) { const { data, error } = await q; if (error) throw error; return data; }
   async function all(table) {           // Supabase returns 1,000 rows at a time
@@ -48,9 +52,12 @@
 
   S.load = async () => {
     const user = S.user;
-    if (!user) { Object.assign(S, { profile: null }, readGuest() || blank()); return; }
+    if (!user) { S.profile = null; openGuest(); return; }
+    // Prices can come a little later. Nobody should have to wait for them, or see nothing when they don't come at all.
+    let late = false; const prices = sb.rpc('my_prices').then(({ data }) => { for (const [k, p] of Object.entries(data || {})) S.prices.set(k, p); if (late) PRICES.onChange(); }, () => {});
     const [binders, cards, profile] = await Promise.all([all('binders'), all('cards'),
       ok(sb.from('profiles').select('display_name,has_paid').eq('id', user.id).maybeSingle())]);
+    await Promise.race([prices, new Promise(done => setTimeout(done, 1500))]); late = true;
     if (S.user !== user) return;
     Object.assign(S, { binders, cards, profile });
     // Two devices adding at once can pick the same pocket. Move the second card, never hide it.
@@ -142,12 +149,6 @@
     return write(cards.map(c => c.id), () => pieces(rows, 1000, some => sb.from('cards').upsert(some)), binderId);
   };
   S.removeCards = ids => { const all = new Set(ids); S.cards = S.cards.filter(c => !all.has(c.id)); return write(ids, () => pieces(ids, 100, some => sb.from('cards').delete().in('id', some))); };
-  // Every copy of a card has the same prices, so they're saved in one go. If that fails there's always the next time.
-  S.setPrices = async (lang, cardId, prices) => {
-    const copies = S.cards.filter(c => c.lang === lang && c.card_id === cardId); for (const c of copies) c.prices = prices;
-    if (!S.user) return saveGuestSoon();
-    if (copies.length) await inOrder(copies.map(c => c.id), null, () => ok(sb.from('cards').update({ prices }).eq('lang', lang).eq('card_id', cardId))).catch(() => {});
-  };
   S.updateCard = (id, patch) => { const c = S.cards.find(c => c.id === id); if (!c) return Promise.resolve(); Object.assign(c, patch); return write(id, () => ok(sb.from('cards').update(patch).eq('id', id)), patch.binder_id); };
   S.removeCard = id => { S.cards = S.cards.filter(c => c.id !== id); return write(id, () => ok(sb.from('cards').delete().eq('id', id))); };
   S.moveCard = async (id, position) => {
@@ -156,6 +157,20 @@
       const from = c.position;
       await Promise.all([S.updateCard(id, { position }), S.updateCard(other.id, { position: from })]);
     } else await S.updateCard(id, { position });
+  };
+
+  // Prices of these cards, all in one language. With a database that's up to 100 of them, from the server
+  // (supabase/functions/prices). Without one it's a single card, straight from the source.
+  S.askPrices = async (lang, ids) => {
+    let prices;
+    if (sb) {
+      const r = await fetch(cfg.supabaseUrl + '/functions/v1/prices', { method: 'POST', headers: { apikey: cfg.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ lang, ids }), signal: AbortSignal.timeout?.(60000) });
+      if (!r.ok) throw new Error('No prices: ' + r.status); ({ prices } = await r.json());
+    } else {
+      const p = await PRICE_SOURCE.card(lang, ids[0]); prices = { [ids[0]]: { ...p || { of: {} }, source: PRICE_SOURCE.id, at: new Date().toISOString(), due: PRICE_SOURCE.again(p) } };
+    }
+    for (const [id, p] of Object.entries(prices)) S.prices.set(lang + ':' + id, p);
+    if (!S.user) saveGuestSoon();
   };
 
   // Binders made before signing up

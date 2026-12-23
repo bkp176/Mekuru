@@ -1,0 +1,4 @@
+# Only used by the Supabase CLI: supabase functions deploy prices
+[functions.prices]
+entrypoint = "./functions/prices/index.js"
+verify_jwt = false      # it checks the publishable key itself

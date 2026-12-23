@@ -47,7 +47,6 @@ S.onError = e => { toast('Not saved. ' + plain(e)); render(); };
 const quiet = p => p && p.catch(() => {});       // store.js has already reported it
 const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 const eur = n => n.toLocaleString('en-US', { style: 'currency', currency: 'EUR' });
-const day = at => { const d = new Date(at); return isNaN(d) ? '' : d.toDateString() === new Date().toDateString() ? 'today' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' }); };
 const plural = (n, w) => `${n.toLocaleString()} ${w}${n === 1 ? '' : 's'}`;
 const listed = (words, and = 'and') => words.length > 1 ? `${words.slice(0, -1).join(', ')} ${and} ${words.at(-1)}` : words[0] || '';
 const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -59,7 +58,7 @@ function dialog(title, ...body) {
   sheet.scrollTop = 0;
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
-sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheet.replaceChildren(); });      // open: another window took its place already
+sheet.addEventListener('close', () => { if (sheet.open) return; repaint = null; document.body.append(toastBox); sheet.replaceChildren(); });      // open: another window took its place already
 function confirmBox(title, text, label, fn, safe) {
   dialog(title, h('p', {}, text), h('div', { class: 'actions' }, h('button', { class: 'btn' + (safe ? '' : ' bad solid'), onclick: async e => { e.currentTarget.disabled = true; await fn(); if (sheet.open) sheet.close(); } }, label), h('button', { class: 'btn quiet', onclick: () => sheet.close() }, 'Cancel')));
 }
@@ -119,72 +118,54 @@ const has = cards => cards.filter(c => !c.missing);
 const copies = c => c.quantity > 1 ? c.quantity : 1;
 
 /* ---------- prices ---------- */
-// Some cards only have a euro price. Those are turned into dollars and marked with ≈. Today's rate is asked for
-// the first time one of them shows up.
-let euro = Number(mem.get('euro')) || CONFIG.dollarsPerEuro, asked;
-const freshEuro = () => asked ||= Date.now() - mem.get('euro-at', 0) < 864e5 ? Promise.resolve()
-  : API.dollarsPerEuro().then(rate => { mem.set('euro', euro = rate); mem.set('euro-at', Date.now()); paintStats(); }).catch(() => {});
-const money = w => (w.about ? '≈\u00a0' : '') + usd(w.usd);
-// What one version of a card goes for: { usd, eur, tp, cm } (see prices() in js/api.js). Prices that were saved before
-// versions had their own go by TCGplayer's words.
-function priceOf(c, key = VERSIONS.clean(c.finish)) {
-  const p = c.prices; if (!p) return {}; if (p.of) return p.of[key] || {};
-  const old = p.usd || {}, k = key ? [key, key + '-holofoil'] : ['normal', 'holofoil', 'unlimited', 'unlimited-holofoil', ...Object.keys(old)];
-  return { usd: old[k.find(k => old[k])], eur: key ? null : p.eur };
+// How prices look. Adding them up, and asking for new ones, is in js/prices.js. ≈ marks what was turned from euros into dollars.
+const HOUR = 36e5, money = w => (w.about ? '≈\u00a0' : '') + usd(w.usd);
+// "3 hours ago"
+function ago(at) {
+  const min = Math.max(0, (Date.now() - Date.parse(at)) / 6e4), [n, unit] = min < 90 ? [min, 'minute'] : min < 2880 ? [min / 60, 'hour'] : [min / 1440, 'day'];
+  return min < 1 ? 'just now' : `${plural(Math.round(n), unit)} ago`;
 }
-// In dollars. about: it was turned into dollars. at: when the price is from.
-function worth(c, key) {
-  if (c.custom_usd != null && key === undefined) return { usd: Number(c.custom_usd), from: 'Your own price' };
-  const p = c.prices, one = priceOf(c, key), kind = VERSIONS.clean(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '';
-  if (one.usd) return { usd: one.usd, from: `TCGplayer price${kind}, ungraded`, at: p.usd_at || p.at };
-  if (!one.eur) return {};
-  freshEuro(); return { usd: one.eur * euro, about: true, from: `Cardmarket price${kind}, ${eur(one.eur)}, ungraded`, at: p.eur_at || p.at };
+// "Up $1.20 (4%) in 7 days". Nothing for a card that has no price from back then.
+function changes(cards) {
+  return [7, 30].map(days => {
+    const c = PRICES.change(cards, days); if (!c) return null;
+    const part = Math.abs(c.part * 100), same = part < .05, by = `${usd(Math.abs(c.usd))} (${part.toLocaleString('en-US', { maximumFractionDigits: part < 10 ? 1 : 0 })}%)`;
+    return h('p', { class: 'small ' + (same ? 'soft' : c.usd > 0 ? 'up' : 'down') }, same ? `The same as ${days} days ago` : `${c.usd > 0 ? 'Up' : 'Down'} ${by} in ${days} days`);
+  }).filter(Boolean);
 }
-function total(cards) {
-  const sum = { usd: 0, about: false }; let none = 0, at = '';
-  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd * copies(c); sum.about ||= !!w.about; if (w.at > at) at = w.at; } }
-  return { text: money(sum), none, at };
-}
-// A price, the day it's from, who it's from, and where to see what's for sale this minute
-function priceBox(c, none) {
-  const el = h('div', { class: 'prices' }), paint = () => {
-    const w = worth(c), on = w.at && day(w.at);
-    el.replaceChildren(...[...w.usd != null ? [h('p', { class: 'price' }, money(w), on && h('span', { class: 'soft' }, `as of ${on}`)), h('p', { class: 'soft small' }, w.from)] : none ? [h('p', { class: 'soft' }, none)] : [], !byHand(c) && shops(c)].filter(Boolean));
-  };
-  paint(); if (worth(c).about) freshEuro().then(paint);
-  return el;
+// A price, the shop it's from, how old it is, how it changed, and where to see what's for sale this minute
+function priceBox(c) {
+  const w = PRICES.worth(c), key = VERSIONS.clean(c.finish), soft = text => h('p', { class: 'soft small' }, text), none = text => h('p', {}, h('b', {}, text));
+  return h('div', { class: 'prices' }, w.usd != null && h('p', { class: 'price' }, money(w), h('span', { class: 'soft' }, 'USD' + (w.at ? `, updated ${ago(w.at)}` : ''))),
+    w.own ? soft('Your own price') : w.graded ? [none('Graded price not available'), soft('Market prices are for ungraded cards, so this one isn’t counted.')]
+      : w.usd != null ? [soft(`${w.shop} price${w.about ? ` of ${eur(w.eur)}` : ''} via ${PRICES.source}, ungraded${key ? ', ' + VERSIONS.words(key) : ''}`), changes([{ ...c, quantity: 1, missing: false }])]
+      : none(PRICES.waiting([c]) ? 'Checking the price…' : byHand(c) || PRICES.of(c) ? 'No price' : 'Couldn’t check the price'),
+    !byHand(c) && shops(c));
 }
 function shops(c) {
-  const { tp, cm } = priceOf(c), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
+  const { tp, cm } = PRICES.one(c), words = [label(c), numberOf(c), c.lang === 'ja' ? 'Japanese' : setName(c), VERSIONS.tag(c.finish), c.grader, c.grade].filter(Boolean).join(' ');
   const links = [tp && ['TCGplayer', `https://www.tcgplayer.com/product/${tp}`], cm && ['Cardmarket', `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${cm}`], ['eBay sales', `https://www.ebay.com/sch/i.html?${new URLSearchParams({ _nkw: words, LH_Sold: 1, LH_Complete: 1 })}`]].filter(Boolean);
   return h('p', { class: 'shops small' }, h('span', { class: 'soft' }, 'Right now on'), links.map(([name, href]) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, name)));
 }
-
-// Prices are kept with each card. TCGdex gets new ones once a day, so a card is looked up again when its prices are more
-// than a day old. A card nobody has a price for is only tried once a week.
-const HOUR = 36e5, since = at => Date.now() - (Date.parse(at) || 0);
-const isStale = c => { if (byHand(c)) return false; const p = c.prices; return !p || !p.of || since(p.at) > HOUR && (p.usd_at || p.eur_at ? since(p.usd_at || p.eur_at) > 24 * HOUR : since(p.at) > 168 * HOUR); };
-const asking = new Set();
-let due = new Map(), working = 0, lookups = 0;
-const updating = cards => working > 0 && cards.some(isStale);
-// Looks up the prices of these cards, before any that were still waiting. At most 500 cards per visit, 6 at a time.
-function wantPrices(cards) {
-  due = new Map([...cards.filter(c => isStale(c) && !asking.has(ownKey(c))).map(c => [ownKey(c), c]), ...due]);
-  while (working < 6 && due.size && lookups < 500) work();
+// "3 cards aren't counted: 2 without a price, 1 graded"
+function leftOut({ none, graded }) {
+  const plainly = none - graded, are = none === 1 ? 'isn’t' : 'aren’t'; if (!none) return '';
+  return graded && plainly ? `${plural(none, 'card')} ${are} counted: ${plainly.toLocaleString()} without a price, ${graded.toLocaleString()} graded` : `${none.toLocaleString()} ${graded ? 'graded ' : ''}card${none === 1 ? '' : 's'}${graded ? '' : ' without a price'} ${are} counted`;
 }
-async function work() {
-  working++;
-  for (let next; (next = due.entries().next().value) && lookups < 500;) {
-    const [key, c] = next; due.delete(key); if (!isStale(c)) continue; lookups++; asking.add(key);
-    try { const p = await API.details(c, true) || { at: new Date().toISOString(), of: {} }; await S.setPrices(c.lang, c.card_id, p); paintSoon(); } catch {}
-    asking.delete(key);
-  }
-  if (!--working) paintSoon();
+// What the cards in a binder are worth, and about what the rest of them would cost. theirs: someone shared this binder.
+function valueBox(cards, theirs) {
+  const own = PRICES.owned(cards), rest = PRICES.toFinish(cards), at = own.at > rest.at ? own.at : rest.at, need = rest.counted + rest.none, late = PRICES.waiting(cards), change = changes(cards);
+  if (!cards.length) return [];
+  const tile = (name, sum, ...more) => h('div', {}, h('dt', {}, name), h('dd', {}, sum.counted ? money(sum) : late ? 'Checking…' : 'No price'), h('dd', { class: 'soft small' }, more, sum.none > 0 && !late && h('p', {}, leftOut(sum))));
+  return [h('h2', {}, 'Value', h('span', {}, late ? 'Updating prices…' : at ? `Updated ${ago(at)}` : '')),
+    h('dl', {}, own.counted + own.none > 0 && tile(theirs ? 'The cards in it' : 'Your cards', own, change), need > 0 && tile('To finish it', rest, h('p', {}, `An estimate for the ${need === 1 ? 'one card' : plural(need, 'card')} ${theirs ? 'still needed' : 'you still need'}`))),
+    h('p', { class: 'soft small' }, `In US dollars, for ungraded cards. ${PRICES.shops} prices via ${PRICES.source}${own.about || rest.about ? ', and ≈ is turned from euros into dollars' : ''}.${S.user && !theirs && own.counted && !change.length ? ' Changes over 7 and 30 days show up once there’s a week of prices.' : ''}`)];
 }
-let painting = 0;
-const paintSoon = () => { painting ||= setTimeout(() => { painting = 0; paintStats(); }, 400); };
-// Every card someone has, starting with the binder they used last. A card they still need is looked up when they open it.
-const refreshPrices = () => wantPrices(has(S.cards).sort((a, b) => (b.binder_id === ui.binder) - (a.binder_id === ui.binder)));
+let painting = 0, repaint = null;       // repaint: draws the prices in the open card window again
+const paintSoon = () => { painting ||= setTimeout(() => { painting = 0; paintStats(); if (repaint) repaint(); }, 300); };
+PRICES.onChange = paintSoon;
+// Every card in their binders, the ones they still need too, starting with the binder they used last.
+const refreshPrices = () => PRICES.want([...S.cards].sort((a, b) => (b.binder_id === ui.binder) - (a.binder_id === ui.binder)));
 
 /* ---------- putting cards in ---------- */
 const ownKey = c => c.lang + ':' + c.card_id;
@@ -213,7 +194,7 @@ function put(b, briefs, slot, stack) {
     if (spot) { needed.delete(key); filled.push(spot); } else if (same) more.push(same); else fresh.push(c);
   }
   const { cards, saved, undo } = S.addMany(b.id, fresh, [...filled.map(c => [c.id, { missing: false }]), ...more.map(c => [c.id, { quantity: Math.min(999, copies(c) + 1) }])], slot); quiet(saved);
-  const all = [...filled, ...more, ...cards]; wantPrices(all);
+  const all = [...filled, ...more, ...cards]; PRICES.want(all);
   return { all, filled, undo: () => quiet(undo()) };
 }
 // Puts cards into the binder in use, and says so. skipped: how many of the selected ones they had already.
@@ -341,7 +322,7 @@ function pocket(c, pos, o) {
   if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
   if (o.marking) return h('button', { ...props, role: 'checkbox', 'aria-checked': String(!c.missing), 'aria-label': about({ ...c, missing: false }), onclick: e => {
     const got = !!c.missing, el = e.currentTarget; quiet(S.updateCards([c.id], { missing: !got }));
-    el.classList.toggle('missing', !got); el.setAttribute('aria-checked', String(got)); wantPrices(has([c])); paintStats();
+    el.classList.toggle('missing', !got); el.setAttribute('aria-checked', String(got)); paintStats();
   } }, inside, h('span', { class: 'tick' }, icon(I.check)));
   const drag = {
     ondragover: e => { e.preventDefault(); e.currentTarget.classList.add('drop'); },
@@ -407,9 +388,9 @@ function book(b, cards, o) {
 const howMany = cards => (has(cards).length < cards.length ? `${has(cards).length.toLocaleString()} of ` : '') + plural(cards.length, 'card');
 // How many cards and what they're worth. full: there's room to say how new the prices are.
 function stats(cards, full) {
-  const mine = has(cards), t = total(mine), late = updating(mine), more = mine.reduce((n, c) => n + copies(c) - 1, 0);
-  return [h('span', { class: 'soft' }, howMany(cards) + (full && more ? `, ${more.toLocaleString()} extra ${more === 1 ? 'copy' : 'copies'}` : '') + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), mine.length > t.none && h('b', {}, t.text),
-    full && (late || t.at) && h('span', { class: 'soft small' }, late ? 'Updating prices…' : `Prices from ${day(t.at)}`)].filter(Boolean);
+  const mine = has(cards), t = PRICES.owned(cards), late = PRICES.waiting(mine), more = mine.reduce((n, c) => n + copies(c) - 1, 0);
+  return [h('span', { class: 'soft' }, howMany(cards) + (full && more ? `, ${more.toLocaleString()} extra ${more === 1 ? 'copy' : 'copies'}` : '') + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), t.counted > 0 && h('b', {}, money(t)),
+    full && (late || t.at) && h('span', { class: 'soft small' }, late ? 'Updating prices…' : `Updated ${ago(t.at)}`)].filter(Boolean);
 }
 // What a set binder is for: { lang, set, name, groups }. Binders from before goals were saved have none, so if one still
 // needs cards, it's for the set most of its cards are from.
@@ -428,10 +409,13 @@ function goalRows(b, cards) {
   return rows.length ? [h('h2', {}, goal.name, h('span', {}, `${sum('have').toLocaleString()} of ${sum('of').toLocaleString()}`)),
     h('ul', {}, rows.map(r => h('li', {}, h('button', { class: r.have === r.of ? 'done' : null, onclick: () => go(r) }, h('span', {}, r.name), h('span', {}, `${r.have.toLocaleString()} of ${r.of.toLocaleString()}`), meter(r.have, r.of, r.name)))))] : [];
 }
+// ", worth $37.00, not counting 2 without a price". Nothing if none of them has a price.
+function worthText(cards, long) { const t = PRICES.owned(cards); return !t.counted ? '' : long ? `, worth ${money(t)}${t.none ? `, not counting ${t.none.toLocaleString()} without a price` : ''}` : money(t); }
 function paintStats() {
   for (const box of document.querySelectorAll('[data-goal]')) { const b = S.binders.find(b => b.id === box.dataset.goal) || shared && shared.data; if (b) refill(box, () => goalRows(b, b.cards || S.inBinder(b.id))); }
   for (const box of document.querySelectorAll('[data-stats]')) box.replaceChildren(...stats(S.inBinder(box.dataset.stats), 'full' in box.dataset));
-  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = total(has(cards)).text; }
+  for (const box of document.querySelectorAll('[data-value]')) { const b = S.binders.find(b => b.id === box.dataset.value) || shared && shared.data; if (b) box.replaceChildren(...valueBox(b.cards || S.inBinder(b.id), !!b.cards)); }
+  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = worthText(cards, at === '[data-total]'); }
 }
 const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
@@ -447,9 +431,9 @@ function binderPage(b) {
     book(b, cards, { marking, page: () => pageAt(b.id), setPage: p => keepPage(b.id, p) }),
     !cards.length && h('p', { class: 'hint' }, 'Tap any pocket to find a card and slide it in.'),
     has(cards).length < cards.length && !marking && h('p', { class: 'hint' }, h('button', { class: 'btn quiet', onclick: () => startMarking(b) }, 'Mark the cards you have')),
-    h('section', { class: 'goal', 'data-goal': b.id }),
+    h('section', { class: 'goal', 'data-goal': b.id }), h('section', { class: 'value', 'data-value': b.id }),
     !S.user && cards.length > 0 && h('p', { class: 'hint soft small' }, sb ? [h('a', { href: '#/account' }, 'Create an account'), ' to keep this binder and see it on your other devices.'] : 'Saved in this browser only.')].filter(Boolean));
-  wantPrices(has(cards)); paintStats();
+  PRICES.want(cards); paintStats();
 }
 // For binders of a whole set: tap a card to say you have it, or that you still need it.
 function startMarking(b) { ui.marking = b.id; ui.moving = null; if (route().name === 'binder') render(); else location.hash = '#/binder/' + b.id; }
@@ -675,21 +659,20 @@ function facts(c, version) {
 // Which version of the card it is, with what each one goes for. Nothing if there's only one.
 function versionPicker(c, go) {
   const key = VERSIONS.clean(c.finish), list = byHand(c) ? [] : CARDS.versions(c), all = list.some(v => v.key === key) ? list : [versionOf(c), ...list]; if (all.length < 2) return null;
-  return h('label', {}, 'Version', h('select', { name: 'finish', onchange: e => go(e.target.value || null) }, all.map(v => { const w = worth(c, v.key); return h('option', { value: v.key, selected: v.key === key }, v.name + (w.usd != null ? ', ' + money(w) : '')); })));
+  return h('label', {}, 'Version', h('select', { name: 'finish', onchange: e => go(e.target.value || null) }, all.map(v => { const w = PRICES.worth(c, v.key); return h('option', { value: v.key, selected: v.key === key }, v.name + (w.usd != null ? ', ' + money(w) : '')); })));
 }
 // Prices and versions of the card in the window. now: the card, as it's picked in there. Gives back [versions, prices, paint].
-function cardPrices(now, big, none) {
-  const price = h('div'), versions = h('div'), pay = () => price.replaceChildren(priceBox(now, none));
-  const paint = text => {
-    if (text) none = text; pay(); const v = versionPicker(now, key => { now.finish = key; shine(big, now); pay(); }), rate = euro; versions.hidden = !v; versions.replaceChildren(v || '');
-    if (asked) asked.then(() => { if (euro !== rate) paint(); });       // today's rate came in after this was drawn
+function cardPrices(now, big) {
+  const price = h('div'), versions = h('div', { hidden: true }); let shown = '';
+  const paint = () => {
+    price.replaceChildren(priceBox(now)); const v = versionPicker(now, key => { now.finish = key; shine(big, now); paint(); }), text = v ? v.textContent : '';
+    if (text !== shown) { shown = text; versions.hidden = !v; versions.replaceChildren(v || ''); }        // the same choices: leave them, someone may be choosing
   };
-  paint(); return [versions, price, paint];
+  PRICES.want([now]).then(paint); paint(); repaint = paint; return [versions, price, paint];
 }
 async function editCard(c) {
   await listFor(c);
-  const was = { binder_id: c.binder_id, position: c.position }, now = { ...c }, big = art(c), [versions, price, paint] = cardPrices(now, big, 'No price yet');
-  if (!byHand(c) && since(c.prices && c.prices.at) > HOUR) API.details(c, true).then(p => { if (p) { quiet(S.setPrices(c.lang, c.card_id, p)); now.prices = p; paint(); paintSoon(); } }, () => {});
+  const was = { binder_id: c.binder_id, position: c.position }, now = { ...c }, big = art(c), [versions, price, paint] = cardPrices(now, big);
   const more = [h('button', { type: 'button', class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
     h('button', { type: 'button', class: 'btn bad', onclick: () => {
       const copy = { ...c }; quiet(S.removeCard(c.id)); sheet.close(); render();
@@ -711,11 +694,12 @@ async function editCard(c) {
   const count = h('input', { name: 'quantity', id: 'quantity', type: 'number', min: 1, max: 999, step: 1, required: true, inputmode: 'numeric', value: copies(c) });
   const step = (by, sign, name) => h('button', { type: 'button', class: 'btn quiet', 'aria-label': name, onclick: () => { count.value = Math.min(999, Math.max(1, (parseInt(count.value, 10) || 1) + by)); } }, sign);
   const howmany = h('div', { class: 'howmany' }, h('label', { for: 'quantity' }, 'How many'), h('div', {}, step(-1, '−', 'One less'), count, step(1, '+', 'One more')));
-  const sync = () => { extra.hidden = !grader.value; howmany.hidden = !!grader.value; certLink.hidden = grader.value !== 'PSA' || !/^\d+$/.test(cert.value); certLink.href = 'https://www.psacard.com/cert/' + encodeURIComponent(cert.value); };
-  grader.addEventListener('change', sync); cert.addEventListener('input', sync); sync();
+  const own = h('input', { name: 'custom', type: 'number', min: 0, max: 99999999, step: '0.01', inputmode: 'decimal', value: c.custom_usd });
+  const sync = () => { own.placeholder = byHand(c) || grader.value ? 'What it’s worth' : 'Leave empty to use the market price'; extra.hidden = !grader.value; howmany.hidden = !!grader.value; certLink.hidden = grader.value !== 'PSA' || !/^\d+$/.test(cert.value); certLink.href = 'https://www.psacard.com/cert/' + encodeURIComponent(cert.value); };
+  grader.addEventListener('change', () => { sync(); now.grader = grader.value; paint(); }); cert.addEventListener('input', sync); sync();
   const form = h('form', { class: 'fields', onsubmit: e => {
-    e.preventDefault(); const f = new FormData(form), g = f.get('grader') || null, own = f.get('custom'), to = f.get('binder');
-    const patch = { finish: now.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: own === '' ? null : Number(own) }, n = g ? 1 : Math.min(999, Math.max(1, parseInt(f.get('quantity'), 10) || 1)); if (n !== copies(c)) patch.quantity = n;       // a graded card is one of a kind
+    e.preventDefault(); const f = new FormData(form), g = f.get('grader') || null, typed = f.get('custom'), to = f.get('binder');
+    const patch = { finish: now.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: typed === '' ? null : Number(typed) }, n = g ? 1 : Math.min(999, Math.max(1, parseInt(f.get('quantity'), 10) || 1)); if (n !== copies(c)) patch.quantity = n;       // a graded card is one of a kind
     const moved = to && to !== c.binder_id && S.binders.find(b => b.id === to);
     if (moved) Object.assign(patch, { position: S.freeSlot(to), binder_id: to });
     quiet(S.updateCard(c.id, patch));
@@ -727,18 +711,17 @@ async function editCard(c) {
   } },
     facts(c), price, versions, howmany, h('label', {}, 'Grading', grader), extra,
     S.binders.length > 1 && h('label', {}, 'Binder', h('select', { name: 'binder' }, S.binders.map(b => h('option', { value: b.id, selected: b.id === c.binder_id }, b.name)))),
-    h('label', {}, 'Your own price in USD', h('input', { name: 'custom', type: 'number', min: 0, max: 99999999, step: '0.01', inputmode: 'decimal', value: c.custom_usd, placeholder: byHand(c) ? 'What it’s worth' : 'Leave empty to use the market price' })),
+    h('label', {}, 'Your own price in USD', own),
     h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save changes'), more));
   dialog(label(c), h('div', { class: 'cardview' }, big, form));
 }
 // A card that isn't in a binder of yours. adding: it can be added. If not, it's in a binder someone shared.
 async function viewCard(c, adding) {
   await listFor(c);
-  const have = owned().get(ownKey(c)) || 0, now = { ...c }, big = art(c), [versions, price, paint] = cardPrices(now, big, adding && 'Checking the price…');
-  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, !adding), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), c.missing && h('p', {}, 'Still needed'), (adding || c.prices) && price, adding && versions,
+  const have = owned().get(ownKey(c)) || 0, now = { ...c }, big = art(c), [versions, price] = adding || shared.data.share_values ? cardPrices(now, big) : [];
+  dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, !adding), c.grader && h('p', {}, h('b', {}, `${c.grader} ${c.grade || ''}`)), c.missing && h('p', {}, 'Still needed'), price, adding && versions,
     adding && have > 0 && h('p', {}, `You have ${have} of these.`),
     adding && target(c), adding && h('div', {}, h('button', { class: 'btn', onclick: () => { sheet.close(); addCards([now]); } }, have ? 'Add another' : 'Add to binder')))));
-  if (adding) API.details(c).then(p => { now.prices = p; paint('No market price for this card'); }, () => paint('Couldn’t check the price'));
 }
 
 /* ---------- search ---------- */
@@ -932,7 +915,7 @@ function accountPage() {
   if (mode === 'newpass' && S.user) return passwordForm();
   if (S.user) {
     return main.replaceChildren(h('h1', {}, S.profile && S.profile.display_name || 'Your account'), h('p', { class: 'soft' }, S.user.email),
-      h('p', { style: { margin: '16px 0 24px' } }, `${plural(has(S.cards).length, 'card')} in ${plural(S.binders.length, 'binder')}, worth `, h('span', { 'data-total': true }, total(has(S.cards)).text)),
+      h('p', { style: { margin: '16px 0 24px' } }, `${plural(has(S.cards).length, 'card')} in ${plural(S.binders.length, 'binder')}`, h('span', { 'data-total': true }, worthText(S.cards, true))),
       nameForm(),
       h('div', { class: 'panel' }, h('button', { class: 'btn quiet', onclick: () => { mode = 'newpass'; accountPage(); } }, 'Change password'), h('button', { class: 'btn quiet', onclick: () => sb.auth.signOut({ scope: 'local' }) }, 'Sign out')),
       h('div', { class: 'panel' }, h('button', { class: 'btn bad', style: { 'padding-left': '0' }, onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => { try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast(plain(e)); } }) }, 'Delete account')));
@@ -986,9 +969,9 @@ async function sharedPage(id) {
   const d = shared.data;
   if (!d) return main.replaceChildren(h('h1', {}, 'This binder isn’t shared anymore'), h('p', { style: { 'margin-top': '10px' } }, 'Ask the owner for a new link, or ', h('a', { href: '#/' }, 'start your own binder'), '.'));
   document.title = `${d.name} on ${CONFIG.siteName}`;
-  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, howMany(d.cards) + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, total(has(d.cards)).text))),
+  main.replaceChildren(h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, howMany(d.cards) + (d.owner ? `, collected by ${d.owner}` : '')), d.share_values && h('b', { 'data-shared': true }, worthText(d.cards)))),
     !S.user && h('div', { class: 'head-actions' }, h('a', { class: 'btn', href: '#/' }, 'Start your own'))),
-    book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }), h('section', { class: 'goal', 'data-goal': 'shared' }));
+    book(d, d.cards, { readOnly: true, page: () => shared.page, setPage: p => { shared.page = p; } }), h('section', { class: 'goal', 'data-goal': 'shared' }), d.share_values && h('section', { class: 'value', 'data-value': 'shared' }));
   paintStats();
   if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
 }
@@ -1045,7 +1028,7 @@ S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (Date.now() - hiddenAt > HOUR) { lookups = 0; refreshPrices(); }
+  if (Date.now() - hiddenAt > HOUR) refreshPrices();
   if (!S.user || busy() || Date.now() - hiddenAt < 30000 || !['home', 'binder', 'sets'].includes(route().name)) return;
   try { await S.load(); if (!busy()) render(); } catch {}
 });
