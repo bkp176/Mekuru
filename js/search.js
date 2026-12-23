@@ -71,6 +71,16 @@
       { id: 'p', name: 'Promo', is: /^P$/ },
     ],
   };
+  // From the rarest to the most common, for sorting
+  const RANKS = {
+    en: 'rgb hyper bw attack sir future pikachu secret ir shiny ultra classic legend lvx prime amazing radiant ace double holo rare uncommon common promo'.split(' '),
+    ja: 'rgb mur ur bwr sar ma fr hr csr ssr sr st x ss ar chr s cc k a ace pr rrr rr h r u c p'.split(' '),
+  };
+  // Hundreds of cards have no rarity in the card data. They can be picked from the list of rarities too.
+  const NONE = { id: 'none', name: 'No rarity listed', is: { test: () => false } };
+  const kindOf = { en: new Map(), ja: new Map() };         // what the card data says -> which one of RARITIES that is
+  const rarityOf = (lang, text) => { const m = kindOf[lang]; if (!m.has(text)) m.set(text, RARITIES[lang].find(r => r.is.test(text)) || NONE); return m.get(text); };
+  const rank = (lang, c) => { const at = RANKS[lang].indexOf(rarityOf(lang, c.rarity).id); return at < 0 ? 99 : at; };
   // Real words for cards that the card lists don't mention. Dropped, and the page says so.
   const NOT_LISTED = /\b(alt(ernat(e|ive))?[- ]?arts?|alts?|tag team|(psa|bgs|cgc|sgc|ace|tag) ?\d+(\.\d)?|psa|bgs|cgc|sgc|graded|near ?mint|nm|lp|mp|lightly played|(1st|first) ed(ition)?|shadowless|unlimited|reverse( holo(foil)?)?(?! valley)|holo(foil)?s?|foil)\b/gi;
   // Eras aren't in the names of their sets
@@ -140,7 +150,7 @@
       .replace(/(\S) delta species\b|\bdelta species(?= \S)/gi, '$1 delta')
       .replace(/\b([a-z]{2,5}\d*(?:\.\d\w*)?)-([a-z]{0,4}\d+[a-z]?)\b/gi, '$1 $2')        // "sv03-223"
       .replace(/([\u3040-\u30ff\u3400-\u9fffー])(?=[a-z\d])|([a-z\d])(?=[\u3040-\u30ff\u3400-\u9fff])/gi, '$1$2 ');      // "ブラッキーVMAX"
-    text = text.replace(NOT_LISTED, m => { ignored.push(m); return ' '; });
+    text = text.replace(NOT_LISTED, m => { ignored.push(m); return ' '; }).replace(/(^|\s)([rgb])\/rgb(?!\S)/gi, '$1$2_rgb');       // "R/RGB" is a number, not a rarity
     let rarity = null;
     for (const r of RARITIES[lang]) {
       const m = r.says && text.match(r.says); if (!m) continue;
@@ -150,6 +160,7 @@
     }
     let words = text.split(/\s+/).flatMap(raw => {
       const m = raw.match(/^([a-z]{0,5}\d+[a-z]?)\/([a-z]{0,5}\d+|[a-z]{1,3}-?p)$/i), bare = raw.replace(/[^\w.!?]/g, '');
+      if (/^[rgb]_rgb$/i.test(raw)) return [{ kind: 'num', raw: raw.replace('_', '/').toUpperCase(), key: raw.toLowerCase(), no: lang === 'ja' ? raw[0].toLowerCase() : raw.replace('_', '/').toLowerCase(), of: null }];
       if (m) return [{ kind: 'num', raw, key: m[1].toLowerCase(), no: digits(m[1]), of: /^\d+$/.test(m[2]) ? Number(m[2]) : null, promo: /p$/i.test(m[2]) ? setId(m[2]) : null }];     // "012/SV-P" is from the promo set SV-P
       if (isJapanese(raw)) { const key = foldJa(raw), sp = speciesByJa.get(key); return sp ? [{ kind: 'species', raw, key: tight(sp.key), sp }] : [{ kind: 'ja', raw, key }]; }
       if (/^[a-z]{0,5}\d{1,4}[a-z]?$/i.test(bare)) return [{ kind: 'num', raw, key: bare.toLowerCase(), no: digits(bare), of: null, id: setId(bare) }];
@@ -257,7 +268,8 @@
           row.score += w.is ? f.hit * w.key.split(' ').length : f.hit; row.like += f.like; row.rough += f.rough; if (f.hit > .5) row.hits.add(w);
         }
         if (exact && !sp && info === exact) row.like += 10;       // someone typed a set's full name
-        row.extra = once(inName, r.name, () => r.name.words.filter(w => !said(w)).length)
+        // Two cards say 4/102: the first one, and a reprint years later that kept the number. The first one goes first.
+        row.extra = once(inName, r.name, () => r.name.words.filter(w => !said(w)).length) + (info && nums.some(w => w.of) && r.c.set_total !== (info.set.cardCount.official || null) ? .01 : 0)
           + (info ? once(inSet, info, () => words.some(w => !w.soft && w.kind === 'word' && fitsSet(w, info)) ? info.words.filter(w => !words.some(x => w.startsWith(x.key))).length / 10 : 0) : 0);
         return row;
       });
@@ -304,8 +316,7 @@
     const ix = await ready(lang);
     let ask = read(q, lang), fixed = null;
     if (rarity) {                                       // picked from the list: narrow down what's there
-      const all = await find(q, lang, ''), { is } = RARITIES[lang].find(r => r.id === rarity);
-      return { ...all, cards: all.cards.filter(c => is.test(c.rarity)), rarity };
+      const all = await find(q, lang, ''); return { ...all, cards: all.cards.filter(c => hasRarity(lang, rarity, c)), rarity };
     }
     if (rarity === '') ask.rarity = null;
     if (!ask.words.length && !ask.rarity) return { cards: [], sets: [], ignored: ask.ignored, short: false, rarity: '', ask };
@@ -355,8 +366,8 @@
   }
 
   // The rarities some cards come in, for picking one from a list: [{ id, name, n }]
-  const rarities = (lang, cards) => RARITIES[lang].map(({ id, name, is }) => ({ id, name, n: cards.filter(c => is.test(c.rarity)).length })).filter(r => r.n);
-  const hasRarity = (lang, id, c) => { const r = RARITIES[lang].find(r => r.id === id); return !r || r.is.test(c.rarity); };
+  const rarities = (lang, cards) => [...RARITIES[lang], NONE].map(({ id, name }) => ({ id, name, n: cards.filter(c => hasRarity(lang, id, c)).length })).filter(r => r.n);
+  const hasRarity = (lang, id, c) => { const r = RARITIES[lang].find(r => r.id === id); return r ? r.is.test(c.rarity) : id !== 'none' || rarityOf(lang, c.rarity) === NONE; };
 
-  window.SEARCH = { find, suggest, ready, rarities, hasRarity, read };
+  window.SEARCH = { find, suggest, ready, rarities, hasRarity, rank, read };
 })();

@@ -70,7 +70,8 @@ const TINTS = ['#dba58d', '#dcc07a', '#afc286', '#8fbcae', '#98b3d2', '#b3a8cd',
 const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
 // now: load it right away, even if it isn't on screen yet
 function face(c, quality = 'low', now) {
-  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(byHand(c) ? c.set_name : c.set_id), '--len': c.number.length || 1 } }, h('div', {}, h('b', {}, label(c)), h('i', {}, c.number), h('span', {}, setName(c))));
+  const no = (API.printed(c) || c.number).replace(/\/\d+$/, '');
+  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(byHand(c) ? c.set_name : c.set_id), '--len': no.length || 1 } }, h('div', {}, h('b', {}, label(c)), h('i', {}, no), h('span', {}, setName(c))));
   const links = API.pictures(c, quality);
   if (!links.length) {
     const el = blank();
@@ -89,7 +90,7 @@ function face(c, quality = 'low', now) {
 }
 // Search results and sets are drawn again a lot. The pictures that were there stay, so nothing flickers.
 let faces = new Map(), oldFaces = new Map();
-const keptFace = c => { const k = ownKey(c), el = oldFaces.get(k) || h('span', { class: 'kept' }, face(c)); faces.set(k, el); return el; };
+const keptFace = c => { const k = versionKey(c), el = oldFaces.get(k) || h('span', { class: 'kept' }, face(c)); faces.set(k, el); return el; };
 // Draws a part of the page again, with whatever make() gives back. You stay where you were, with a keyboard too.
 function refill(box, make) {
   const all = () => [...box.querySelectorAll('button,a,select,input')], at = all().indexOf(document.activeElement), y = scrollY;
@@ -102,8 +103,9 @@ const byHand = c => c.set_id === 'manual';
 const label = c => c.lang === 'ja' ? (CARDS.get('ja', c.card_id) || {}).en || API.englishHint(c.name) || c.name : c.name;
 const original = c => c.lang === 'ja' && label(c) !== c.name && c.name;
 const setName = c => c.lang === 'ja' && (API.setOf('ja', c.set_id) || {}).name || c.set_name;
-// As it's printed on the card: 4/102, 095/069 or 012/SV-P. English promos have no total on them.
+// As it's printed on the card: 4/102, R/RGB, 095/069 or 012/SV-P. English promos have no total on them.
 function numberOf(c) {
+  const own = API.printed(c); if (own) return own;
   if (c.lang === 'ja' && /^[a-z]+-P$/i.test(c.set_id)) return c.number && `${c.number}/${c.set_id}`;
   return c.number + (c.set_total && /^\d+$/.test(c.number) && !/Promos$/.test(c.set_name) ? '/' + String(c.set_total).padStart(c.number.length, '0') : '');
 }
@@ -185,7 +187,8 @@ const refreshPrices = () => wantPrices(has(S.cards).sort((a, b) => (b.binder_id 
 
 /* ---------- putting cards in ---------- */
 const ownKey = c => c.lang + ':' + c.card_id;
-const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) m.set(ownKey(c), (m.get(ownKey(c)) || 0) + 1); return m; };
+// How many they have of each card, and of each version of it: "en:swsh7-215" and "en:swsh7-215|reverse-holofoil" -> 2
+const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) for (const k of [ownKey(c), versionKey(c)]) m.set(k, (m.get(k) || 0) + 1); return m; };
 // The binder new cards go into: the last one used. Null when there are no binders at all.
 const activeBinder = () => S.binders.find(b => b.id === ui.binder) || S.binders[0] || null;
 function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.moving = ui.slot = null; }
@@ -234,48 +237,50 @@ function paintOwned() { const own = owned(); for (const el of document.querySele
 // On a set's page and in search results: tap every card you want, then add them all in one go.
 // finish: the version being picked. picks: "en:swsh7-215|reverse-holofoil" -> the card, with that finish
 const many = { on: false, finish: '', picks: new Map(), last: null, order: new Map() };
-const pickKey = c => ownKey(c) + '|' + many.finish;
 function stopPicking() { Object.assign(many, { on: false, finish: '', last: null }); many.picks.clear(); }
-const pick = (c, on) => { if (on) many.picks.set(pickKey(c), { ...c, finish: many.finish || null }); else many.picks.delete(pickKey(c)); };
+const pick = (c, on) => { if (on) many.picks.set(versionKey(c), c); else many.picks.delete(versionKey(c)); };
 // The versions these cards come in: [{ key, level, name, n }], the most common first
 function kinds(cards) {
   const m = new Map(); for (const c of cards) for (const v of CARDS.versions(c)) if (v.level < 4) { const k = m.get(v.key) || { key: v.key, level: v.level, name: v.key ? v.name : 'Regular', n: 0 }; k.n++; m.set(v.key, k); }
   return [...m.values()].sort((a, b) => !b.key - !a.key || b.n - a.n);
 }
-// While picking a certain version, only the cards that have it
+// While picking a certain version in search results, only the cards that have it, in that version
 function pickable(cards) {
-  const come = () => cards.filter(c => !many.finish || CARDS.versions(c).some(v => v.key === many.finish)); if (!many.on) return cards;
+  const come = () => many.finish ? cards.filter(c => CARDS.versions(c).some(v => v.key === many.finish)).map(c => GROUPS.slot(c, many.finish)) : cards; if (!many.on) return cards;
   if (!come().length) many.finish = ''; return come();
 }
-// Do they have this card? While picking a certain version, only that version counts.
-function gotten() { const own = owned(), exact = many.on && many.finish ? new Set(has(S.cards).map(versionKey)) : null; return c => exact ? exact.has(pickKey(c)) : own.has(ownKey(c)); }
+// Do they have this one? A regular card counts in any version, unless that version is on the page too. cards: what's on the page
+function gotten(cards) {
+  const kinds = new Map(), here = new Set(cards.map(versionKey)); for (const c of has(S.cards)) kinds.set(ownKey(c), [...kinds.get(ownKey(c)) || [], VERSIONS.clean(c.finish)]);
+  return c => { const mine = kinds.get(ownKey(c)) || [], key = VERSIONS.clean(c.finish); return mine.includes(key) || !key && mine.some(k => !here.has(ownKey(c) + '|' + k)); };
+}
 const pickButton = paint => h('button', { class: 'btn quiet', onclick: () => { if (many.on) stopPicking(); else many.on = true; paint(); } }, many.on ? 'Cancel' : 'Add many');
-// While picking: which version, and all of them at once, minus the ones they have already. cards: the ones on the page
-// now. all: before picking a version.
+// While picking: all of them at once, minus the ones they have already, and in search results which version. cards: the
+// ones on the page now. all: before picking a version.
 function pickTools(cards, all, paint) {
   if (!many.on) return null;
-  const list = kinds(all), got = gotten(), lack = cards.filter(c => !got(c)), some = lack.length > 0 && lack.length < cards.length, those = some ? lack : cards;
-  const every = those.length > 0 && those.every(c => many.picks.has(pickKey(c)));
+  const list = all ? kinds(all) : [], got = gotten(cards), lack = cards.filter(c => !got(c)), some = lack.length > 0 && lack.length < cards.length, those = some ? lack : cards;
+  const every = those.length > 0 && those.every(c => many.picks.has(versionKey(c)));
   return [list.length > 1 && h('select', { 'aria-label': 'Version', onchange: e => { many.finish = e.target.value; many.last = null; paint(); } }, list.map(v => h('option', { value: v.key, selected: v.key === many.finish }, `${v.name} (${v.n.toLocaleString()})`))),
     h('button', { class: 'btn quiet', disabled: !cards.length, onclick: () => { for (const c of every ? cards : those) pick(c, !every); paint(); } }, every ? 'Pick none' : some ? `Pick the ${those.length.toLocaleString()} you don’t have` : `Pick all ${those.length.toLocaleString()}`)];
 }
 // A card you can pick. With a computer, hold Shift to pick everything in between.
 function pickTile(c, cards, caption) {
-  return h('li', { class: 'tile', 'data-pick': pickKey(c) }, h('button', { class: 'open', role: 'checkbox', 'aria-label': `${label(c)}, ${where(c)}`, onclick: e => {
-    const i = cards.indexOf(c), from = e.shiftKey && many.last != null ? many.last : i, on = !many.picks.has(pickKey(c));
+  return h('li', { class: 'tile', 'data-pick': versionKey(c) }, h('button', { class: 'open', role: 'checkbox', 'aria-label': about({ ...c, missing: false }), onclick: e => {
+    const i = cards.indexOf(c), from = e.shiftKey && many.last != null ? many.last : i, on = !many.picks.has(versionKey(c));
     for (let k = Math.min(i, from); k <= Math.max(i, from); k++) pick(cards[k], on);
     many.last = i; paintPicks();
   } }, keptFace(c), h('span', { class: 'tick' }, icon(I.check))), caption);
 }
 // What's picked, in the order it's on the page, whatever order it was tapped in. Versions of a card go together.
 function picked() {
-  const at = c => many.order.get(ownKey(c)) ?? 1e6, nth = c => CARDS.versions(c).findIndex(v => v.key === VERSIONS.clean(c.finish));
+  const at = c => many.order.get(versionKey(c)) ?? many.order.get(ownKey(c) + '|') ?? 1e6, nth = c => CARDS.versions(c).findIndex(v => v.key === VERSIONS.clean(c.finish));
   return [...many.picks.values()].sort((a, b) => at(a) - at(b) || nth(a) - nth(b));
 }
 // The bar at the bottom: where they go, and how many. all: every card on the page
 function pickBar(all) {
   if (!many.on) return null;
-  many.order = new Map(all.map((c, i) => [ownKey(c), i]));
+  many.order = new Map(all.map((c, i) => [versionKey(c), i]));
   return h('div', { class: 'pickbar' }, target(), h('button', { class: 'btn', 'data-picked': true, onclick: () => addCards(picked()) }));
 }
 function paintPicks() {
@@ -746,7 +751,7 @@ function filters(inSet) {
     choice('Set', inSet, [['', 'All sets'], ...[...sets].map(([id, s]) => [id, `${s.name} (${s.n})`])], v => { found.set = v; found.show = 60; paintSearch(); }),
     rarityChoice(found.lang, found.rarity, found.pool, v => { ui.rarity = v; runSearch(); }));
 }
-const caption = c => h('div', { class: 'meta' }, h('b', {}, label(c)), original(c) && h('span', { class: 'small', lang: 'ja' }, c.name), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': ownKey(c) }));
+const caption = c => h('div', { class: 'meta' }, h('b', {}, label(c)), original(c) && h('span', { class: 'small', lang: 'ja' }, c.name), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': c.finish ? versionKey(c) : ownKey(c) }));
 function tile(c) {
   return h('li', { class: 'tile' },
     h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => { remember(); viewCard(c, true); } }, keptFace(c)),
@@ -794,16 +799,14 @@ function logo(s, name = h('b', {}, s.name)) {
 }
 // The code printed on its cards. Japanese ones started having it in 2007.
 const setCode = (lang, s) => lang === 'en' ? s.code : /^(PMCG|neo|VS|web|E\d|ADV|PCG)/.test(s.id) ? '' : s.id;
-const setSize = s => s.cardCount.total || s.cardCount.official || 0;
-const setNote = (lang, s) => [setCode(lang, s), plural(setSize(s), 'card')].filter(Boolean).join(', ');
+const setNote = (lang, s) => [setCode(lang, s), plural(API.sizeOf(s), 'card')].filter(Boolean).join(', ');
 const meter = (n, of, name) => h('div', { class: 'meter', role: 'progressbar', 'aria-label': name, 'aria-valuenow': n, 'aria-valuemin': 0, 'aria-valuemax': of }, h('i', { style: { width: Math.min(100, n / of * 100) + '%' } }));
 let setsText = '', setsY = 0;       // what's typed above the list of sets, and how far down it was
 function setsPage() {
   const lang = ui.lang, list = h('div'), box = h('input', { type: 'search', value: setsText, placeholder: 'Set name or code', 'aria-label': 'Filter by set name or code', autocomplete: 'off', oninput: () => { setsText = box.value; paint(); } });
   const paint = () => {
-    const have = new Map(), seen = new Set();
-    for (const c of has(S.cards)) if (c.lang === lang && !seen.has(ownKey(c))) { seen.add(ownKey(c)); have.set(c.set_id, (have.get(c.set_id) || 0) + 1); }
-    const row = s => { const n = have.get(s.id) || 0, of = setSize(s); return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, logo(s), h('span', { class: 'name' }, s.name), h('span', { class: 'soft' }, n ? [setCode(lang, s), `${n} of ${of}`].filter(Boolean).join(', ') : setNote(lang, s)), n > 0 && meter(n, of, s.name))); };
+    const have = API.countSets(lang, has(S.cards));
+    const row = s => { const n = have.get(s.id) || 0, of = API.sizeOf(s); return h('li', {}, h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, logo(s), h('span', { class: 'name' }, s.name), h('span', { class: 'soft' }, n ? [setCode(lang, s), `${n} of ${of}`].filter(Boolean).join(', ') : setNote(lang, s)), n > 0 && meter(n, of, s.name))); };
     const hit = API.findSets(lang, box.value), mine = hit.filter(s => have.has(s.id)), rest = hit.filter(s => !have.has(s.id));
     list.replaceChildren(...[mine.length && h('section', {}, h('h2', {}, 'Sets you’ve started'), h('ul', { class: 'setlist' }, mine.map(row))), rest.length && h('section', { class: mine.length ? 'section' : '' }, mine.length > 0 && h('h2', {}, 'All other sets'), h('ul', { class: 'setlist' }, rest.map(row))), !hit.length && h('p', {}, `No ${JAPANESE ? lang === 'ja' ? 'Japanese ' : 'English ' : ''}set has that name.`)].filter(Boolean));
   };
@@ -811,28 +814,33 @@ function setsPage() {
   API.freshSets(lang).then(isNew => { if (isNew && list.isConnected) paint(); }, () => {});
 }
 let setFilter = 'all', paintSet = null;       // paintSet draws the open set again
+// The parts of a set to pick from: the main set, secret rares, reverse holos and so on (see js/groups.js)
+const groupChoice = (groups, value, go) => groups.length > 1 && choice('Part of the set', value, [['', 'Every card'], ...groups.map(g => [g.id, `${g.name} (${g.slots.length.toLocaleString()})`])], go);
 async function setPage(lang, id) {
   const hold = h('p', { class: 'soft' }, 'Loading set…'), up = back('#/sets', 'All sets'); main.replaceChildren(up, hold); if (ui.lang !== lang) speak(lang);
   try { await CARDS.load(lang); if (!API.setOf(lang, id)) await API.freshSets(lang); }
   catch { if (hold.isConnected) hold.replaceWith(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.'), h('button', { class: 'btn', onclick: () => setPage(lang, id) }, 'Try again')); return; }
   if (!hold.isConnected) return;
-  const s = API.setOf(lang, id), body = h('div'); let rarity = '';
+  const s = API.setOf(lang, id), body = h('div'); let rarity = '', group = '';
   if (!s) return hold.replaceWith(h('p', {}, 'That set isn’t in the card database.'));
-  const inside = API.subsets(lang, s), date = s.date && new Date(s.date + 'T12:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const date = s.date && new Date(s.date + 'T12:00').toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }), known = CARDS.inSet(lang, id).length, short = known && s.cardCount.total - known;
   paintSet = () => {
-    const all = CARDS.inSet(lang, id), own = owned(), got = gotten();
-    const n = all.filter(c => own.has(ownKey(c))).length, of = all.length, some = all.filter(c => !rarity || SEARCH.hasRarity(lang, rarity, c)), here = pickable(some), cards = here.filter(c => setFilter === 'all' || got(c) === (setFilter === 'have'));
-    const name = c => `${c.number} ${label(c)}`.trim();
+    // Without a choice it's every card once, in its groups. Other versions, like the reverse holos, are there to choose.
+    const groups = GROUPS.of(lang, id), one = groups.find(g => g.id === group), shown = one ? [one] : groups.filter(g => !g.versions), all = shown.flatMap(g => g.slots), got = gotten(all);
+    if (rarity && !all.some(c => SEARCH.hasRarity(lang, rarity, c))) rarity = '';
+    const n = API.countSets(lang, has(S.cards)).get(id) || 0, of = groups.length ? API.sizeOf(s) : 0, fits = c => (!rarity || SEARCH.hasRarity(lang, rarity, c)) && (setFilter === 'all' || got(c) === (setFilter === 'have'));
+    const parts = shown.map(g => ({ name: g.name, slots: g.slots, cards: g.slots.filter(fits) })).filter(g => g.cards.length), cards = parts.flatMap(g => g.cards);
+    const name = c => [API.printed(c) || c.number, label(c)].filter(Boolean).join(' '), kind = c => c.finish && h('span', { class: 'soft' }, versionOf(c).name);
+    const drawn = c => many.on ? pickTile(c, cards, h('p', { class: 'small' }, name(c), kind(c), h('span', { class: 'have', 'data-own': c.finish ? versionKey(c) : ownKey(c) })))
+      : h('li', { class: 'tile' + (got(c) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${about({ ...c, missing: false })}, ${got(c) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, keptFace(c)), h('p', { class: 'small' }, name(c), kind(c)));
     refill(body, () => [h('div', { class: 'set-head' }, logo(s, ''), h('div', {}, h('h1', {}, s.name), h('p', { class: 'soft' }, [s.ja !== s.name && s.ja, setCode(lang, s), date].filter(Boolean).join(', ')),
-      of ? h('div', { class: 'progress' }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name))
-        : h('p', { class: 'progress' }, 'There’s no list of the cards in this set yet. You can still add yours by hand.'),
-      inside.length > 0 && h('p', { class: 'progress' }, 'Comes with ', inside.map((x, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(x.id)}` }, x.name)])))),
-      h('div', { class: 'toolbar picking' }, of ? [pickButton(paintSet), pickTools(cards, some, paintSet), !many.on && h('a', { class: 'btn quiet', href: `#/new/${lang}/${encodeURIComponent(id)}` }, 'Make a binder of this set')] : h('button', { class: 'btn', onclick: () => addByHand(s.name) }, 'Add a card yourself')),
+      of ? h('div', { class: 'progress' }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name), short > 0 && h('p', { class: 'soft small' }, `${short} of this set’s ${s.cardCount.total} cards aren’t in our card list yet.`))
+        : h('p', { class: 'progress' }, 'There’s no list of the cards in this set yet. You can still add yours by hand.'))),
+      h('div', { class: 'toolbar picking' }, of ? [pickButton(paintSet), pickTools(cards, null, paintSet), !many.on && h('a', { class: 'btn quiet', href: `#/new/${lang}/${encodeURIComponent(id)}` }, 'Make a binder of this set')] : h('button', { class: 'btn', onclick: () => addByHand(s.name) }, 'Add a card yourself')),
       of > 0 && h('div', { class: 'toolbar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['have', 'Have'], ['need', 'Missing']].map(([k, t]) => h('button', { 'aria-pressed': String(setFilter === k), onclick: () => { setFilter = k; paintSet(); } }, t))),
-        rarityChoice(lang, rarity, all, v => { rarity = v; paintSet(); })),
-      cards.length > 0 && h('ul', { class: 'grid dense' }, cards.map(c => many.on ? pickTile(c, cards, h('p', { class: 'small' }, name(c), h('span', { class: 'have', 'data-own': ownKey(c) })))
-        : h('li', { class: 'tile' + (own.has(ownKey(c)) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${name(c)}, ${own.has(ownKey(c)) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, keptFace(c)), h('p', { class: 'small' }, name(c))))),
-      of > 0 && !cards.length && h('p', {}, rarity ? 'No cards like that here.' : setFilter === 'need' ? 'Nothing missing. You finished this set!' : 'You don’t have any cards from this set yet.'),
+        h('div', { class: 'pair' }, groupChoice(groups, group, v => { group = v; paintSet(); }), rarityChoice(lang, rarity, all, v => { rarity = v; paintSet(); }))),
+      ...parts.map(g => h('section', { class: 'part' }, groups.length > 1 && h('h2', {}, g.name, h('span', {}, `${g.slots.filter(got).length} of ${g.slots.length}`)), h('ul', { class: 'grid dense' }, g.cards.map(drawn)))),
+      of > 0 && !cards.length && h('p', {}, rarity ? 'No cards like that here.' : setFilter === 'need' ? one ? 'Nothing missing here. You have them all!' : 'Nothing missing. You finished this set!' : `You don’t have any ${one ? 'of these' : 'cards from this set'} yet.`),
       of > 0 && pickBar(all)]);
     paintOwned(); paintPicks();
   };

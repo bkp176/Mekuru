@@ -11,18 +11,20 @@
   // No number means one more than the last. Name, rarity and versions say where to look in the lists of those, in base 36.
   // The picture is = if TCGdex has one. Otherwise swsh7:215 is the English card that has the same picture, and :216 is
   // from the same set as the one before.
+  // A card is known by its card_id. Its number is only text: 4, TG01, R/RGB, or nothing at all. order is its place in the set.
   function read(lang) {
     const [, from, setList] = FILE[lang], { folders, rarities, versions, names, sets } = window[from], known = new Map(window[setList].map(s => [s.id, s]));
     const words = names.split('\n').map(n => n.split('|')), at = s => parseInt(s, 36), list = { folders, versions, byId: new Map(), bySet: new Map(), all: null };
     for (const [id, line] of Object.entries(sets)) {
-      const s = known.get(id), cards = []; let no = '', other = '';
+      const s = known.get(id), cards = [], printed = s.printed || {}; let no = '', other = '';
       for (const row of line ? line.split(';') : []) {
         const [number, name, rarity, picture, version] = row.split(','), [first, second] = words[at(name)], [twinSet, twinNo] = picture.split(':');
         no = number || next(no); if (twinNo && twinSet) other = twinSet;
+        const [, own, of] = (printed[no] || '').match(/^(\d+)\/(\d+)$/) || [];       // a reprint with the number it had in another set, like 4/102
         cards.push({
           card_id: `${id}-${no}`, lang, name: first || second, en: second ?? first, rarity: rarities[at(rarity)], version: at(version),
-          number: no.startsWith('jp') ? '' : decodeURIComponent(no),       // jp: it has no number on the card, only in the official database
-          set_id: id, set_name: s.ja || s.name, set_total: s.cardCount.official || null,
+          number: own || printed[no] || (no.startsWith('jp') ? '' : decodeURIComponent(no)),       // jp: it has no number on the card, only in the official database
+          order: cards.length, set_id: id, set_name: s.ja || s.name, set_total: of ? Number(of) : printed[no] ? null : s.cardCount.official || null,
           image: picture === '=' ? `${IMG}${lang}/${folders[id]}/${id}/${no}` : null, twin: twinNo ? `${other}-${twinNo}` : null,
         });
       }
@@ -42,7 +44,7 @@
   // Cards that came out after the lists were made. Returns how many we didn't have.
   function add(lang, cards) {
     const { byId, bySet } = lists[lang], more = cards.filter(c => !byId.has(c.card_id)); if (more.length) lists[lang].all = null;
-    for (const c of more) { byId.set(c.card_id, c); bySet.has(c.set_id) ? bySet.get(c.set_id).push(c) : bySet.set(c.set_id, [c]); }
+    for (const c of more) { if (!bySet.has(c.set_id)) bySet.set(c.set_id, []); const set = bySet.get(c.set_id); c.order = set.length; set.push(c); byId.set(c.card_id, c); }
     return more.length;
   }
 

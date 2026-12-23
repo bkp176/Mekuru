@@ -23,13 +23,15 @@
   }
 
   /* ---------- sets ---------- */
-  // Newest first. They come with the site (js/sets.js and js/sets-ja.js).
-  const lists = { en: window.SETS || [], ja: window.SETS_JA || [] }, known = {};
+  // Newest first. They come with the site (js/sets.js and js/sets-ja.js). A hidden one is only there so it doesn't come
+  // back as a new set.
+  const files = { en: window.SETS || [], ja: window.SETS_JA || [] }, known = {};
+  const lists = { en: files.en.filter(s => !s.hidden), ja: files.ja.filter(s => !s.hidden) };
   const sets = lang => lists[lang];
   const setOf = (lang, id) => { if (!known[lang] || known[lang].from !== lists[lang]) known[lang] = { from: lists[lang], map: new Map(lists[lang].map(s => [s.id, s])) }; return known[lang].map.get(id); };
   // TCGdex's English list also holds TCG Pocket, the phone game (set codes A1, B2a, P-A). Those aren't real cards. Its
   // Japanese list has Chinese sets in it, and a few sets twice.
-  const isReal = (lang, id) => !(lang === 'en' ? /^([A-Z]\d+[a-z]?|P-[A-Z])$/ : /^CS|\+$/).test(id);
+  const isReal = (lang, id) => !(lang === 'en' ? /^([A-Z]\d+[a-z]?|P-[A-Z])$/ : /^CS|\+$/).test(id) && !files[lang].some(s => s.hidden && s.id === id);
   // Other things people call a set
   const ALSO = { en: { cel25: '25th anniversary', cel25cc: '25th anniversary', '2021swsh': '25th anniversary', '30th': 'anniversary', '30th-c': 'anniversary' }, ja: { S8a: '25th', 'S8a-P': '25th', M6a: 'anniversary', CP6: '20th' } };
   const nicknames = (lang, id) => ALSO[lang][id] || '';
@@ -40,7 +42,24 @@
   }
   // Smaller sets that come inside another one, like a Trainer Gallery or a Shiny Vault
   const isSubset = s => /(gallery|vault|collection)$/i.test(s.name);
-  const subsets = (lang, set) => lists[lang].filter(s => isSubset(s) && (s.name.startsWith(set.name + ' ') && s.id.slice(0, 2) === set.id.slice(0, 2) || s.id.startsWith(set.id + '-')));
+  const subsets = (lang, set) => (set.parts || []).filter(p => p.kind === 'subset').map(p => setOf(lang, p.set)).filter(Boolean);
+  // How many cards complete a set, with the ones from other sets that belong to it
+  const sizeOf = s => s.size || s.cardCount.total || s.cardCount.official || 0;
+  // How many different cards of each set are among these: set ID -> number. Counts the same cards as sizeOf does.
+  function countSets(lang, cards) {
+    const mine = new Map(), out = new Map();
+    for (const c of cards) if (c.lang === lang) { if (!mine.has(c.set_id)) mine.set(c.set_id, new Set()); mine.get(c.set_id).add(noOf(c)); }
+    for (const s of lists[lang]) {
+      const count = (set, fits) => [...mine.get(set) || []].filter(fits).length;
+      const n = (s.parts || []).reduce((n, p) => n + (p.kind === 'promo' ? 0 : count(p.set, no => !p.cards || p.cards.includes(no))), count(s.id, no => !(s.alternates || []).includes(no)));
+      if (n || mine.has(s.id)) out.set(s.id, n);
+    }
+    return out;
+  }
+  // A card's number in the card data, which is also the end of its ID
+  const noOf = c => c.card_id.slice(c.set_id.length + 1);
+  // The number that's really on a card, when the card data has another one: 4/102 or R/RGB
+  const printed = c => ((setOf(c.lang, c.set_id) || {}).printed || {})[noOf(c)] || '';
   const readable = text => { try { return decodeURIComponent(text); } catch { return text; } };       // one Unown is numbered "?"
 
   // Looks for sets and cards that came out since our lists were made, once per visit. Promo sets keep growing, so the
@@ -54,8 +73,9 @@
     for (const s of found) {
       let set = setOf(lang, s.id); if (set) set.cardCount = s.cardCount;
       else more.push(set = { id: s.id, name: s.name, ...lang === 'ja' && { ja: s.name }, code: s.abbreviation && s.abbreviation.official, logo: s.logo && s.logo + '.webp', date: s.releaseDate, cardCount: s.cardCount });
-      count += CARDS.add(lang, (s.cards || []).map(c => ({ card_id: c.id, lang, name: c.name, en: lang === 'ja' ? englishHint(c.name) : c.name, rarity: '', version: -1, number: readable(c.localId),
+      const extra = CARDS.add(lang, (s.cards || []).map(c => ({ card_id: c.id, lang, name: c.name, en: lang === 'ja' ? englishHint(c.name) : c.name, rarity: '', version: -1, number: readable(c.localId),
         set_id: s.id, set_name: set.ja || set.name, set_total: set.cardCount.official || null, image: c.image || null, twin: null })));
+      count += extra; if (set.size) set.size += extra;
     }
     if (more.length) lists[lang] = [...more, ...ours];
     return more.length + count > 0;
@@ -140,5 +160,5 @@
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);
 
-  window.API = { sets, setOf, findSets, isSubset, subsets, nicknames, freshSets, details, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
+  window.API = { sets, setOf, findSets, isSubset, subsets, sizeOf, countSets, noOf, printed, nicknames, freshSets, details, dollarsPerEuro, pictures, hasPicture, isStandIn, englishHint, fold, foldJa, isJapanese, species };
 })();

@@ -1,0 +1,288 @@
+{
+  "about": [
+    "Written by hand, and read by scripts/build_english.py and scripts/build_japanese.py every time they run, so a new import never undoes it.",
+    "Set ID -> what to change. The IDs are the ones in js/sets.js.",
+    "cards:    fixes for cards the source has. Card number in the source -> number as it's printed, rarity, name, or order (its place after the numbered cards).",
+    "rarity:   the same, for every card of the set.",
+    "add:      cards the source doesn't have. They get an ID like sm1-101a. Once the source has one, its own version is used.",
+    "parts:    cards from other sets that belong to this one. kind is subset, energy or promo. Promos don't count toward completing the set.",
+    "hide:     leaves the set out, and says why.",
+    "expected: how many cards each group should have, from the lists in sources. scripts/check_sets.py compares.",
+    "Only put in what you can see on a real card list, and say which one. Leave out what you don't know."
+  ],
+  "en": {
+    "30th": {
+      "checked": "2026-12-23",
+      "sources": [
+        "https://tcgwatchtower.com/pokemon/sets/mega-evolution/30th-celebration/master-set",
+        "https://billsarchive.com/30th-celebration-promos.html",
+        "https://pokecottage.com/30th-celebration-master-set-guide",
+        "https://seller.tcgplayer.com/blog/30th-celebration-quick-facts"
+      ],
+      "cards": {
+        "R": { "number": "R/RGB", "order": 1 },
+        "G": { "number": "G/RGB", "order": 2 },
+        "B": { "number": "B/RGB", "order": 3 }
+      },
+      "parts": [
+        { "kind": "subset", "name": "Classic Collection", "set": "30th-c" },
+        { "kind": "energy", "name": "Basic Energy", "set": "mee", "cards": "009-016" },
+        { "kind": "promo", "name": "Promos", "set": "mep", "cards": "094-110" }
+      ],
+      "expected": { "main": 128, "secret": 30, "rgb": 3, "30th-c": 30, "mee": 8, "mep": 17 }
+    },
+    "30th-c": {
+      "checked": "2026-12-23",
+      "sources": [
+        "https://www.cardrake.com/expansions/cel30c",
+        "https://www.pokellector.com/30th-Celebration-Classic-Collection-Expansion/?list_display=list",
+        "https://github.com/PokemonTCG/pokemon-tcg-data (set me55c)"
+      ],
+      "rarity": "Classic Collection",
+      "cards": {
+        "001": { "number": "4/102" },
+        "002": { "number": "5/109" },
+        "003": { "number": "11/113" },
+        "004": { "number": "11/101" },
+        "005": { "number": "18/132" },
+        "006": { "number": "19/109" },
+        "007": { "number": "25/111" },
+        "008": { "number": "33/181" },
+        "009": { "number": "41/122" },
+        "010": { "number": "43/146" },
+        "011": { "number": "47/127" },
+        "012": { "number": "50/185" },
+        "013": { "number": "57/111" },
+        "014": { "number": "58/102" },
+        "015": { "number": "69/132" },
+        "016": { "number": "85/124" },
+        "017": { "number": "89/149" },
+        "018": { "number": "94/102" },
+        "019": { "number": "99/102" },
+        "020": { "number": "100/102" },
+        "021": { "number": "101/101" },
+        "022": { "number": "106/106" },
+        "023": { "number": "106/160" },
+        "024": { "number": "106/105" },
+        "025": { "number": "108/115" },
+        "026": { "number": "114/264" },
+        "027": { "number": "123/172" },
+        "028": { "number": "138/202" },
+        "029": { "number": "149/147" },
+        "030": { "number": "203/193" }
+      }
+    },
+    "cel25cc": {
+      "checked": "2026-12-23",
+      "sources": [
+        "https://github.com/PokemonTCG/pokemon-tcg-data (set cel25c), with the total of the set each card was first printed in"
+      ],
+      "cards": {
+        "CC001": { "number": "2/102" },
+        "CC002": { "number": "4/102" },
+        "CC003": { "number": "15/102" },
+        "CC004": { "number": "73/102" },
+        "CC005": { "number": "8/82" },
+        "CC006": { "number": "15/82" },
+        "CC007": { "number": "15/132" },
+        "CC008": { "number": "24" },
+        "CC009": { "number": "20/111" },
+        "CC010": { "number": "66/64" },
+        "CC011": { "number": "9/95" },
+        "CC012": { "number": "86/109" },
+        "CC013": { "number": "88/92" },
+        "CC014": { "number": "93/101" },
+        "CC015": { "number": "17/17" },
+        "CC016": { "number": "15/106" },
+        "CC017": { "number": "109/111" },
+        "CC018": { "number": "145/147" },
+        "CC019": { "number": "107/123" },
+        "CC020": { "number": "113/114" },
+        "CC021": { "number": "114/114" },
+        "CC022": { "number": "54/99" },
+        "CC023": { "number": "97/146" },
+        "CC024": { "number": "76/108" },
+        "CC025": { "number": "60/145" }
+      }
+    },
+    "sm12": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "143a", "name": "Togepi & Cleffa & Igglybuff GX", "rarity": "Ultra Rare" }
+      ]
+    },
+    "sm11": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "79a", "name": "Jirachi GX", "rarity": "Ultra Rare" },
+        { "number": "191a", "name": "Cherish Ball", "rarity": "Uncommon" },
+        { "number": "206a", "name": "Reset Stamp", "rarity": "Uncommon" }
+      ]
+    },
+    "sm10": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "182a", "name": "Pokégear 3.0", "rarity": "Uncommon" },
+        { "number": "182b", "name": "Pokégear 3.0", "rarity": "Uncommon" },
+        { "number": "189a", "name": "Welder", "rarity": "Uncommon" }
+      ]
+    },
+    "sm9": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "152a", "name": "Pokémon Communication", "rarity": "Uncommon" },
+        { "number": "152b", "name": "Pokémon Communication", "rarity": "Uncommon" }
+      ]
+    },
+    "sm8": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "172a", "name": "Electropower", "rarity": "Uncommon" },
+        { "number": "187a", "name": "Net Ball", "rarity": "Uncommon" },
+        { "number": "188a", "name": "Professor Elm’s Lecture", "rarity": "Uncommon" },
+        { "number": "189a", "name": "Sightseer", "rarity": "Uncommon" }
+      ]
+    },
+    "sm7.5": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "40a", "name": "Altaria", "rarity": "Rare" },
+        { "number": "60a", "name": "Fiery Flint", "rarity": "Uncommon" }
+      ]
+    },
+    "sm7": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "10a", "name": "Sceptile", "rarity": "Holo Rare" },
+        { "number": "123a", "name": "Acro Bike", "rarity": "Uncommon" },
+        { "number": "148a", "name": "Tate & Liza", "rarity": "Uncommon" },
+        { "number": "177a", "name": "Rayquaza GX", "rarity": "Ultra Rare" }
+      ]
+    },
+    "sm6": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "2a", "name": "Alolan Exeggutor", "rarity": "Rare" },
+        { "number": "102a", "name": "Beast Ring", "rarity": "Rare" },
+        { "number": "112a", "name": "Metal Frying Pan", "rarity": "Uncommon" },
+        { "number": "113a", "name": "Mysterious Treasure", "rarity": "Uncommon" }
+      ]
+    },
+    "sm5": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "119a", "name": "Cynthia", "rarity": "Uncommon" },
+        { "number": "122a", "name": "Escape Board", "rarity": "Uncommon" },
+        { "number": "125a", "name": "Lillie", "rarity": "Uncommon" },
+        { "number": "135a", "name": "Volkner", "rarity": "Uncommon" },
+        { "number": "153a", "name": "Lusamine", "rarity": "Ultra Rare" }
+      ]
+    },
+    "sm4": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "84a", "name": "Regigigas", "rarity": "Rare" }
+      ]
+    },
+    "sm3.5": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "10a", "name": "Entei GX", "rarity": "Rare" },
+        { "number": "68a", "name": "Ultra Ball", "rarity": "Uncommon" },
+        { "number": "77a", "name": "Zoroark GX", "rarity": "Ultra Rare" }
+      ]
+    },
+    "sm3": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "18a", "name": "Charmander", "rarity": "Common" },
+        { "number": "39a", "name": "Tapu Fini GX", "rarity": "Rare" },
+        { "number": "88a", "name": "Darkrai GX", "rarity": "Ultra Rare" },
+        { "number": "92a", "name": "Kirlia", "rarity": "Uncommon" },
+        { "number": "105a", "name": "Porygon-Z", "rarity": "Rare" },
+        { "number": "112a", "name": "Acerola", "rarity": "Uncommon" },
+        { "number": "115a", "name": "Guzma", "rarity": "Uncommon" },
+        { "number": "116a", "name": "Kiawe", "rarity": "Rare" }
+      ]
+    },
+    "sm2": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "19a", "name": "Alolan Sandshrew", "rarity": "Common" },
+        { "number": "21a", "name": "Alolan Vulpix", "rarity": "Common" },
+        { "number": "51a", "name": "Garbodor", "rarity": "Rare" },
+        { "number": "60a", "name": "Tapu Lele GX", "rarity": "Ultra Rare" },
+        { "number": "92a", "name": "Sylveon GX", "rarity": "Rare" },
+        { "number": "121a", "name": "Choice Band", "rarity": "Uncommon" },
+        { "number": "124a", "name": "Enhanced Hammer", "rarity": "Rare" },
+        { "number": "125a", "name": "Field Blower", "rarity": "Uncommon" },
+        { "number": "128a", "name": "Max Potion", "rarity": "Uncommon" },
+        { "number": "130a", "name": "Rescue Stretcher", "rarity": "Rare" },
+        { "number": "157a", "name": "Metagross GX", "rarity": "Ultra Rare" }
+      ]
+    },
+    "sm1": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "101a", "name": "Eevee", "rarity": "Common" }
+      ]
+    },
+    "smp": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/PokemonTCG/pokemon-tcg-data", "https://bulbapedia.bulbagarden.net/wiki/Yellow_A_Alternate_cards_(TCG)"],
+      "add": [
+        { "number": "SM30a", "name": "Tapu Koko", "rarity": "Promo" },
+        { "number": "SM103a", "name": "Lunala GX", "rarity": "Promo" },
+        { "number": "SM104a", "name": "Solgaleo GX", "rarity": "Promo" }
+      ]
+    },
+    "tk-sm-l": {
+      "checked": "2026-12-23",
+      "sources": ["https://cardmavin.com/pokemon/sun-moon/sun-moon-trainer-kit-lycanroc-and-alolan-raichu", "https://bulbapedia.bulbagarden.net/wiki/Sun_&_Moon_Trainer_Kit:_Lycanroc_&_Alolan_Raichu_(TCG)"],
+      "add": [
+        { "number": "2", "name": "Fighting Energy" },
+        { "number": "3", "name": "Fighting Energy" },
+        { "number": "6", "name": "Fighting Energy" },
+        { "number": "7", "name": "Fighting Energy" },
+        { "number": "8", "name": "Fighting Energy" },
+        { "number": "9", "name": "Fighting Energy" },
+        { "number": "10", "name": "Fighting Energy" },
+        { "number": "17", "name": "Fighting Energy" },
+        { "number": "20", "name": "Fighting Energy" },
+        { "number": "24", "name": "Fighting Energy" },
+        { "number": "26", "name": "Fighting Energy" },
+        { "number": "28", "name": "Fighting Energy" }
+      ],
+      "expected": { "main": 30 }
+    },
+    "rc": {
+      "checked": "2026-12-23",
+      "hide": "An empty entry in the source. Its 25 cards are in Legendary Treasures (bw11), numbered RC1 to RC25."
+    }
+  },
+  "ja": {
+    "M6a": {
+      "checked": "2026-12-23",
+      "sources": ["https://github.com/tcgdex/cards-database (data-asia, set M6a)"],
+      "cards": {
+        "R": { "order": 1 },
+        "G": { "order": 2 },
+        "B": { "order": 3 }
+      }
+    }
+  }
+}

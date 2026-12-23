@@ -323,10 +323,17 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .toolbar{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0;align-items:center}
 .toolbar input{max-width:360px;flex:1 1 200px}
 .toolbar select{width:auto;min-width:0;max-width:300px;flex:0 1 auto;text-overflow:ellipsis}
+.pair{display:flex;gap:10px;flex:1 1 280px;min-width:0;max-width:520px}
+.pair select{flex:1 1 0;max-width:none}
 .dense p{margin-top:5px}
 .dense .have{display:block}
 .progress{max-width:420px;margin-top:8px}
 .section{margin-top:34px}
+.part{margin-top:34px}
+.toolbar+.part{margin-top:22px}
+.part h2{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.part h2 span{flex:none;font-size:1rem;font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
+.dense .soft{display:block}
 .set-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px 32px;margin-top:6px}
 .set-head .logo{padding:0}
 .set-head .logo img{max-width:240px;max-height:104px}

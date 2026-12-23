@@ -5,6 +5,7 @@ import json
 import pathlib
 import re
 import subprocess
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
@@ -28,6 +29,91 @@ def ask(path):
         except (OSError, http.client.HTTPException) as error:         # including an answer that stopped halfway
             problem = error
     raise problem
+
+
+# ---------- corrections made by hand ----------
+def overrides(language):
+    """overrides.json: set ID -> what to change. The top of that file says how it works."""
+    return json.loads((HERE / 'overrides.json').read_text(encoding='utf-8'))[language]
+
+
+def correct(set_id, rows, fixes, name='name'):
+    """Puts the corrections for one set into its cards, in place, and adds the ones the source doesn't have.
+    rows need a no: their number in the source, which is also in their ID. Returns the added cards the source has by now."""
+    fix, there = fixes.get(set_id, {}), {row['no'] for row in rows}
+    for no in fix.get('cards', {}):
+        if no not in there:
+            raise SystemExit(f'scripts/overrides.json corrects {set_id}-{no}, but there is no such card.')
+    for row in rows:
+        one = fix.get('cards', {}).get(row['no'], {})
+        row['rarity'] = one.get('rarity') or fix.get('rarity') or row['rarity']
+        row[name] = one.get('name') or row[name]
+    new = [card for card in fix.get('add', []) if card['number'] not in there]
+    empty = {'en': None, 'picture': False, 'versions': '', 'cat': None, 'artist': None, 'dex': None, 'hp': None, 'stage': None, 'retreat': None, 'attacks': []}
+    rows += [{**empty, 'no': card['number'], name: card['name'], 'rarity': card.get('rarity', ''), 'added': True} for card in new]
+    return [f"{set_id}-{card['number']}" for card in fix.get('add', []) if card['number'] in there]
+
+
+def natural(text):
+    """Puts 2 before 10, and numbers with letters in front, like TG01, after plain ones."""
+    letters, digits, rest = re.fullmatch(r'(\D*)(\d*)(.*)', urllib.parse.unquote(text)).groups()
+    return (letters != '', not letters.isalpha(), letters, int(digits or 0), rest)
+
+
+def place(no, fix):
+    """What to sort a set's cards by, before their number. A number is only text, so overrides.json can give a card a place
+    of its own: after the numbered cards, and before the ones with letters."""
+    order = fix.get('cards', {}).get(no, {}).get('order')
+    return (1, order) if order is not None else (0 if no[:1].isdigit() else 2, 0)
+
+
+def alternates(numbers):
+    """The ones like 101a, when there's a 101 too. Those are reprints from later on, with a yellow A next to the number."""
+    return [n for n in numbers if re.fullmatch(r'[A-Z]*\d+[a-z]', n) and n[:-1] in numbers]
+
+
+def parts_of(s, sets, fix):
+    """The cards from other sets that belong to this one: what overrides.json says, or else the smaller sets that come
+    inside it, like a Trainer Gallery or a Shiny Vault. sets: set ID -> { name, numbers, total }"""
+    if 'parts' not in fix:
+        inside = [i for i, x in sets.items() if re.search(r'(gallery|vault|collection)$', x['name'], re.I)
+                  and (x['name'].startswith(sets[s]['name'] + ' ') and i[:2] == s[:2] or i.startswith(s + '-'))]
+        return [{'kind': 'subset', 'name': sets[i]['name'].removeprefix(sets[s]['name'] + ' '), 'set': i, 'n': len(sets[i]['numbers'])} for i in inside]
+    out = []
+    for part in fix['parts']:
+        numbers, chosen = sets[part['set']]['numbers'], None
+        if 'cards' in part:
+            first, last = map(int, part['cards'].split('-'))
+            chosen = [n for n in numbers if n.isdigit() and first <= int(n) <= last]
+        out.append({'kind': part['kind'], 'name': part['name'], 'set': part['set'], **({'cards': chosen} if chosen else {}), 'n': len(chosen or numbers)})
+    return out
+
+
+def set_extras(s, sets, fix):
+    """What js/sets.js and js/sets-ja.js say about a set on top of the usual:
+        parts       cards from other sets that belong to it
+        alternates  numbers of the reprints from later on. They don't count toward completing it, and neither do promos.
+        printed     numbers that are different on the card itself
+        size        how many cards complete it, when that isn't the source's total"""
+    numbers, parts = sets[s]['numbers'], parts_of(s, sets, fix)
+    size = len(numbers) - len(alternates(numbers)) + sum(part['n'] for part in parts if part['kind'] != 'promo')
+    extras = {'parts': parts, 'alternates': alternates(numbers), 'printed': {no: one['number'] for no, one in fix.get('cards', {}).items() if 'number' in one},
+              'size': size if size != sets[s]['total'] else None}
+    return {k: v for k, v in extras.items() if v}
+
+
+def read_list(language):
+    """The lists these scripts made, the way js/cards.js reads them: (sets, set ID -> [(number, name, rarity)])"""
+    end = {'en': ('sets.js', 'cards-en.js'), 'ja': ('sets-ja.js', 'cards-ja.js')}[language]
+    sets, data = (json.loads((JS / file).read_text(encoding='utf-8').split(' = ', 1)[1].rstrip().rstrip(';')) for file in end)
+    names, out = data['names'].split('\n'), {}
+    for set_id, line in data['sets'].items():
+        out[set_id], last = [], ''
+        for card in line.split(';') if line else []:
+            number, name, rarity, *_ = card.split(',')
+            last = number or next_number(last)
+            out[set_id].append((last, names[int(name, 36)], data['rarities'][int(rarity, 36)]))
+    return sets, out
 
 
 def without_level(name):

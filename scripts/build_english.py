@@ -15,6 +15,9 @@ the same art.
 A set's logo is the drawn one in logos/en if there is one (see scripts/logos/draw.py), or else TCGdex's, or else the
 one from pokemon-tcg-data.
 
+What TCGdex has wrong or doesn't have at all is in scripts/overrides.json. That's written by hand, and used every time.
+To see what's still missing, run scripts/check_sets.py afterwards.
+
 Run it again now and then, for example when a new set comes out:
 
     python scripts/build_english.py
@@ -38,7 +41,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import sources
-from common import CACHE, ROOT, ask, download, folders, save, save_cards, version_words, without_level
+from common import CACHE, ROOT, ask, correct, download, folders, natural, overrides, place, save, save_cards, set_extras, version_words, without_level
 from links import dead_links
 
 SCRIPT = 'build_english.py'
@@ -50,8 +53,8 @@ DIGITAL = re.compile(r'([A-Z]\d+[a-z]?|P-[A-Z])')
 SAME_SET = {'30th-c': 'me55c', 'exu': 'ex10', 'sv10.5b': 'zsv10pt5', 'sv10.5w': 'rsv10pt5'}
 # These reprints are numbered differently in the two places, so only the name can match them.
 BY_NAME = {'cel25cc', '30th-c'}
-# Sets without a logo that belong to one that has one: promos, basic energy, McDonald's and the Radiant Collection
-SAME_LOGO = {'mep': 'svp', 'mee': 'me01', 'sve': 'sv01', '2023sv': '2021swsh', '2024sv': '2021swsh', 'rc': 'bw11'}
+# Sets without a logo that belong to one that has one: promos, basic energy and McDonald's
+SAME_LOGO = {'mep': 'svp', 'mee': 'me01', 'sve': 'sv01', '2023sv': '2021swsh', '2024sv': '2021swsh'}
 # One picture host never says a picture is missing. It sends the back of a card, so this shows what that looks like.
 NO_SUCH_CARD = 'https://images.scrydex.com/pokemon/no-such-card/small'
 # A connection that failed or was cut off halfway.
@@ -140,17 +143,11 @@ def large(link):
     return re.sub(r'/small$', '/large', re.sub(r'\.png$', '_hires.png', link))
 
 
-def set_line(s, logo):
-    """The same as in TCGdex's list of sets, plus the code printed on the cards and the day it came out."""
+def set_line(s, logo, extras):
+    """The same as in TCGdex's list of sets, plus the code printed on the cards, the day it came out, and set_extras()."""
     row = {'id': s['id'], 'name': s['name'], 'code': (s.get('abbreviation') or {}).get('official'), 'logo': logo, 'date': s.get('releaseDate'),
-           'cardCount': {k: s['cardCount'][k] for k in ('official', 'total')}}
+           'cardCount': {k: s['cardCount'][k] for k in ('official', 'total')}, **extras}
     return json.dumps({k: v for k, v in row.items() if v}, separators=(',', ':'), ensure_ascii=False)
-
-
-def natural(text):
-    """Puts 2 before 10, and numbers with letters in front, like TG01, after plain ones."""
-    letters, digits, rest = re.fullmatch(r'(\D*)(\d*)(.*)', urllib.parse.unquote(text)).groups()
-    return (letters != '', not letters.isalpha(), letters, int(digits or 0), rest)
 
 
 def day(date):
@@ -229,10 +226,16 @@ def main():
     listed = ask('/en/sets?sort:field=releaseDate&sort:order=DESC')
     sets = list(pool.map(ask, [f"/en/sets/{urllib.parse.quote(s['id'])}" for s in listed if not DIGITAL.fullmatch(s['id'])]))
     their_sets = their_sets.result()
+    fixes, known = overrides('en'), []
+    hidden = [s['id'] for s in sets if 'hide' in fixes.get(s['id'], {})]
+    sets = [s for s in sets if s['id'] not in hidden]
     names = {s['id']: s['name'] for s in sets}
     for s in sets:
         for c in s['cards']:
-            c['name'] = without_level(c['name'])
+            c.update(name=without_level(c['name']), no=c['localId'], rarity='')
+        known += correct(s['id'], s['cards'], fixes)
+        for c in s['cards']:
+            c.update(localId=c['no'], id=f"{s['id']}-{c['no']}")
     total = sum(len(s['cards']) for s in sets)
     print('Trying every picture link on TCGdex...')
     small = lambda card: f"{card['image']}/low.webp"
@@ -280,12 +283,14 @@ def main():
     files = {(ids.get(f"{c['series']}/{c['folder']}"), c['no']): c for c in sources.tcgdex_cards(root, 'data')}
     cards, unknown = [], []
     for s in sets:
-        for c in sorted(s['cards'], key=lambda c: natural(c['localId']) if s['id'] != '30th' or c['localId'] not in 'RGB' else (True, False, 'RGB'.index(c['localId']))):
+        for c in sorted(s['cards'], key=lambda c: (place(c['localId'], fixes.get(s['id'], {})), natural(c['localId']))):
             own = bool(c.get('image')) and small(c) not in gone
             file = files.get((s['id'], c['localId'])) or files.get((s['id'], urllib.parse.unquote(c['localId'])))
             card = {'id': c['id'], 'set': s['id'], 'no': c['localId'], 'name': c['name'], 'day': day(s['releaseDate']), 'own': own, 'picture': own or c['id'] in links, 'link': c.get('image'), 'file': file,
-                    'rarity': file['rarity'] if file and file['rarity'] != 'None' else '', 'versions': version_words(file) if file else ''}
-            if not file:
+                    'rarity': c['rarity'] or (file['rarity'] if file and file['rarity'] != 'None' else ''), 'versions': version_words(file) if file else ''}
+            if c.get('added'):
+                pass
+            elif not file:
                 unknown.append(c['id'])
             elif not card['versions'] and has_reverse(card):
                 card['versions'] = 'normal;reverse'
@@ -298,7 +303,9 @@ def main():
     save_cards('cards-en.js', SCRIPT, 'Every English card. js/cards.js reads it, when it’s needed.', 'CARDS_EN', rows, folders({(c['set'], c['no']): c['link'] for c in cards if c['own']}, 'en', {}))
 
     save('pictures.js', SCRIPT, 'Pictures for English cards that TCGdex has none for, or only a dead link.', 'PICTURES', json.dumps(links, indent=0, separators=(',', ':'), ensure_ascii=False))
-    save('sets.js', SCRIPT, 'English sets, newest first. code is the one printed on the cards.', 'SETS', '[\n' + ',\n'.join(set_line(s, logo_of(s['id'])) for s in sets) + '\n]')
+    lists = {s['id']: {'name': s['name'], 'numbers': [card['no'] for card in rows[s['id']]], 'total': s['cardCount']['total']} for s in sets}
+    lines = [set_line(s, logo_of(s['id']), set_extras(s['id'], lists, fixes.get(s['id'], {}))) for s in sets] + [json.dumps({'id': set_id, 'hidden': True}, separators=(',', ':')) for set_id in hidden]
+    save('sets.js', SCRIPT, 'English sets, newest first. code is the one printed on the cards. js/api.js and js/groups.js use the rest.', 'SETS', '[\n' + ',\n'.join(lines) + '\n]')
 
     after = before - len(links)
     print(f'\n{total:,} English cards, {len(gone)} with a dead picture link on TCGdex')
@@ -318,6 +325,9 @@ def main():
         print('\nNo logo yet. Add a line to scripts/logos/english.txt, run scripts/logos/draw.py, then this again:\n  ' + '\n  '.join(bare))
     if unknown:
         print(f'\nNot in TCGdex’s own files, so without a rarity: {", ".join(unknown[:30])}')
+    print(f'\nFrom scripts/overrides.json: {sum(c.get("added", False) for s in sets for c in s["cards"])} cards added, {sum(len(f.get("cards", {})) for f in fixes.values())} corrected, left out {", ".join(hidden) or "no sets"}')
+    if known:
+        print('TCGdex has these by now, so take them out of "add" there: ' + ', '.join(known))
     print(f'\n{len(sets)} sets, {sum(bool(logo_of(s["id"])) for s in sets)} with a logo')
     return cards, twins
 
