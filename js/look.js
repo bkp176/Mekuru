@@ -29,6 +29,12 @@ window.LOOK = (() => {
   // How well one color can be read on another, from 1 to 21. Text needs 4.5, and the edge of a box or button 3 (WCAG AA).
   const contrast = (a, b) => { const x = light(a) + .05, y = light(b) + .05; return x > y ? x / y : y / x; };
 
+  // The logo is made for dark and for light pages. Where its orange can't be seen well, it has one color (--logo-gap: see .brand in styles.css).
+  function logo(bg, dark, text) {
+    const ink = dark ? '#f1f5ef' : '#0e3b36', main = contrast(ink, bg) >= 4.5 ? ink : text, orange = '#ff5a36', two = contrast(orange, bg) >= 2;
+    return { '--logo': main, '--logo-page': two ? orange : main, ...!two && { '--logo-gap': '5px' } };
+  }
+
   // All shades of the page, worked out from its color. The page itself is exactly the color someone picked. The names are the
   // ones at the top of styles.css. print is the color of the pattern at its strongest.
   function shades(bg, printed) {
@@ -47,6 +53,7 @@ window.LOOK = (() => {
     const brass = dark ? tone(.8, .118, 1.44) : tone(.52, .105, 1.3), ink = '#2a1d12', paper = '#f0e5d1';
     return { dark, print, vars: {
       '--bg': bg, '--raise': raise, '--high': high, '--line': line, '--glow': glow, '--tabs': tabs, '--text': text,
+      ...logo(bg, dark, text),
       '--soft': first(dark ? .25 : .3, 0, 25, t => mix(text, bg, t), 4.8), '--edge': first(.58, 0, 29, t => mix(text, bg, t), 3.2), '--hint': first(.42, 0, 21, t => mix(text, raise, t), 4.6, [raise]),
       '--brass': brass, '--on-brass': contrast(brass, ink) > contrast(brass, paper) ? ink : paper, '--bad': dark ? tone(.8, .12, .56) : tone(.5, .17, .5), '--up': dark ? tone(.82, .075, 2.18) : tone(.48, .1, 2.3),
       // A wide shadow is fine under light letters. Dark ones would get hard to read in it, so there it stays close to its card.

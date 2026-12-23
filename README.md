@@ -1,9 +1,12 @@
+<img src="icon.svg" width="72" alt="">
+
 # Mekuru
 
 An online binder for a trading card collection. English and Japanese cards, phone and computer.
 
 The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html`,
-`manifest.webmanifest` and the legal pages.
+`manifest.webmanifest` and the legal pages. The logo is a drawing, so a new name needs a new one: at the top of `index.html` and of
+each legal page, `icon.svg`, the `.png` icons and `share.png`.
 
 ## 1. Try it (no setup)
 
@@ -295,6 +298,8 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 | `js/cards-ja.js`, `js/sets-ja.js` | Japanese cards and sets. Made by `scripts/build_japanese.py` |
 | `scripts/overrides.json` | Corrections to the card data, made by hand |
 | `scripts/check_sets.py` | Lists the sets with missing cards |
+| `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable.png`, `apple-touch-icon.png` | Mekuru's icon: browser tab, installed app, Android and iPhone |
+| `share.png` | The picture people see when a link to the site is sent in a chat. Its address is written out in `index.html`, so change it there if the site moves |
 | `logos/` | Logos drawn for sets that have no free one. Made by `scripts/logos/draw.py` |
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |

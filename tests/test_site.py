@@ -6,6 +6,7 @@
 Needs Python 3.9 or newer, nothing else, and no internet. It only reads.
 """
 import datetime
+import json
 import pathlib
 import re
 import unittest
@@ -45,6 +46,20 @@ class Backgrounds(unittest.TestCase):
         for words in ('text', 'soft', 'brass', 'bad', 'up'):
             for behind in page:
                 self.assertGreaterEqual(contrast(color[words], behind), 4.5, f'--{words} on {behind}')
+
+    def test_the_logo_is_the_same_everywhere(self):
+        logo = re.search(r'aria-label="Mekuru">(<svg.*?</svg>)</a>', read('index.html')).group(1)
+        for page in LEGAL:
+            self.assertIn(f'<a class="brand" href="./#/" aria-label="Mekuru">{logo}</a>', read(page), page)
+        turning = re.search(r'class="turning" d="([^"]*)"', logo).group(1)
+        self.assertIn(turning, read('icon.svg'))
+
+    def test_every_icon_is_there_in_its_size(self):
+        size = lambda name: tuple(int.from_bytes((ROOT / name).read_bytes()[i:i + 4], 'big') for i in (16, 20))
+        for icon in json.loads(read('manifest.webmanifest'))['icons']:
+            self.assertEqual('%dx%d' % size(icon['src']), icon['sizes'], icon['src'])
+        self.assertEqual(size('apple-touch-icon.png'), (180, 180))
+        self.assertEqual(size('share.png'), (1200, 630))
 
     def test_the_background_is_there_before_the_page_is_drawn(self):
         for page in ['index.html'] + LEGAL:

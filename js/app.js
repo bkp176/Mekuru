@@ -1202,7 +1202,6 @@ document.addEventListener('visibilitychange', async () => {
 });
 
 /* ---------- start ---------- */
-$('.brand span').textContent = CONFIG.siteName;
 // English names of Japanese cards, and pictures for cards that have none of their own, are in the card lists.
 // Give those a moment to get here. If it takes longer, they show up when they do.
 function listsFor(cards) {

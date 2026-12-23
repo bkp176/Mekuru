@@ -6,6 +6,7 @@
 :root{
   --bg:#17110d; --raise:#261c15; --high:#36291f; --line:#483a2d; --edge:#85725d; --glow:#3b2a1d; --tabs:#1e1611;
   --text:#f5ebdc; --soft:#c3b29d; --hint:#a08e79; --brass:#e3b660; --on-brass:#2a1d12; --bad:#ffa28e; --up:#b9cf9c;
+  --logo:#f1f5ef; --logo-page:#ff5a36;
   --btn:#f0e5d1; --on-btn:#2a1d12; --btn-hover:#fff8ea; --track:rgb(255 255 255/.12); --ghost:rgb(255 255 255/.24),rgb(255 255 255/.1);
   --drop:0 6px 10px rgb(0 0 0/.45); --cast:0 26px 44px -10px rgb(0 0 0/.75); --lift:0 12px 34px rgb(0 0 0/.75);          /* shadows of a card, an open binder and a bar */
   --paper:#f0e5d1; --ink:#2a1d12; --faded:#66533f; --vinyl:#27221f; --cover:#6d5540;          /* things: these never change */
@@ -51,8 +52,10 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 
 /* top bar on computers, tab bar on phones */
 .bar{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:1240px;margin:0 auto;padding:14px 24px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:1.2rem;text-decoration:none;min-height:44px}
-.brand img{width:30px;height:30px;border-radius:7px}
+.brand{display:flex;align-items:center;min-height:44px;color:var(--logo)}
+.brand svg{height:32px;aspect-ratio:821/164;fill:currentColor}
+/* the page that turns. Where its orange would be hard to see, the logo has one color, with a gap instead */
+.brand .turning{fill:var(--logo-page);transform:translateX(var(--logo-gap,0))}
 nav{display:flex;gap:4px}
 nav a{display:flex;align-items:center;gap:8px;text-decoration:none;font-weight:700;padding:10px 14px;border-radius:7px;color:var(--soft)}
 nav a[aria-current]{color:var(--text);background:var(--raise)}
@@ -625,6 +628,7 @@ dialog #toast{left:50%;transform:translateX(-50%)}
 }
 @media (max-width:640px){
   .bar{padding:8px 16px 0}
+  .brand svg{height:28px}
   main{padding:4px 16px 32px}
   footer{grid-template-columns:minmax(0,1fr);gap:8px;padding:18px 16px calc(74px + env(safe-area-inset-bottom));background-size:calc(100% - 32px) 1px}
   footer ul{grid-area:auto}
