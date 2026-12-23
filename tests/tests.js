@@ -37,8 +37,8 @@
   about('The card lists');
   test('The three RGB Mews are there, with their own number and picture', () => {
     const mews = ['30th-R', '30th-G', '30th-B'].map(id => CARDS.get('en', id)); yes(mews.every(Boolean), 'One of them is missing');
-    same(mews.map(c => c.number), ['R/RGB', 'G/RGB', 'B/RGB'], 'Their numbers'); same(mews.map(c => c.name), ['Mew ex', 'Mew ex', 'Mew ex'].map((n, i) => mews[i].name), 'Their names');
-    yes(mews.every(c => /^mew/i.test(c.name) && API.pictures(c).length), 'One has no name or picture');
+    same(mews.map(c => c.number), ['R/RGB', 'G/RGB', 'B/RGB'], 'Their numbers'); same(mews.map(c => c.name), ['Mew', 'Mew', 'Mew'], 'Their names');
+    yes(mews.every(c => API.pictures(c).length), 'One has no picture');
   });
   test('Search finds all three', async () => { const { cards } = await SEARCH.find('rgb mew', 'en'); same(cards.slice(0, 3).map(c => c.card_id).sort(), ['30th-B', '30th-G', '30th-R'], 'The first three cards'); });
   test('30th Celebration has 199 cards in the right groups, and its promos apart', () => {
