@@ -234,31 +234,37 @@ create index if not exists card_facts_batch on public.card_facts (batch) where b
 create table if not exists public.ai_runs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users on delete set null,     -- null = the pictures, or an account that's gone
-  kind text not null check (kind in ('read', 'fill', 'pictures')),
+  kind text not null,                                        -- read and fill: a binder. hear and page: a message in a page chat. pictures
   usd numeric not null default 0,                            -- while it's running: the most it could cost
   ok boolean,                                                -- null = still running, or it never came back
   at timestamptz not null default now()
 );
+alter table public.ai_runs drop constraint if exists ai_runs_kind_check;
+alter table public.ai_runs add constraint ai_runs_kind_check check (kind in ('read', 'fill', 'hear', 'page', 'pictures'));
 create index if not exists ai_runs_at on public.ai_runs (at);
 create index if not exists ai_runs_user on public.ai_runs (user_id, at);
 alter table public.card_facts enable row level security;
 alter table public.ai_runs enable row level security;
 revoke all on public.card_facts, public.ai_runs from anon, authenticated;
 
--- May this person ask the AI now? p_limits: { day: binders a day, calls: questions a day, month: dollars a month for
--- everyone together }. Binders that failed don't count for the first. One at a time, so nobody slips past the limits.
+-- May this person ask the AI now? p_limits: { day: binders or messages a day, person: the same in a calendar month, if
+-- there's a limit for that, calls: questions a day, month: dollars a month for everyone together }. Binders and messages
+-- that failed only count as questions. Those two have their own limits. One at a time, so nobody slips past them.
 create or replace function public.ai_start(p_user uuid, p_kind text, p_most numeric, p_limits jsonb) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare made int; asked int; spent numeric; run uuid;
+declare made int; ever int; asked int; spent numeric; run uuid; begins timestamptz := date_trunc('month', now());
+  counted text := case p_kind when 'read' then 'fill' else p_kind end; same text[] := case when p_kind in ('read', 'fill') then '{read,fill}' else '{hear,page}' end;
 begin
   perform pg_advisory_xact_lock(hashtext('ai_start'));
-  select count(*) filter (where kind = 'fill' and (ok or ok is null and at > now() - interval '5 minutes')), count(*) into made, asked
-    from public.ai_runs where user_id = p_user and at > now() - interval '1 day';
-  select coalesce(sum(usd), 0) into spent from public.ai_runs where kind <> 'pictures' and at >= date_trunc('month', now());
+  select count(*) filter (where good and at > now() - interval '1 day'), count(*) filter (where good and at >= begins), count(*) filter (where at > now() - interval '1 day') into made, ever, asked
+    from (select at, kind = counted and (ok or ok is null and at > now() - interval '5 minutes') as good from public.ai_runs
+      where user_id = p_user and kind = any (same) and at > least(begins, now() - interval '1 day')) mine;
+  select coalesce(sum(usd), 0) into spent from public.ai_runs where kind <> 'pictures' and at >= begins;
+  if ever >= (p_limits ->> 'person')::int then return '{"no": "person"}'; end if;
   if made >= (p_limits ->> 'day')::int or asked >= (p_limits ->> 'calls')::int then return '{"no": "day"}'; end if;
   if spent + p_most > (p_limits ->> 'month')::numeric then return '{"no": "month"}'; end if;
   insert into public.ai_runs (user_id, kind, usd) values (p_user, p_kind, p_most) returning id into run;
-  return jsonb_build_object('run', run, 'left', (p_limits ->> 'day')::int - made);
+  return jsonb_build_object('run', run, 'left', (p_limits ->> 'day')::int - made, 'later', (p_limits ->> 'person')::int - ever);
 end $$;
 create or replace function public.ai_done(p_run uuid, p_usd numeric, p_ok boolean) returns void
 language sql volatile security definer set search_path = '' as $$

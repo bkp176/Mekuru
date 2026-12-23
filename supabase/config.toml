@@ -5,6 +5,10 @@ project_id = "mekuru"    # just a name on your own computer
 entrypoint = "./functions/prices/index.js"
 verify_jwt = false      # it checks the publishable key itself
 
+[functions.page-ai]
+entrypoint = "./functions/page-ai/index.js"
+verify_jwt = false      # it asks Supabase who is signed in itself
+
 [functions.binder-ai]
 entrypoint = "./functions/binder-ai/index.js"
 verify_jwt = false      # it asks Supabase who is signed in itself

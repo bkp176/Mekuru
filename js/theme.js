@@ -1,5 +1,6 @@
-// The rules for a binder that an AI fills from a theme, like "cozy sleeping Pokémon". The server uses this file
-// (supabase/functions/binder-ai), and so does the browser, so whatever the AI answers is checked twice.
+// The rules for a binder that an AI fills from a theme, like "cozy sleeping Pokémon", and for a page that someone designs in
+// a chat with it. The server uses this file (supabase/functions/binder-ai and page-ai), and so does the browser, so whatever
+// the AI answers is checked twice.
 // The AI only suggests. What ends up in the binder is decided here:
 //   every card is one we know, and none is in there twice, unless they asked for that
 //   the cards they named or picked are always in, and locked cards stay in their pockets
@@ -66,6 +67,65 @@
     return { pages, slots: Array.from({ length: pages * per }, (_, i) => slots[i] ?? null) };
   }
 
+  /* ---------- one page, in a chat ---------- */
+  // The page as it is now, tidied up, or null if it can't be right. slots: an ID or null for every pocket. locked: the pockets
+  // whose card stays there. must: cards that stay on the page. without: Pokémon they don't want, in small letters.
+  function page(x) {
+    const r = x && request({ ...x, theme: x.theme || '-', pages: 1, locked: [], seen: x.seen }), slots = x && x.slots; if (!r || !Array.isArray(slots) || slots.length !== r.cols * r.rows || !slots.every(id => id === null || isId(id))) return null;
+    const on = slots.filter(Boolean); if (unique(on).length !== on.length) return null;
+    return { theme: r.theme === '-' ? '' : r.theme, cols: r.cols, rows: r.rows, slots, locked: unique(Array.isArray(x.locked) ? x.locked : []).filter(i => slots[i]), must: r.must, budget: r.budget, own: r.own, seen: r.seen,
+      without: unique((Array.isArray(x.without) ? x.without : []).map(w => plain(String(w))).filter(w => w && w.length < 61)).slice(0, 40) };
+  }
+  // Is the card in this pocket one that has to stay on the page?
+  const held = (p, i) => !!p.slots[i] && (p.locked.includes(i) || p.must.includes(p.slots[i]));
+
+  // Changes some pockets of a page. open: the ones that may change. Every other pocket stays exactly as it is.
+  // picks: [[pocket, ID]], what the AI wants there. spares: what else fits, best first. arrange: the cards in the open pockets
+  // stay on the page, in another order. gone: cards that can't stay in any case, because they're too expensive, for example.
+  // Gives back { slots, spares, changed: the pockets that have another card now, empty: how many open ones have none }
+  function change({ page: p, open, picks = [], spares = [], known, cost = () => null, arrange = false, gone = [] }) {
+    const free = unique(open).filter(i => i >= 0 && i < p.slots.length && !p.locked.includes(i)).sort((a, b) => a - b), slots = p.slots.map((id, i) => free.includes(i) ? null : id), used = new Set(slots.filter(Boolean));
+    const old = free.map(i => p.slots[i]).filter(Boolean), no = new Set(gone.filter(id => !p.must.includes(id))), back = arrange ? old.filter(id => !no.has(id)) : [], must = unique([...p.must, ...back]), extra = [];
+    if (!arrange) for (const id of old) if (!p.must.includes(id)) no.add(id);          // asked for another card, so not the same one again
+    const put = (at, id) => { slots[at] = id; used.add(id); }, gap = () => free.find(i => !slots[i]) ?? -1, usd = id => cost(id) || 0;
+    const good = id => isId(id) && known(id) && !used.has(id) && !no.has(id) && (must.includes(id) || p.budget === null || cost(id) !== null), left = () => p.budget === null ? Infinity : p.budget - slots.reduce((sum, id) => sum + (id ? usd(id) : 0), 0) + .004;
+    for (const pick of Array.isArray(picks) ? picks : []) { const [at, id] = Array.isArray(pick) ? pick : []; if (good(id)) { if (free.includes(at) && !slots[at]) put(at, id); else extra.push(id); } }
+    for (const id of must) if (good(id)) {
+      let at = gap(); if (at < 0) { at = free.findLast(i => !must.includes(slots[i])) ?? (old.includes(id) ? free.findLast(i => !old.includes(slots[i])) : -1) ?? -1; if (at < 0) continue; used.delete(slots[at]); extra.unshift(slots[at]); } put(at, id);
+    }
+    // Too expensive? Then the dearest of the new ones goes, but never one that has to stay
+    const out = new Set(), dearest = than => { const at = free.filter(i => slots[i] && !must.includes(slots[i]) && usd(slots[i]) > than).sort((a, b) => usd(slots[b]) - usd(slots[a]))[0]; if (at === undefined) return false; out.add(slots[at]); used.delete(slots[at]); slots[at] = null; return true; };
+    while (left() < 0 && dearest(0));
+    // What else fits goes in the empty ones, none dearer than its share of what's left. If nothing is that cheap, the dearest
+    // one makes room, because a full page is better than one with a dear card and a hole.
+    const rest = unique([...extra, ...(Array.isArray(spares) ? spares : [])]).filter(id => good(id) && !out.has(id)), take = most => { const id = rest.find(id => usd(id) <= most); if (id) { put(gap(), id); rest.splice(rest.indexOf(id), 1); } return !!id; };
+    while (gap() >= 0 && rest.length && (take(left() / free.filter(i => !slots[i]).length) || dearest(Math.min(...rest.map(usd)))));
+    while (gap() >= 0 && take(left()));
+    // Nothing else fits there: then the card that was in it stays, unless it can't
+    for (const i of free) { const id = p.slots[i]; if (!slots[i] && id && !used.has(id) && !gone.includes(id) && !out.has(id) && usd(id) <= left()) put(i, id); }
+    return { slots, spares: rest, changed: slots.flatMap((id, i) => id === p.slots[i] ? [] : [i]), empty: free.filter(i => !slots[i]).length };
+  }
+  // Puts cards they asked for on the page: in these pockets, else in empty ones, else instead of the last card that may go.
+  // Null if there's no room for them.
+  function place(p, ids, pockets = []) {
+    const slots = [...p.slots], next = unique(ids).filter(id => !slots.includes(id)), may = i => !held(p, i), spots = unique([...pockets.filter(i => i >= 0 && i < slots.length && may(i)), ...slots.flatMap((id, i) => id ? [] : [i]), ...slots.map((_, i) => i).reverse().filter(may)]);
+    if (next.length > spots.length) return null; next.forEach((id, k) => { slots[spots[k]] = id; }); return { ...p, slots, must: unique([...p.must, ...ids]) };
+  }
+  // Two pockets change places. A locked card stays where it is.
+  function swap(p, a, b) {
+    if (a === b || ![a, b].every(i => i >= 0 && i < p.slots.length && !p.locked.includes(i))) return p; const slots = [...p.slots]; [slots[a], slots[b]] = [slots[b], slots[a]]; return { ...p, slots };
+  }
+  // The same page in another size. A card stays in its row and column if that's still there. When there's no room for all of
+  // them some go, but never one that has to stay. Null if even those don't fit.
+  function resize(p, { cols, rows }) {
+    const n = cols * rows, slots = Array(n).fill(null), stay = p.slots.filter((_, i) => held(p, i)), locks = p.locked.map(i => p.slots[i]), left = []; if (stay.length > n) return null;
+    p.slots.forEach((id, i) => { if (!id) return; const c = i % p.cols, r = Math.floor(i / p.cols); if (c < cols && r < rows) slots[r * cols + c] = id; else left.push(id); });
+    const gone = []; for (const id of [...left.filter(id => stay.includes(id)), ...left.filter(id => !stay.includes(id))]) {
+      let at = slots.indexOf(null); if (at < 0 && stay.includes(id)) { at = slots.findLastIndex(x => !stay.includes(x)); gone.push(slots[at]); } if (at < 0) gone.push(id); else slots[at] = id;
+    }
+    return { ...p, cols, rows, slots, locked: slots.flatMap((id, i) => id && locks.includes(id) ? [i] : []), gone };
+  }
+
   /* ---------- cards named in the text ---------- */
   // The AI is asked which cards a theme names, but it could miss one. So the text is also read here: what comes after
   // "include" and the like, and what's between quotes. sure: it does look like the name of a card.
@@ -89,5 +149,5 @@
     return out;
   }
 
-  globalThis.THEME = { SIZES, MAX, COLORS, isId, room, request, trouble, fill, reflow, named, allNamed, plain };
+  globalThis.THEME = { SIZES, MAX, COLORS, isId, room, request, trouble, fill, reflow, page, held, change, place, swap, resize, named, allNamed, plain };
 })();
