@@ -301,6 +301,10 @@
     const out = turned(empty, { open, cost, picks: open.map(i => [i, POOL[20 + i]]), spares: [POOL[59], ...POOL.slice(40, 58)] }); yes(usd(out.slots) <= 20 && !out.empty && !out.slots.includes(POOL[59]), `It costs ${usd(out.slots)}, with ${out.empty} empty pockets`); same(turned(empty, { open, cost, picks: open.map(i => [i, POOL[20 + i]]) }).empty, 6, 'Nothing cheaper: three of 6 dollars, and empty pockets');
     const dear = pageOf({ slots: [...NINE.slice(0, 8), POOL[30]], budget: 9 }); same(turned(dear, { open: [8], cost, gone: [POOL[30]], spares: [POOL[31], POOL[12]] }).slots, [...NINE.slice(0, 8), POOL[12]], 'Only the dear one goes'); same(turned(dear, { open: [8], cost, gone: [POOL[30]] }).slots[8], null, 'And leaves an empty pocket if nothing else fits');
   });
+  test('A full page stays full when the new cards are dearer than the old ones', () => {
+    const cost = id => POOL.indexOf(id) < 20 ? 1 : 2, open = [...NINE.keys()], out = turned(pageOf({ budget: 10 }), { open, cost, picks: open.map(i => [i, POOL[40 + i]]) });
+    same([out.empty, out.slots.reduce((n, id) => n + (id ? cost(id) : 0), 0), out.changed.length], [0, 10, 1], 'Empty pockets, dollars, and new cards'); yes(out.slots.every((id, i) => id === NINE[i] || !NINE.includes(id)), 'An old card is in another pocket');
+  });
   test('A card they name goes where they said, or in an empty pocket', () => {
     same(others(THEME.place(pageOf(), [A], [4]).slots, NINE), [4], 'In the middle'); same(THEME.place(pageOf({ slots: [...NINE.slice(0, 8), null] }), [A]).slots, [...NINE.slice(0, 8), A], 'The empty one'); const p = THEME.place(pageOf({ locked: [8] }), [A]); same([others(p.slots, NINE), p.must], [[7], [A]], 'A full page: the last one that may go'); same(THEME.place(pageOf({ locked: [...NINE.keys()] }), [A]), null, 'Everything locked');
   });

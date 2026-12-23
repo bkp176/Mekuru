@@ -90,7 +90,7 @@ with AI** below.
        supabase functions deploy card-facts --project-ref your-project-id
 
 5. Run `supabase/schedule.sql` again, with your own address and key in it like in step 2 above. During the next day an AI looks
-   at every card picture once and writes down what's on it. The 1,500 people want most are done in the first hour or so. To start
+   at every card picture once and writes down what's on it. Most of the 1,500 people want most are done in the first hour. To start
    right away instead of at 4:07 at night (UTC), run the part under "is there a new list of cards" from `select net.http_post(` on.
 
 `card-facts` reads the card list from this repo on GitHub, so put your own address in `LIST` at the top of its `index.js` if yours

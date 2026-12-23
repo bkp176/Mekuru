@@ -987,21 +987,21 @@ async function tell(say, again) {
       p = put; pockets = pockets.filter(i => p.slots[i] === was[i]);
     }
     // Then the AI picks other cards, if any are needed. If the message didn't say what they should be like, the last words that did still count.
-    const words = got.ask && Object.entries(got.ask).some(([k, list]) => k !== 'only' && list.length) ? got.ask : from.ask || got.ask; let out = null;
+    const words = got.ask && Object.entries(got.ask).some(([k, list]) => k !== 'only' && list.length) ? got.ask : from.ask || got.ask; let out = null, same = 0;
     if (first || pockets.length || got.arrange || p.own || p.budget !== null || p.without.length) {
       job.says = 'Picking the cards…'; job.busy = first ? [] : got.arrange ? p.slots.flatMap((id, i) => id && !p.locked.includes(i) ? [i] : []) : pockets; if (route().name === 'page') render();
       out = await ask({ step: 'page', page: p, say, change: { pockets, arrange: got.arrange, ask: words }, euro: PRICES.euro() }); if (!on()) return;
       // Checked here once more: nothing else may have changed, and every card is one we know
       const next = THEME.page({ ...p, slots: out.slots }), may = new Set(out.open), held = p.slots.filter((_, i) => THEME.held(p, i));
       if (!next || !next.slots.every((id, i) => (id === p.slots[i] || may.has(i) && !p.locked.includes(i)) && (!id || briefOf(id))) || !held.every(id => next.slots.includes(id)) || !p.must.every(id => next.slots.includes(id))) halt('failed');
-      p = { ...p, slots: next.slots };
+      same = pockets.filter(i => p.slots[i] && p.slots[i] === next.slots[i]).length; p = { ...p, slots: next.slots };
     }
 
     const page = unwire(from, p), now = p.slots, gone = ids.filter(id => id && !now.includes(id)), changed = gone.length || now.some((id, i) => id !== ids[i]) || p.cols !== from.cols, empty = now.filter(id => !id).length;
     Object.assign(page, { ask: words, seen: ONLY([...from.seen, ...gone]).slice(-300), spares: ONLY([...(out && out.spares || []), ...from.spares]).filter(id => briefOf(id) && !now.includes(id)).slice(0, 40), name: (first || out && out.open.length === now.length) && out.name || from.name || say.slice(0, 60) });
     const stuck = got.stuck.map(i => from.slots[i]).filter(Boolean), stay = stuck.map(s => briefOf(s.id)).filter(Boolean).map(label), wanted = pockets.length || got.arrange;
-    const text = !first && wanted && !changed ? 'I couldn’t find other cards that fit, so the page stayed as it was.' : out && out.why || got.reply || (changed ? 'Done.' : got.rules.budget != null ? `Everything on it already fits within ${usd(got.rules.budget)}.` : got.rules.own ? 'You already have every card on it.' : 'Okay.');
-    const more = [stay.length && `${listed(stay)} stayed, because ${stay.length === 1 ? stuck[0].lock ? 'it’s locked' : 'you asked for it' : 'they’re locked or you asked for them'}.`, smaller > 0 && `${plural(smaller, 'card')} had to go, because the page is smaller.`, out && out.few && empty > 0 && emptyWhy(page, empty)].filter(Boolean);
+    const text = !first && wanted && !changed ? 'I couldn’t find other cards that fit, so the page stayed as it was.' : out && out.why || got.reply || (changed ? got.rules.budget != null ? `Everything on it fits within ${usd(got.rules.budget)} now.` : 'Done.' : got.rules.budget != null ? `Everything on it already fits within ${usd(got.rules.budget)}.` : got.rules.own ? 'You already have every card on it.' : 'Okay.');
+    const more = [stay.length && `${listed(stay)} stayed, because ${stay.length === 1 ? stuck[0].lock ? 'it’s locked' : 'you asked for it' : 'they’re locked or you asked for them'}.`, changed && !got.arrange && same > 0 && `${plural(same, 'card')} stayed, because I couldn’t find another one that fits.`, smaller > 0 && `${plural(smaller, 'card')} had to go, because the page is smaller.`, out && out.few && empty > 0 && emptyWhy(page, empty)].filter(Boolean);
     if (first) chat.talk = [{ who: 'me', text: say }]; else if (changed || JSON.stringify(wire(page)) !== JSON.stringify(wire(from))) chat.past.push(JSON.stringify(from));
     chat.talk.push({ who: 'ai', text, ...more.length && { more } }); Object.assign(chat, { page, job: null, start: { ...START } }); keepChat();
     if (route().name !== 'page') return toast('Your page is ready', ['See it', () => { location.hash = '#/page'; }, true]); render(); if (first) scrollTo(0, 0); else seeAnswer();

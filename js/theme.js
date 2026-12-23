@@ -94,15 +94,17 @@
       let at = gap(); if (at < 0) { at = free.findLast(i => !must.includes(slots[i])) ?? (old.includes(id) ? free.findLast(i => !old.includes(slots[i])) : -1) ?? -1; if (at < 0) continue; used.delete(slots[at]); extra.unshift(slots[at]); } put(at, id);
     }
     // Too expensive? Then the dearest of the new ones goes, but never one that has to stay
-    const out = new Set(), dearest = than => { const at = free.filter(i => slots[i] && !must.includes(slots[i]) && usd(slots[i]) > than).sort((a, b) => usd(slots[b]) - usd(slots[a]))[0]; if (at === undefined) return false; out.add(slots[at]); used.delete(slots[at]); slots[at] = null; return true; };
+    const out = new Set(), dearest = than => { const at = free.filter(i => slots[i] && slots[i] !== p.slots[i] && !must.includes(slots[i]) && usd(slots[i]) > than).sort((a, b) => usd(slots[b]) - usd(slots[a]))[0]; if (at === undefined) return false; out.add(slots[at]); used.delete(slots[at]); slots[at] = null; return true; };
     while (left() < 0 && dearest(0));
     // What else fits goes in the empty ones, none dearer than its share of what's left. If nothing is that cheap, the dearest
     // one makes room, because a full page is better than one with a dear card and a hole.
     const rest = unique([...extra, ...(Array.isArray(spares) ? spares : [])]).filter(id => good(id) && !out.has(id)), take = most => { const id = rest.find(id => usd(id) <= most); if (id) { put(gap(), id); rest.splice(rest.indexOf(id), 1); } return !!id; };
     while (gap() >= 0 && rest.length && (take(left() / free.filter(i => !slots[i]).length) || dearest(Math.min(...rest.map(usd)))));
     while (gap() >= 0 && take(left()));
-    // Nothing else fits there: then the card that was in it stays, unless it can't
-    for (const i of free) { const id = p.slots[i]; if (!slots[i] && id && !used.has(id) && !gone.includes(id) && !out.has(id) && usd(id) <= left()) put(i, id); }
+    // Nothing else fits there: then the card that was in it stays, unless it can't. If the new ones left no money for it, the
+    // dearest of those makes room. So a page that was full stays full.
+    const homes = () => free.filter(i => !slots[i] && p.slots[i] && !used.has(p.slots[i]) && !gone.includes(p.slots[i]) && !out.has(p.slots[i])).sort((a, b) => usd(p.slots[a]) - usd(p.slots[b]));
+    for (let [i] = homes(); i !== undefined; [i] = homes()) { if (usd(p.slots[i]) <= left()) put(i, p.slots[i]); else if (!dearest(usd(p.slots[i]))) break; }
     return { slots, spares: rest, changed: slots.flatMap((id, i) => id === p.slots[i] ? [] : [i]), empty: free.filter(i => !slots[i]).length };
   }
   // Puts cards they asked for on the page: in these pockets, else in empty ones, else instead of the last card that may go.

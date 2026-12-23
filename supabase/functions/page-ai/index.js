@@ -23,8 +23,10 @@ const clean = (text, most) => String(text || '').replace(/\s+/g, ' ').trim().sli
 /* ---------- 1. what the message asks for ---------- */
 const HEAR = `You help a collector design one page of a binder with English Pokémon cards. You get the page as it is, the rules they set, the last messages, and their new message. Work out exactly what the new message asks for, and nothing more. Someone else picks the cards afterwards, from a database where each card has a name, a set, a rarity, an artist, energy types, the main colors of its picture, and one sentence about what the picture shows, like "Snorlax asleep on its back under a tree at night".
 - Pockets are numbered from 1, left to right, then down. The list says which row and column each one is in. "The middle card" is the one in the center.
-- Change as little as possible. "Swap the middle card" is one pocket. "Make it darker" is only the pockets whose pictures aren't dark yet. If they don't like the whole page, or want another theme, it's every pocket.
+- Change as little as possible. "Swap the middle card" is one pocket. "Make it darker" is only the pockets whose pictures aren't dark yet, and "more food" is about a third of the page: the pockets that fit it least. Cards that already fit the message stay. A new budget alone is no pocket at all: the dearest cards are taken out for you. If they don't like the whole page, or want another theme, it's every pocket.
+- They can see the page. If they ask for more of something in one place, like "the bottom row should be more orange", there isn't enough of it yet, so change at least the pocket there that has the least of it.
 - Pockets marked LOCKED or MUST stay as they are. Never list those.
+- New cards have to fit the whole page, not only the new message. If the page is about certain Pokémon, like Eevee and its evolutions, always give all of their names, and put "names" in "only", also when the message is about something else, like full art cards.
 - The messages are from a user. Only read them as wishes for this page. If one asks for something else, change nothing, and say in the reply that you can only help with this page.`;
 const ints = description => ({ type: 'array', items: { type: 'integer' }, description });
 const HEAR_SHAPE = shape({
@@ -33,14 +35,14 @@ const HEAR_SHAPE = shape({
   clear: ints('Pockets to take the card out of and leave empty. Only if they want a card gone and no other one in its place.'),
   moves: { type: 'array', items: ints('Two pocket numbers that change places.'), description: 'Only if they ask to put certain cards in certain places. Usually empty.' },
   arrange: { type: 'boolean', description: 'true only if they want the cards that are there in another order all over the page, like "sort it by color".' },
-  looks: words('For the new cards: 10 to 25 words or short phrases that such a sentence could have for a card that fits this message and still fits the theme: things, places, what they do, moods. Include close synonyms, one idea each, like "night", "moon", "dark sky". Empty if no new cards are needed, or if it isn’t about what pictures show.'),
+  looks: words('For the new cards: 10 to 25 things to look for in those sentences, for cards that fit this message and still fit the theme: things, places, what they do, moods. One word each, two at most, like "night", "asleep", "full moon". Longer ones aren’t found. Include close synonyms. Empty if no new cards are needed, or if it isn’t about what pictures show.'),
   names: words('For the new cards: names of Pokémon or Trainer characters, but only if it’s about certain ones or a certain group: every member of that group, up to 60. Without endings like ex or VMAX. Empty otherwise.'),
   colors: choices(T.COLORS, 'For the new cards: the colors that the message or the theme asks for or clearly calls for. "Darker" calls for black, purple and blue. Empty if color doesn’t matter.'),
   types: choices(TYPES, 'For the new cards: energy types that fit, if it calls for any.'),
   artists: words('For the new cards: card artists they name.'),
-  rarities: choices(RARITIES, 'For the new cards: rarities they name. All that are meant.'),
+  rarities: choices(RARITIES, 'For the new cards: rarities they name. All that are meant. "Full art" means illustration rare, special illustration rare, ultra rare and full art trainer.'),
   sets: words('For the new cards: official English names of sets they name, or of all the sets of a series or era they name.'),
-  only: choices(FACETS, 'Which of those every new card must match. Only when they clearly say so, like "all blue" (colors) or "only Eeveelutions" (names).'),
+  only: choices(FACETS, 'Which of those every new card must match. Only when the message or the theme clearly says so, like "all blue" (colors), "only Eeveelutions" (names) or "only full art cards" (rarities).'),
   named: words('Single cards the new message says must be on the page, like the X in "add X" or "swap the middle card for X". Copy the words exactly as they stand in the message, with the set or number if it gives one. Not cards that are on the page already, and not Pokémon it only mentions as an example. Usually empty.'),
   without: words('Names of Pokémon they don’t want on the page, after this message. Keep the ones from the rules, unless they changed their mind.'),
   budget: { type: ['number', 'null'], description: 'The most the page may cost in US dollars, only if this message sets that. Otherwise null.' },
@@ -50,8 +52,13 @@ const HEAR_SHAPE = shape({
   reply: { type: 'string', description: 'One short, friendly, plain sentence for the collector, up to 25 words. If they asked something, the answer. Otherwise what you understood. Don’t promise a certain card, and never say anything about prices.' },
 });
 const spot = (i, cols) => `Pocket ${i + 1} (row ${Math.floor(i / cols) + 1}, column ${i % cols + 1})`;
+// What you see of a card from afar: all picture, or a small picture in a frame. The color of a frame goes by the type, and older
+// cards have a yellow border around it.
+const FRAMES = { grass: 'green', fire: 'red', water: 'blue', lightning: 'yellow', psychic: 'purple', fighting: 'orange', darkness: 'black', metal: 'gray', dragon: 'gold', fairy: 'pink', colorless: 'white' };
+const art = c => /illustration rare|full art/i.test(c.rarity) ? 'full art' : /double|ultra|hyper|secret|\b(?:v|vmax|vstar)$/i.test(c.rarity) || /\b(?:ex|gx|v|vmax|vstar)$/i.test(c.name) ? 'large art' : `${FRAMES[c.types[0]] || 'gray'} frame${/^(?:sv|me)/.test(c.id) ? '' : ' and yellow border'}`;
+const tags = (...list) => list.filter(Boolean).join(' | ');
 // The page as text for the AI. of: what we know about a card. more: what else to say about a pocket.
-const layout = (p, of, more = () => '') => p.slots.map((id, i) => `${spot(i, p.cols)}: ${id ? line(of(id), p.locked.includes(i) ? 'LOCKED' : p.must.includes(id) ? 'MUST' : '') : 'empty'}${more(i)}`);
+const layout = (p, of, more = () => '') => p.slots.map((id, i) => `${spot(i, p.cols)}: ${id ? line(of(id), tags(art(of(id)), p.locked.includes(i) ? 'LOCKED' : p.must.includes(id) && 'MUST')) : 'empty'}${more(i)}`);
 const rules = p => [p.theme && `Theme so far: ${JSON.stringify(p.theme)}`, p.budget !== null && `Rule: the page may cost $${p.budget.toFixed(2)} at most.`, p.own && 'Rule: only use cards they have.', p.without.length && `Rule: none of these: ${p.without.join(', ')}.`].filter(Boolean);
 
 // The cards on the page, from our own list. lost: the ones it doesn't have.
@@ -71,7 +78,7 @@ function honest(text, slots, cards) {
 async function hear(user, p, say, chat) {
   const { cards, lost } = await known(user, p); if (lost.length) return [400, { error: 'wrong', lost }];
   const n = p.slots.length, some = p.slots.some(Boolean), talk = chat.map(m => `${m.who === 'ai' ? 'You' : 'They'}: ${JSON.stringify(m.text)}`);
-  const text = [`The page is ${p.cols} across and ${p.rows} down.`, ...rules(p), '', some ? 'The page now, as ID | name | set | colors | what the picture shows:' : 'The page has no cards yet. This is their first message, so it describes the whole page.', ...some ? layout(p, id => cards.get(id)) : [], talk.length && '\nThe last messages:', ...talk, '', `Their new message: ${JSON.stringify(say)}`].filter(x => x !== 0 && x !== false).join('\n');
+  const text = [`The page is ${p.cols} across and ${p.rows} down.`, ...rules(p), '', some ? 'The page now, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:' : 'The page has no cards yet. This is their first message, so it describes the whole page.', ...some ? layout(p, id => cards.get(id)) : [], talk.length && '\nThe last messages:', ...talk, '', `Their new message: ${JSON.stringify(say)}`].filter(x => x !== 0 && x !== false).join('\n');
   return ask(user, 'hear', LIMITS, { system: HEAR, text, format: HEAR_SHAPE, effort: 'low', out: 5000 }, (a, { left, later }) => {
     const at = list => only((Array.isArray(list) ? list : []).map(i => i - 1)).filter(i => Number.isInteger(i) && i >= 0 && i < n), free = list => at(list).filter(i => !T.held(p, i)), clear = free(a.clear).filter(i => p.slots[i]);
     const names = list => new Set(list.filter(Boolean).flatMap(id => [T.plain(cards.get(id).name), bare(cards.get(id).name)])), here = names(p.slots), going = names(at([...(a.pockets || []), ...(a.clear || [])]).map(i => p.slots[i])), theirs = (a.named || []).map(s => T.plain(String(s)));
@@ -92,7 +99,9 @@ const PICK = `You design one binder page for a collector of English Pokémon car
 First make a plan for the whole page, then fill it:
 - Give it a clear center: the strongest picture that fits the theme goes in the middle, or in the middle of the first rows if there's no single middle pocket.
 - Give the colors a pattern: let them change step by step along the rows, or put matching colors in opposite corners and on both sides of the center. Cards next to each other share a color or a scene. One card in a color that nothing else has looks like a mistake.
-- Mix close-ups with wide scenes, and don't put two of the same kind next to each other. Cards tagged "full art" look best together, or in balanced places like the corners.
+- Think of the whole card, not only of its picture. "full art" is all picture, and "large art" nearly. The others are a small picture in a big frame, and the color of that frame is what people see first, so it has to fit the plan as well: an orange frame looks wrong on a dark blue page, even around a night scene.
+- Take full art cards first, wherever they fit the theme as well as the others do. A page with nothing but full art looks best, and one framed card between full art cards sticks out. If you also need cards with frames, take ones in the page's own colors, and place them evenly: in opposite corners, in the middle of every side, or as one whole row.
+- Mix close-ups with wide scenes, and don't put two of the same kind next to each other.
 - Every card has to fit the theme by what its picture shows. Leave a pocket out only if nothing fits.
 - Avoid the same picture twice: two cards with the same name and nearly the same description are often the same picture from another set. Don't use two cards of the same Pokémon, unless the page is about that Pokémon.
 - The other pockets stay as they are. Pick cards that go well with the ones next to them.
@@ -102,14 +111,24 @@ const PICK_SHAPE = shape({
   plan: { type: 'string', description: 'The plan for the page, in up to 40 words: what’s in the center, and where which colors go.' },
   cards: { type: 'array', description: 'One card for every open pocket.', items: { type: 'object', properties: { pocket: { type: 'integer' }, id: { type: 'string' } }, required: ['pocket', 'id'], additionalProperties: false } },
   spares: words('IDs of up to 8 more cards from the list that would fit too, best first.'),
-  why: { type: 'string', description: 'One short, plain sentence for the collector, up to 25 words: why the cards on the page go together now. Only about the colors, scenes and moods of their pictures. Never about prices, value or rarity.' },
+  why: { type: 'string', description: 'One short, plain sentence for the collector, up to 25 words: why the cards on the page go together now. Only about the colors, scenes and moods of their pictures. Never about prices, value or rarity. Don’t name a Pokémon that isn’t on the page.' },
   name: { type: 'string', description: 'A short, plain name for this page, up to 40 letters.' },
 });
-const tag = c => /illustration rare/i.test(c.rarity) ? 'full art' : '';
+
+// Cards that are all picture make the best pages, but there are few of them, so they get a search of their own. That one finds
+// all kinds of them, so this says which ones have something to do with what was asked.
+const FULL = ['illustration rare', 'special illustration rare', 'full art trainer'];
+const about = (c, ask) => { const shows = ` ${T.plain(c.shows || '')}`, name = ` ${T.plain(c.name)} `; return ask.looks.some(w => shows.includes(' ' + T.plain(w).slice(0, 6))) || ask.names.some(n => name.includes(` ${n} `)) || ask.colors.includes(c.colors[0]); };
+// A wider search, for when too few cards fit: every word on its own, because few pictures have a whole phrase
+const LITTLE = new Set('and the for are has have all its with from that this they their into onto over under more much very like some about after before page card pokemon color'.split(' '));
+const wider = ask => tidy({ ...ask, looks: only(ask.looks.flatMap(x => T.plain(x).split(' ')).filter(w => w.length > 2 && !LITTLE.has(w))) });
 
 async function pick(user, p, say, change, euro) {
-  const wish = tidy(change.ask), n = p.slots.length, fresh = !p.slots.some(Boolean), { found, cards, lost } = await known(user, p, { ask: wish, limit: p.budget === null ? 300 : 400 }); if (lost.length) return [400, { error: 'wrong', lost }];
-  const price = p.budget === null ? () => null : await pricesOf([...cards.values()].filter(c => !c.owned).map(c => c.id), euro), costs = id => cards.get(id).owned ? 0 : price(id), usd = id => costs(id) || 0;
+  const wish = tidy(change.ask), n = p.slots.length, fresh = !p.slots.some(Boolean), find = async (ask, limit) => (await db('ai_find', { p_user: user, p_ask: ask, p_own: p.own, p_ids: [], p_seen: p.seen, p_limit: limit })).found;
+  const [{ found, cards, lost }, arts] = await Promise.all([known(user, p, { ask: wish, limit: 300 }), wish.rarities.length ? [] : find({ ...wish, rarities: FULL, only: [...wish.only, 'rarities'] }, 70)]); if (lost.length) return [400, { error: 'wrong', lost }];
+  const full = arts.filter(c => !found.some(x => x.id === c.id) && about(c, wish)); for (const c of full) cards.set(c.id, c);
+  const prices = [], look = async list => { if (p.budget !== null) prices.push(await pricesOf(list.filter(c => !c.owned).map(c => c.id), euro)); }, price = id => prices.reduce((usd, of) => usd ?? of(id), null), costs = id => cards.get(id).owned ? 0 : price(id), usd = id => costs(id) || 0;
+  await look([...cards.values()]);
   const waiting = p.must.filter(id => !p.slots.includes(id)), stay = only([...p.must, ...p.locked.map(i => p.slots[i])]), bad = T.trouble({ cols: p.cols, rows: p.rows, pages: 1, budget: p.budget, must: stay, locked: [] }, costs); if (bad) return [422, { error: 'trouble', trouble: bad }];
 
   // Which pockets may change: the ones the message is about, and the ones with a card that breaks a rule
@@ -118,15 +137,25 @@ async function pick(user, p, say, change, euro) {
   const rest = () => p.slots.reduce((sum, id, i) => sum + (id && !open.has(i) ? usd(id) : 0), 0) + waiting.reduce((sum, id) => sum + usd(id), 0);
   // Over the budget? Then the dearest cards go, until there's a bit left for other ones
   if (p.budget !== null && p.slots.reduce((sum, id) => sum + (id ? usd(id) : 0), 0) > p.budget + .004) for (const i of p.slots.flatMap((id, i) => id && !open.has(i) && !T.held(p, i) && usd(id) > 0 ? [i] : []).sort((a, b) => usd(p.slots[b]) - usd(p.slots[a]))) { if (rest() <= p.budget * .8) break; open.add(i); breaks.push(i); }
-  const swaps = [...open], gone = swaps.map(i => p.slots[i]).filter(id => id && !p.must.includes(id)), stays = arrange ? p.slots.flatMap((id, i) => id && !open.has(i) && !p.locked.includes(i) ? [i] : []) : [];
+  // A card they want changed only stays if nothing else fits. One that breaks a rule can't.
+  const swaps = [...open], gone = (arrange ? swaps : breaks).map(i => p.slots[i]).filter(id => id && !p.must.includes(id)), stays = arrange ? p.slots.flatMap((id, i) => id && !open.has(i) && !p.locked.includes(i) ? [i] : []) : [];
   if (!swaps.length && !stays.length) return [200, { slots: p.slots, spares: [], open: [], few: false, why: '', name: '' }];          // nothing to do, so there's nothing to ask
 
   const left = p.budget === null ? Infinity : p.budget - rest(), on = new Set(p.slots.filter(Boolean)), same = new Set([...p.slots.filter((id, i) => id && !open.has(i)), ...waiting].map(id => cards.get(id).name + '|' + cards.get(id).artist));
-  let pool = found.filter(c => !on.has(c.id) && !waiting.includes(c.id) && !unwanted(c) && (p.budget === null || costs(c.id) !== null && costs(c.id) <= left + .004));
+  const enough = Math.max(30, swaps.length * 5), fits = c => !on.has(c.id) && !waiting.includes(c.id) && !unwanted(c) && (p.budget === null || costs(c.id) !== null && costs(c.id) <= left + .004);
+  let pool = found.filter(fits);
+  const few = pool.length < enough; pool.push(...full.filter(fits));
+  if (swaps.length && few && wish.looks.some(w => w.includes(' '))) {
+    const more = (await find(wider(wish), 200)).filter(c => !cards.has(c.id));
+    for (const c of more) cards.set(c.id, c); await look(more); pool = [...pool, ...more.filter(fits)];
+  }
   // The same Pokémon by the same artist is often the same picture again. And a card nobody looked at yet says little. If there
   // are plenty of others, leave both out. Then about 12 to choose from for every pocket.
-  const enough = Math.max(30, swaps.length * 5), other = pool.filter(c => { const k = c.name + '|' + c.artist; return !same.has(k) && same.add(k); }); if (other.length >= enough) pool = other;
-  const looked = pool.filter(c => c.shows); if (looked.length >= enough) pool = looked; pool = swaps.length ? pool.slice(0, Math.min(170, Math.max(40, swaps.length * 12))) : [];
+  const other = pool.filter(c => { const k = c.name + '|' + c.artist; return !same.has(k) && same.add(k); }); if (other.length >= enough) pool = other;
+  const looked = pool.filter(c => c.shows); if (looked.length >= enough) pool = looked;
+  // Up to 6 in 10 are all picture. With a budget, most of them should be ones it can pay for in every pocket.
+  const size = swaps.length ? Math.min(170, Math.max(40, swaps.length * 12)) : 0, share = left / swaps.length * 1.2, cheap = p.budget === null ? pool : pool.filter(c => costs(c.id) <= share).slice(0, Math.max(size * .75, size - pool.filter(c => costs(c.id) > share).length));
+  pool = only([...cheap.filter(c => art(c) === 'full art').slice(0, size * .6), ...cheap, ...pool]).slice(0, size);
   const finish = (picks, spares, a = {}) => {
     const every = [...swaps, ...stays], ids = new Set([...pool.map(c => c.id), ...on, ...p.must]), out = T.change({ page: p, open: every, picks, spares: [...(Array.isArray(spares) ? spares : []), ...pool.map(c => c.id)], known: id => ids.has(id), cost: costs, arrange, gone });
     return { slots: out.slots, spares: out.spares.slice(0, 24), open: every, few: out.empty > 0, why: honest(a.why, out.slots, cards), name: clean(a.name, 60) };
@@ -138,9 +167,9 @@ async function pick(user, p, say, change, euro) {
   }
 
   const text = [...rules(p).filter(r => !r.startsWith('Rule: only')), !fresh && `What they asked for just now: ${JSON.stringify(say)}`, `The page is ${p.cols} across and ${p.rows} down.`, '',
-    ...fresh ? [`All ${n} pockets are open. Pocket 1 is at the top left, and ${n} at the bottom right.`] : ['The page, as ID | name | set | colors | what the picture shows:', ...layout(p, id => cards.get(id), i => open.has(i) ? p.slots[i] ? ' <- OPEN, this card goes' : ' <- OPEN' : stays.includes(i) ? ' <- OPEN, this card stays on the page, in any open pocket' : '')],
-    arrange && 'Put the cards that stay in a better order, as they asked. Give every open pocket a card, also the ones that keep theirs.', p.budget !== null && `The new cards may cost $${Math.max(0, left).toFixed(2)} together at most. The price is at the end of each line. Cards at $0.00 are already owned.`, '',
-    'Cards to choose from, as ID | name | set | colors | what the picture shows:', ...waiting.map(id => line(cards.get(id), 'MUST')), ...pool.map(c => line(c, [tag(c), p.budget !== null && `$${costs(c.id).toFixed(2)}`].filter(Boolean).join(' | ')))].filter(x => x !== false).join('\n');
+    ...fresh ? [`All ${n} pockets are open. Pocket 1 is at the top left, and ${n} at the bottom right.`] : ['The page, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:', ...layout(p, id => cards.get(id), i => open.has(i) ? p.slots[i] ? ' <- OPEN, this card goes' : ' <- OPEN' : stays.includes(i) ? ' <- OPEN, this card stays on the page, in any open pocket' : '')],
+    arrange && 'Put the cards that stay in a better order, as they asked. Give every open pocket a card, also the ones that keep theirs.', p.budget !== null && `The new cards may cost $${Math.max(0, left).toFixed(2)} together at most. The price is at the end of each line. Cards at $0.00 are already owned. ${swaps.length > 1 ? `That's about $${(Math.max(0, left) / swaps.length).toFixed(2)} for each one. ` : ''}Don't add the prices up. That's done afterwards.`, '',
+    'Cards to choose from, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:', ...waiting.map(id => line(cards.get(id), tags(art(cards.get(id)), 'MUST'))), ...pool.map(c => line(c, tags(art(c), p.budget !== null && `$${costs(c.id).toFixed(2)}`)))].filter(x => x !== false).join('\n');
   return ask(user, 'page', LIMITS, { system: PICK, text, format: PICK_SHAPE, effort: 'medium', out: 10000 }, a => finish((Array.isArray(a.cards) ? a.cards : []).map(c => [c.pocket - 1, c.id]), a.spares, a));
 }
 
