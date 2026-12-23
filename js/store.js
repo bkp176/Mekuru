@@ -78,10 +78,18 @@
     try { await inOrder([ids].flat(), waitFor, job); }
     catch (e) { await S.load().catch(() => {}); S.onError(e); throw e; }
   }
-  // Big jobs go in pieces: rows of cards 500 at a time, and card IDs 100 at a time, because those are part of a link.
+  // Big jobs go in pieces: rows of cards 1,000 at a time, and card IDs 100 at a time, because those are part of a link.
   async function pieces(list, size, job) { for (let i = 0; i < list.length; i += size) await ok(job(list.slice(i, i + size))); }
-  // Rows sent together need the same columns. "missing" is only sent when a card is.
-  const even = rows => rows.some(r => r.missing) ? rows.map(r => ({ ...r, missing: !!r.missing })) : rows.map(({ missing, ...r }) => r);
+  // Rows sent together need the same columns. These two are only sent when a card has something else in them than usual, or
+  // when they were just changed.
+  const USUAL = { missing: false, quantity: 1 };
+  function even(rows, changed = []) {
+    const cols = Object.keys(USUAL).filter(k => changed.includes(k) || rows.some(r => (r[k] ?? USUAL[k]) !== USUAL[k]));
+    return rows.map(({ missing, quantity, ...r }) => { const all = { missing, quantity }; for (const k of cols) r[k] = all[k] ?? USUAL[k]; return r; });
+  }
+  // Cards that are there already, to save them again in one go with others. Without their prices: the saved ones stay.
+  const COLUMNS = ['id', 'binder_id', 'card_id', 'lang', 'name', 'number', 'set_id', 'set_name', 'set_total', 'image', 'position', 'finish', 'grader', 'grade', 'cert', 'custom_usd', 'missing', 'quantity', 'created_at'];
+  const again = (cards, changed) => even(cards.map(c => ({ ...Object.fromEntries(COLUMNS.map(k => [k, c[k] ?? null])), user_id: S.user && S.user.id })), changed);
 
   S.inBinder = id => S.cards.filter(c => c.binder_id === id).sort((a, b) => a.position - b.position);
   // The first empty pocket, or the first one from a certain pocket on
@@ -100,15 +108,27 @@
 
   // brief: a card from js/cards.js, with a finish if it isn't the regular version (see js/versions.js), and missing if
   // it only keeps a pocket free for a card they still need. Or a card that was just removed, to put it back.
-  const newCard = (binderId, { card_id, lang, name, number, set_id, set_name, set_total, image, finish, grader, grade, cert, custom_usd, prices, missing }, position) => ({
+  const newCard = (binderId, { card_id, lang, name, number, set_id, set_name, set_total, image, finish, grader, grade, cert, custom_usd, prices, missing, quantity }, position) => ({
     id: uid(), binder_id: binderId, card_id, lang, name, number, set_id, set_name, set_total, image, position, finish: finish || null, grader: grader ?? null, grade: grade ?? null, cert: cert ?? null,
-    custom_usd: custom_usd ?? null, prices: prices ?? null, created_at: new Date().toISOString(), ...missing && { missing: true } });
-  // Cards go into the pockets that are still empty, from a certain one on.
-  S.addCards = (binderId, briefs, from) => {
+    custom_usd: custom_usd ?? null, prices: prices ?? null, created_at: new Date().toISOString(), ...missing && { missing: true }, ...quantity > 1 && { quantity } });
+  // New cards go into the pockets that are still empty, from a certain one on.
+  function place(binderId, briefs, from) {
     const used = new Set(S.inBinder(binderId).map(c => c.position)); let at = from || 0;
-    const cards = briefs.map(b => { while (used.has(at)) at++; return newCard(binderId, b, at++); }), rows = even(cards);
-    S.cards.push(...cards);
-    return { cards, saved: write(cards.map(c => c.id), () => pieces(rows, 500, some => sb.from('cards').insert(some)), binderId) };
+    const cards = briefs.map(b => { while (used.has(at)) at++; return newCard(binderId, b, at++); }); S.cards.push(...cards); return cards;
+  }
+  S.addCards = (binderId, briefs, from) => {
+    const cards = place(binderId, briefs, from), rows = even(cards);
+    return { cards, saved: write(cards.map(c => c.id), () => pieces(rows, 1000, some => sb.from('cards').insert(some)), binderId) };
+  };
+  // Everything from one tap on "Add 52 cards", in one request: new cards, pockets that get filled, and extra copies.
+  // changes: [[card ID, what's new]]. undo takes all of it back.
+  S.addMany = (binderId, briefs, changes, from) => {
+    const at = new Map(S.cards.map(c => [c.id, c])), list = changes.filter(([id]) => at.has(id)), changed = [...new Set(list.flatMap(([, patch]) => Object.keys(patch)))];
+    const before = list.map(([id, patch]) => [id, Object.fromEntries(Object.keys(patch).map(k => [k, at.get(id)[k] ?? USUAL[k]]))]);
+    for (const [id, patch] of list) Object.assign(at.get(id), patch);
+    const cards = place(binderId, briefs, from), all = [...list.map(([id]) => at.get(id)), ...cards], rows = again(all, changed);
+    return { cards, saved: all.length ? write(all.map(c => c.id), () => pieces(rows, 1000, some => sb.from('cards').upsert(some)), binderId) : Promise.resolve(),
+      undo: () => Promise.all([cards.length && S.removeCards(cards.map(c => c.id)), before.length && S.addMany(binderId, [], before).saved]) };
   };
   S.addCard = (binderId, brief, position) => {
     const taken = position != null && S.inBinder(binderId).some(c => c.position === position), { cards, saved } = S.addCards(binderId, [brief], taken ? 0 : position);
@@ -118,8 +138,8 @@
   // Moves cards to another binder, each into a pocket of its own. places: [[card ID, position]]
   S.placeCards = (binderId, places) => {
     const to = new Map(places), cards = S.cards.filter(c => to.has(c.id)); for (const c of cards) Object.assign(c, { binder_id: binderId, position: to.get(c.id) });
-    const rows = even(cards.map(c => ({ ...c, user_id: S.user && S.user.id })));
-    return write(cards.map(c => c.id), () => pieces(rows, 500, some => sb.from('cards').upsert(some)), binderId);
+    const rows = again(cards);
+    return write(cards.map(c => c.id), () => pieces(rows, 1000, some => sb.from('cards').upsert(some)), binderId);
   };
   S.removeCards = ids => { const all = new Set(ids); S.cards = S.cards.filter(c => !all.has(c.id)); return write(ids, () => pieces(ids, 100, some => sb.from('cards').delete().in('id', some))); };
   // Every copy of a card has the same prices, so they're saved in one go. If that fails there's always the next time.
@@ -150,7 +170,7 @@
     }
     for (const c of g.cards) if (ids.has(c.binder_id)) cards.push({ ...c, id: uid(), binder_id: ids.get(c.binder_id) });
     await ok(sb.from('binders').insert(binders));
-    try { await pieces(even(cards), 500, some => sb.from('cards').insert(some)); }
+    try { await pieces(even(cards), 1000, some => sb.from('cards').insert(some)); }
     catch (e) { await sb.from('binders').delete().in('id', binders.map(b => b.id)); throw e; }
     localStorage.removeItem(KEY);
     await S.load();

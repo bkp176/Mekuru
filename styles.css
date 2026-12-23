@@ -21,7 +21,7 @@ body::before{content:"";position:fixed;z-index:-1;inset:0;background:radial-grad
 h1,h2,h3,p{margin:0}
 h1{font-size:1.8rem;line-height:1.2;font-weight:900;letter-spacing:-.01em;text-wrap:balance;overflow-wrap:anywhere}
 h2{font-size:1.2rem;line-height:1.3;font-weight:900;overflow-wrap:anywhere}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--brass);outline-offset:3px;border-radius:4px}
@@ -161,6 +161,13 @@ footer p{max-width:80ch}
 .grade{display:flex;justify-content:space-between;order:-1;padding:0 5cqw;background:var(--paper);color:var(--ink);border-radius:2px;font-weight:900;font-size:clamp(11px,6.500cqw,22px);line-height:1.6;white-space:nowrap;overflow:hidden}
 /* which version it is, when it isn't the regular one */
 .tag{position:absolute;z-index:1;left:50%;bottom:3.500%;translate:-50% 0;max-width:94%;padding:1px 7px;border-radius:3px;background:var(--paper);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.6);font-weight:900;font-size:11px;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* more than one copy in the same pocket */
+.times{position:absolute;z-index:1;left:4px;top:4px;min-width:26px;padding:0 6px;border-radius:99px;background:var(--brass);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.6);font-weight:900;font-size:13px;line-height:22px;text-align:center}
+.howmany{display:grid;gap:6px;justify-items:start}
+.howmany>div{display:grid;grid-template-columns:48px 88px 48px;gap:8px}
+.howmany .btn{padding:0;font-size:1.3rem}
+.howmany input{text-align:center;appearance:textfield;-moz-appearance:textfield}
+.howmany input::-webkit-inner-spin-button{appearance:none;-webkit-appearance:none}
 /* cards someone still needs: here, and in a set */
 .missing .face{filter:grayscale(1) brightness(.62)}
 .pocket.missing .face{opacity:.74}
@@ -300,9 +307,10 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 .seg{display:flex;background:var(--raise);border-radius:9px;padding:4px;width:fit-content}
 .seg button{border:0;background:none;padding:6px 16px;min-height:44px;border-radius:6px;font-weight:700;color:var(--soft)}
 .seg button[aria-pressed=true]{background:var(--paper);color:var(--ink)}
-input,select{width:100%;min-height:50px;border:1.5px solid var(--edge);border-radius:8px;background:var(--raise);padding:8px 14px}
+input,select,textarea{width:100%;min-height:50px;border:1.5px solid var(--edge);border-radius:8px;background:var(--raise);padding:8px 14px}
 option{background:var(--raise);color:var(--text)}
-input::placeholder{color:#a08e79}
+::placeholder{color:#a08e79}
+textarea{display:block;resize:vertical;line-height:1.5}
 input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .target{display:flex;align-items:center;gap:14px;width:100%;max-width:680px;min-height:54px;padding:7px 16px 7px 12px;border:0;border-radius:9px;background:var(--raise);text-align:left;line-height:1.3}
 .chip{flex:none;width:28px;height:36px;border-radius:2px 4px 4px 2px;background:linear-gradient(90deg,rgb(0 0 0/.35) 14%,transparent 15%),linear-gradient(transparent 58%,var(--paper) 58% 84%,transparent 84%),var(--tex,none) 0 0/64px,var(--cover)}
@@ -327,11 +335,18 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .add svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.700;stroke-linecap:round}
 .add:active{transform:scale(.92)}
 .picked .open{outline:3px solid var(--brass);outline-offset:3px;border-radius:5px}
-/* where picked cards go, always in reach */
-.pickbar{position:sticky;z-index:9;bottom:14px;margin-top:26px;display:flex;align-items:center;gap:10px;padding:9px 12px 9px 4px;border-radius:12px;background:var(--high);box-shadow:0 0 0 1px var(--line),0 12px 34px rgb(0 0 0/.75)}
+/* how many are selected and where they go, always in reach */
+.pickbar{position:sticky;z-index:9;bottom:14px;margin-top:26px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:9px 12px 9px 20px;border-radius:12px;background:var(--high);box-shadow:0 0 0 1px var(--line),0 12px 34px rgb(0 0 0/.75);font-variant-numeric:tabular-nums}
+.pickbar>div{display:flex;align-items:center;gap:8px}
+.pickbar .go{flex:1 1 420px;min-width:0}
+.pickbar .tools p{min-width:150px;line-height:1.25}
+.pickbar .tools .small{display:block}
+.pickbar .x{margin:0 -4px 0 -4px}
+.pickbar .check{order:-1;flex-basis:100%}
+.pickbar [data-range][aria-pressed=true]{background:var(--brass);box-shadow:none;color:var(--ink)}
 .pickbar .target{flex:1;min-width:0;min-height:44px;max-width:none;padding-block:2px;background:none}
-.pickbar .btn{flex:none;min-width:132px;font-variant-numeric:tabular-nums}
-.pickbar b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pickbar [data-picked]{flex:none;min-width:148px}
+.pickbar .target b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pickbar .verb+b{display:inline}
 [data-pick] .foot{grid-template-columns:1fr}
 .after{margin-top:28px}
@@ -364,7 +379,9 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .section{margin-top:34px}
 .part{margin-top:34px}
 .toolbar+.part{margin-top:22px}
-.part h2{display:flex;justify-content:space-between;align-items:baseline;gap:16px;border-bottom:1px solid var(--line);padding-bottom:8px}
+.part-head{display:flex;align-items:center;gap:20px;border-bottom:1px solid var(--line);min-height:44px}
+.part-head h2{flex:1;display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.part-head .link{min-height:44px;min-width:84px;text-align:right;color:var(--brass)}
 .part h2 span{flex:none;font-size:1rem;font-weight:500;color:var(--soft);font-variant-numeric:tabular-nums}
 .dense .soft{display:block}
 .set-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px 32px;margin-top:6px}
@@ -376,6 +393,7 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .form label,.fields label{display:grid;gap:5px;font-weight:700}
 .check{display:flex!important;align-items:center;gap:12px!important;font-weight:500!important;min-height:44px}
 .check .small{display:block}
+.check[hidden]{display:none!important}
 .error{color:var(--bad);font-weight:700}
 .named{display:grid;gap:5px;font-weight:700;width:100%}
 .join{display:grid;grid-template-columns:minmax(0,420px) minmax(0,420px);gap:72px;align-items:start}
@@ -460,8 +478,11 @@ dialog #toast{left:50%;transform:translateX(-50%)}
   .setlist a{grid-template-rows:72px auto auto;padding:14px 10px 12px}
   main{--bars:calc(76px + env(safe-area-inset-bottom))}
   main:has(.pickbar,.stick){--bars:calc(156px + env(safe-area-inset-bottom))}
-  .pickbar{bottom:calc(68px + env(safe-area-inset-bottom))}
-  .pickbar{margin-inline:-6px}
+  /* while selecting, the bar takes the place of the menu */
+  body:has(.pickbar) nav{display:none}
+  .pickbar{bottom:calc(10px + env(safe-area-inset-bottom));margin-inline:-6px;padding:6px 10px 10px 14px;display:grid;gap:4px}
+  .pickbar .tools p{flex:1;min-width:0}
+  .pickbar .tools .btn{padding-inline:14px}
   .pickbar .verb,.pickbar .chip{display:none}
   .pickbar .target{padding-inline:12px 8px;font-size:.95rem}
   .pickbar .verb+b{display:-webkit-box}

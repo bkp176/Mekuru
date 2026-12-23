@@ -73,6 +73,41 @@
     return rows.sort(by[sort] || inOrder).map(r => r.c);
   }
 
+  /* ---------- picking by number ---------- */
+  const bare = s => String(s).toLowerCase().replace(/[^\p{L}\p{N}/!?-]+/gu, '').replace(/(^|[^\d])0+(?=\d)/g, '$1');       // "TG01" and "tg1" are the same
+  const words = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const RANGE = /^([^\d/-]*)(\d+)[a-z]?(?:\/[^-]*)?-([^\d/-]*)(\d+)[a-z]?(?:\/.*)?$/i;
+  // What someone typed, like "1-20, 45, 152, R/RGB", as slots of a set: { slots, missed }. missed: the ones that aren't in it.
+  // id: the group that's chosen, if any. Without one, a plain number is a card of the set itself. Cards from other sets that
+  // belong to it have numbers of their own, so they need their code, like "MEP 94-110", or their whole number, like "4/102".
+  function byNumber(text, lang, setId, id) {
+    const groups = of(lang, setId), one = groups.find(g => g.id === id), extra = g => g.part || g.apart, out = new Set(), missed = [];
+    // One card for each number: the regular one, if there are several versions
+    const cardsOf = list => { const seen = new Set(); return list.flatMap(g => g.slots).filter(c => !seen.has(c.card_id) && seen.add(c.card_id)); };
+    const own = cardsOf(one ? [one] : groups.filter(g => !g.versions && !extra(g))), others = one ? [] : cardsOf(groups.filter(g => !g.versions && extra(g))), codes = new Map();
+    const codeOf = id => (API.setOf(lang, id) || {}).code || id; codes.set(bare(codeOf(setId)), own);
+    for (const g of groups) if (g.part && !one) for (const code of [codeOf(g.id), g.id]) if (!codes.has(bare(code))) codes.set(bare(code), cardsOf([g]));
+    const named = c => [c.number, API.noOf(c), API.printed(c), c.set_total && `${c.number}/${c.set_total}`, `${c.number}/${c.set_id}`].filter(Boolean).map(bare);
+    const between = (cards, letters, from, to) => cards.map(c => [c, /^([a-z]*)(\d+)/.exec(bare(c.number))]).filter(([, m]) => m && m[1] === letters && m[2] >= from && m[2] <= to).map(([c, m]) => [c, Number(m[2])]);
+    const take = (token, scope) => {
+      const m = RANGE.exec(token), letters = m && m[1].toLowerCase(), [from, to] = m ? [Number(m[2]), Number(m[4])].sort((a, b) => a - b) : [];
+      if (!m || m[3] && m[3].toLowerCase() !== letters || to - from > 2000) {
+        const name = bare(token), hit = cards => cards.filter(c => named(c).includes(name)), found = scope ? hit(scope) : hit(own).length ? hit(own) : hit(others);
+        for (const c of found) out.add(keyOf(c)); if (!found.length) missed.push(token); return;
+      }
+      let found = between(scope || own, letters, from, to); if (!found.length && !scope) found = between(others, letters, from, to);
+      const nos = new Set(found.map(([, n]) => n)), label = n => letters.toUpperCase() + n; for (const [c] of found) out.add(keyOf(c));
+      for (let n = from; n <= to; n++) if (!nos.has(n)) { const start = n; while (n < to && !nos.has(n + 1)) n++; missed.push(start === n ? label(n) : `${label(start)}-${label(n)}`); }
+    };
+    const clean = text.replace(/[\u2010-\u2015\u2212~\u301c\uff5e]/g, '-').replace(/(\d[a-z]?)\s*(?:-|\bto\b|\.{2,})\s*(?=[a-z]*\d)/gi, '$1-');
+    for (const part of clean.split(/[,;\n\uff0c\u3001]+/)) {
+      const group = groups.find(g => words(g.name) === words(part) || g.id === words(part)); if (group && words(part)) { for (const c of group.slots) out.add(keyOf(c)); continue; }        // "RGB Mew", all of them
+      const tokens = part.trim().split(/\s+/).map(t => t.replace(/^#/, '')).filter(t => t && !/^(and|&|nos?\.?)$/i.test(t)), scope = tokens.length > 1 ? codes.get(bare(tokens[0])) : null;
+      for (const t of scope ? tokens.slice(1) : tokens) take(t, scope);
+    }
+    return { slots: groups.flatMap(g => g.slots).filter(c => out.delete(keyOf(c))), missed };
+  }
+
   /* ---------- progress ---------- */
   // How far a binder is, group by group: [{ id, name, have, of, position }]. cards: what's in the binder, in order.
   // Every slot counts once, however many copies there are. position: the first pocket of that group.
@@ -86,5 +121,5 @@
     return groups.map(g => out.get(g.id)).filter(Boolean);
   }
 
-  window.GROUPS = { of, fill, upTo, progress, keyOf, slot, GOALS, SORTS };
+  window.GROUPS = { of, fill, upTo, byNumber, progress, keyOf, slot, GOALS, SORTS };
 })();

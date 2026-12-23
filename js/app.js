@@ -112,10 +112,11 @@ function numberOf(c) {
 const where = c => [numberOf(c), setName(c)].filter(Boolean).join(', ');
 // Which version it is: { key, name, shiny } (see js/versions.js)
 function versionOf(c) { const key = VERSIONS.clean(c.finish); return !byHand(c) && CARDS.versions(c).find(v => v.key === key) || { key, name: VERSIONS.name(key), shiny: !!key }; }
-const about = c => label(c) + ', ' + where(c) + (VERSIONS.tag(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '') + (c.missing ? ', still needed' : '');
+const about = c => label(c) + ', ' + where(c) + (!c.missing && copies(c) > 1 ? `, ${copies(c)} copies` : '') + (VERSIONS.tag(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '') + (c.missing ? ', still needed' : '');
 // The card whose picture this one borrows, if it does
 const borrowed = c => !byHand(c) && !API.hasPicture(c) && CARDS.twin(c);
 const has = cards => cards.filter(c => !c.missing);
+const copies = c => c.quantity > 1 ? c.quantity : 1;
 
 /* ---------- prices ---------- */
 // Some cards only have a euro price. Those are turned into dollars and marked with ≈. Today's rate is asked for
@@ -141,7 +142,7 @@ function worth(c, key) {
 }
 function total(cards) {
   const sum = { usd: 0, about: false }; let none = 0, at = '';
-  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd; sum.about ||= !!w.about; if (w.at > at) at = w.at; } }
+  for (const c of cards) { const w = worth(c); if (w.usd == null) none++; else { sum.usd += w.usd * copies(c); sum.about ||= !!w.about; if (w.at > at) at = w.at; } }
   return { text: money(sum), none, at };
 }
 // A price, the day it's from, who it's from, and where to see what's for sale this minute
@@ -188,7 +189,7 @@ const refreshPrices = () => wantPrices(has(S.cards).sort((a, b) => (b.binder_id 
 /* ---------- putting cards in ---------- */
 const ownKey = c => c.lang + ':' + c.card_id;
 // How many they have of each card, and of each version of it: "en:swsh7-215" and "en:swsh7-215|reverse-holofoil" -> 2
-const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) for (const k of [ownKey(c), versionKey(c)]) m.set(k, (m.get(k) || 0) + 1); return m; };
+const owned = () => { const m = new Map(); for (const c of S.cards) if (!c.missing) for (const k of [ownKey(c), versionKey(c)]) m.set(k, (m.get(k) || 0) + copies(c)); return m; };
 // The binder new cards go into: the last one used. Null when there are no binders at all.
 const activeBinder = () => S.binders.find(b => b.id === ui.binder) || S.binders[0] || null;
 function useBinder(id) { if (ui.binder === id) return; ui.binder = id; mem.set('binder', id); ui.moving = ui.slot = null; }
@@ -202,49 +203,55 @@ const pageOf = (b, position) => Math.floor(position / perPage(S.size(b)));
 
 const versionKey = c => ownKey(c) + '|' + VERSIONS.clean(c.finish);
 // Puts cards into a binder. briefs: cards from js/cards.js, with a finish if they aren't the regular version.
-// A card the binder was still missing takes the pocket that was kept free for it.
-function put(b, briefs, slot) {
-  const needed = new Map(), fresh = [], filled = [];
-  if (briefs.length > 1 || slot == null) for (const c of S.inBinder(b.id)) if (c.missing && !needed.has(versionKey(c))) needed.set(versionKey(c), c);
-  for (const c of briefs) { const spot = needed.get(versionKey(c)); if (spot) { needed.delete(versionKey(c)); filled.push(spot); } else fresh.push(c); }
-  const { cards, saved } = fresh.length ? S.addCards(b.id, fresh, slot) : { cards: [] }, ids = filled.map(c => c.id); quiet(saved);
-  if (ids.length) quiet(S.updateCards(ids, { missing: false }));
-  const all = [...filled, ...cards]; wantPrices(all);
-  return { all, filled, undo() { if (cards.length) quiet(S.removeCards(cards.map(c => c.id))); if (ids.length) quiet(S.updateCards(ids, { missing: true })); } };
+// A card the binder was still missing takes the pocket that was kept free for it. stack: another copy of a card that's in
+// this binder goes into the same pocket.
+function put(b, briefs, slot, stack) {
+  const needed = new Map(), mine = new Map(), fresh = [], filled = [], more = [];
+  if (briefs.length > 1 || slot == null) for (const c of S.inBinder(b.id)) { const m = c.missing ? needed : mine; if (!c.grader && !m.has(versionKey(c))) m.set(versionKey(c), c); }
+  for (const c of briefs) {
+    const key = versionKey(c), spot = needed.get(key), same = stack && mine.get(key);
+    if (spot) { needed.delete(key); filled.push(spot); } else if (same) more.push(same); else fresh.push(c);
+  }
+  const { cards, saved, undo } = S.addMany(b.id, fresh, [...filled.map(c => [c.id, { missing: false }]), ...more.map(c => [c.id, { quantity: Math.min(999, copies(c) + 1) }])], slot); quiet(saved);
+  const all = [...filled, ...more, ...cards]; wantPrices(all);
+  return { all, filled, undo: () => quiet(undo()) };
 }
-// Puts cards into the binder in use, and says so.
-function addCards(briefs) {
-  const b = activeBinder(), slot = ui.slot, one = briefs.length === 1, from = location.hash; ui.slot = null;
+// Puts cards into the binder in use, and says so. skipped: how many of the selected ones they had already.
+function addCards(briefs, { stack, skipped } = {}) {
+  const b = activeBinder(), slot = ui.slot, one = briefs.length === 1, from = location.hash, had = one && owned().get(versionKey(briefs[0])); ui.slot = null;
   if (!b) { ui.waiting = briefs; location.hash = '#/new'; return; }      // make a binder first, then these go in
   if (route().name === 'search') remember();
-  const { all, filled, undo } = put(b, briefs, slot), at = all.map(c => pageOf(b, c.position)), first = Math.min(...at), last = Math.max(...at), takeBack = ['Undo', () => { undo(); redraw(); }];
+  const { all, filled, undo } = put(b, briefs, slot, stack), at = all.map(c => pageOf(b, c.position)), first = Math.min(...at), last = Math.max(...at), takeBack = ['Undo', () => { undo(); redraw(); }];
   keepPage(b.id, first); stopPicking();
   if (one && slot != null) {          // they tapped a pocket, so go back to it and offer the next empty one
     location.hash = '#/binder/' + b.id;
     return toast('Added', takeBack, ['Fill the next one', () => { ui.slot = S.freeSlot(b.id, all[0].position + 1); location.hash = from; }, true]);
   }
   redraw();
-  const page = `page${first === last ? '' : 's'} ${first + 1}${first === last ? '' : ` to ${last + 1}`}`;
-  if (one) return toast(filled.length ? `Got it. It was still missing from ${b.name}, ${page}` : `Added to ${b.name}, ${page}`, takeBack);
-  toast(`Added ${plural(all.length, 'card')} to ${b.name}, ${page}`, takeBack, ['Open binder', () => { location.hash = '#/binder/' + b.id; }, true]);
+  const page = `page${first === last ? '' : 's'} ${first + 1}${first === last ? '' : ` to ${last + 1}`}`, rest = skipped ? `. Skipped ${skipped.toLocaleString()} you already have` : '';
+  if (one) return toast((filled.length ? `Got it. It was still missing from ${b.name}, ${page}` : `Added ${had ? 'another copy ' : ''}to ${b.name}, ${page}`) + rest, takeBack);
+  toast(`Added ${plural(all.length, 'card')} to ${b.name}, ${page}${rest}`, takeBack, ['Open binder', () => { location.hash = '#/binder/' + b.id; }, true]);
 }
 
 // Search results stay put when a card is added. Only the "You have 2" lines change.
 const redraw = () => { const { name, b } = route(); if (name === 'search') $('.pickbar') ? paintSearch() : paintOwned(); else if (name === 'sets' && b && paintSet) paintSet(); else render(); };
-function paintOwned() { const own = owned(); for (const el of document.querySelectorAll('[data-own]')) { const n = own.get(el.dataset.own); el.textContent = n ? `You have ${n}` : ''; } }
+function paintOwned() { const own = owned(); for (const el of document.querySelectorAll('[data-own]')) { const key = el.dataset.own, n = own.get(key); el.textContent = n ? `You have ${n.toLocaleString()}` : own.has(key.split('|')[0]) ? 'You have another version' : ''; } }
 
-/* ---------- picking many cards ---------- */
+/* ---------- selecting many cards ---------- */
 // On a set's page and in search results: tap every card you want, then add them all in one go.
-// finish: the version being picked. picks: "en:swsh7-215|reverse-holofoil" -> the card, with that finish
-const many = { on: false, finish: '', picks: new Map(), last: null, order: new Map() };
-function stopPicking() { Object.assign(many, { on: false, finish: '', last: null }); many.picks.clear(); }
+// finish: the version that's being selected, in search results. picks: "en:swsh7-215|reverse-holofoil" -> the card, with that
+// finish. last: the card that was tapped last, for Shift. range: true while it's waiting for the first card, then that card.
+// stack: also add another copy of the ones they have. order and shown: the cards on the page, before and after filtering.
+const many = { on: false, finish: '', picks: new Map(), last: null, range: null, stack: false, order: new Map(), shown: new Set() };
+function stopPicking() { Object.assign(many, { on: false, finish: '', last: null, range: null, stack: false }); many.picks.clear(); }
 const pick = (c, on) => { if (on) many.picks.set(versionKey(c), c); else many.picks.delete(versionKey(c)); };
+const pickAll = (cards, on = true) => { for (const c of cards) pick(c, on); many.last = many.range = null; paintPicks(); };
 // The versions these cards come in: [{ key, level, name, n }], the most common first
 function kinds(cards) {
   const m = new Map(); for (const c of cards) for (const v of CARDS.versions(c)) if (v.level < 4) { const k = m.get(v.key) || { key: v.key, level: v.level, name: v.key ? v.name : 'Regular', n: 0 }; k.n++; m.set(v.key, k); }
   return [...m.values()].sort((a, b) => !b.key - !a.key || b.n - a.n);
 }
-// While picking a certain version in search results, only the cards that have it, in that version
+// While selecting a certain version in search results, only the cards that have it, in that version
 function pickable(cards) {
   const come = () => many.finish ? cards.filter(c => CARDS.versions(c).some(v => v.key === many.finish)).map(c => GROUPS.slot(c, many.finish)) : cards; if (!many.on) return cards;
   if (!come().length) many.finish = ''; return come();
@@ -254,38 +261,72 @@ function gotten(cards) {
   const kinds = new Map(), here = new Set(cards.map(versionKey)); for (const c of has(S.cards)) kinds.set(ownKey(c), [...kinds.get(ownKey(c)) || [], VERSIONS.clean(c.finish)]);
   return c => { const mine = kinds.get(ownKey(c)) || [], key = VERSIONS.clean(c.finish); return mine.includes(key) || !key && mine.some(k => !here.has(ownKey(c) + '|' + k)); };
 }
-const pickButton = paint => h('button', { class: 'btn quiet', onclick: () => { if (many.on) stopPicking(); else many.on = true; paint(); } }, many.on ? 'Cancel' : 'Add many');
-// While picking: all of them at once, minus the ones they have already, and in search results which version. cards: the
-// ones on the page now. all: before picking a version.
-function pickTools(cards, all, paint) {
+const pickButton = paint => h('button', { class: 'btn quiet', onclick: () => { if (many.on) stopPicking(); else many.on = true; paint(); } }, many.on ? 'Cancel' : 'Select');
+// While selecting: everything that's shown, or only what they don't have. cards: what's shown.
+// all: search results before choosing a version. numbers: opens the box for typing numbers, on a set's page.
+function pickTools(cards, paint, { all, numbers }) {
   if (!many.on) return null;
-  const list = all ? kinds(all) : [], got = gotten(cards), lack = cards.filter(c => !got(c)), some = lack.length > 0 && lack.length < cards.length, those = some ? lack : cards;
-  const every = those.length > 0 && those.every(c => many.picks.has(versionKey(c)));
-  return [list.length > 1 && h('select', { 'aria-label': 'Version', onchange: e => { many.finish = e.target.value; many.last = null; paint(); } }, list.map(v => h('option', { value: v.key, selected: v.key === many.finish }, `${v.name} (${v.n.toLocaleString()})`))),
-    h('button', { class: 'btn quiet', disabled: !cards.length, onclick: () => { for (const c of every ? cards : those) pick(c, !every); paint(); } }, every ? 'Pick none' : some ? `Pick the ${those.length.toLocaleString()} you don’t have` : `Pick all ${those.length.toLocaleString()}`)];
+  const list = all ? kinds(all) : [], got = gotten(cards), lack = cards.filter(c => !got(c));
+  const every = (text, those) => h('button', { class: 'btn quiet', disabled: !those.length, onclick: () => pickAll(those) }, `${text} (${those.length.toLocaleString()})`);
+  return [list.length > 1 && h('select', { 'aria-label': 'Version', onchange: e => { many.finish = e.target.value; many.range = null; paint(); } }, list.map(v => h('option', { value: v.key, selected: v.key === many.finish }, `${v.name} (${v.n.toLocaleString()})`))),
+    numbers && h('button', { class: 'btn quiet', onclick: numbers }, 'Paste numbers'), every('Select all', cards), every('Select all missing', lack)];
 }
-// A card you can pick. With a computer, hold Shift to pick everything in between.
+// A card you can select. With Shift, or after tapping Range, everything in between goes along.
 function pickTile(c, cards, caption) {
   return h('li', { class: 'tile', 'data-pick': versionKey(c) }, h('button', { class: 'open', role: 'checkbox', 'aria-label': about({ ...c, missing: false }), onclick: e => {
-    const i = cards.indexOf(c), from = e.shiftKey && many.last != null ? many.last : i, on = !many.picks.has(versionKey(c));
-    for (let k = Math.min(i, from); k <= Math.max(i, from); k++) pick(cards[k], on);
-    many.last = i; paintPicks();
+    const key = versionKey(c), start = many.range === true ? null : many.range || e.shiftKey && many.last, i = cards.indexOf(c), from = cards.findIndex(x => versionKey(x) === start), on = !!many.range || !many.picks.has(key);
+    for (const x of from < 0 ? [c] : cards.slice(Math.min(i, from), Math.max(i, from) + 1)) pick(x, on);
+    many.range = many.range && from < 0 ? key : null; many.last = key; paintPicks();
   } }, keptFace(c), h('span', { class: 'tick' }, icon(I.check))), caption);
 }
-// What's picked, in the order it's on the page, whatever order it was tapped in. Versions of a card go together.
+// What's selected, in the order it's on the page, whatever order it was tapped in. Versions of a card go together.
 function picked() {
   const at = c => many.order.get(versionKey(c)) ?? many.order.get(ownKey(c) + '|') ?? 1e6, nth = c => CARDS.versions(c).findIndex(v => v.key === VERSIONS.clean(c.finish));
   return [...many.picks.values()].sort((a, b) => at(a) - at(b) || nth(a) - nth(b));
 }
-// The bar at the bottom: where they go, and how many. all: every card on the page
-function pickBar(all) {
+// The ones they have already, in any binder, are skipped unless they asked for another copy: [the cards to add, how many are skipped]
+function toAdd() { const own = owned(), all = picked(), add = many.stack ? all : all.filter(c => !own.has(versionKey(c))); return [add, all.length - add.length]; }
+// The bar at the bottom: how many, where they go, and one button to add them. all: every card on the page, in order. cards: what's shown
+function pickBar(all, cards) {
   if (!many.on) return null;
-  many.order = new Map(all.map((c, i) => [versionKey(c), i]));
-  return h('div', { class: 'pickbar' }, target(), h('button', { class: 'btn', 'data-picked': true, onclick: () => addCards(picked()) }));
+  many.order = new Map(all.map((c, i) => [versionKey(c), i])); many.shown = new Set(cards.map(versionKey));
+  return h('div', { class: 'pickbar', role: 'group', 'aria-label': 'Selected cards' },
+    h('div', { class: 'tools' }, h('p', { role: 'status' }),
+      h('button', { class: 'btn quiet', 'data-range': true, onclick: () => { many.range = many.range ? null : true; paintPicks(); } }, 'Range'), h('button', { class: 'btn quiet', 'data-clear': true, onclick: () => { many.picks.clear(); pickAll([]); } }, 'Clear'),
+      h('button', { class: 'x', 'aria-label': 'Stop selecting', onclick: () => { stopPicking(); redraw(); } }, icon(I.close))),
+    h('label', { class: 'check', hidden: true }, h('input', { type: 'checkbox', name: 'stack', checked: many.stack, onchange: e => { many.stack = e.target.checked; paintPicks(); } }), h('span')),
+    h('div', { class: 'go' }, target(), h('button', { class: 'btn', 'data-picked': true, onclick: () => { const [add, skipped] = toAdd(); addCards(add, { stack: many.stack, skipped }); } })));
 }
 function paintPicks() {
   for (const el of document.querySelectorAll('[data-pick]')) { const on = many.picks.has(el.dataset.pick); el.classList.toggle('picked', on); el.firstElementChild.setAttribute('aria-checked', String(on)); }
-  const add = $('[data-picked]'), n = many.picks.size; if (add) { add.disabled = !n; add.textContent = n ? `Add ${plural(n, 'card')}` : 'Add cards'; }
+  for (const el of document.querySelectorAll('[data-part]')) {
+    el.textContent = [...el.closest('.part').querySelectorAll('[data-pick]')].every(x => many.picks.has(x.dataset.pick)) ? 'Select none' : 'Select all'; el.setAttribute('aria-label', `${el.textContent}, ${el.dataset.part}`);
+  }
+  const bar = $('.pickbar'); if (!bar) return;
+  const n = many.picks.size, own = owned(), have = [...many.picks.keys()].filter(k => own.has(k)).length, off = [...many.picks.keys()].filter(k => !many.shown.has(k)).length, count = many.stack ? n : n - have;
+  const notes = [off && `${off.toLocaleString()} not shown`, have && !many.stack && `skipping ${have.toLocaleString()} you have`].filter(Boolean);
+  bar.querySelector('[role=status]').replaceChildren(...many.range ? [h('b', {}, many.range === true ? 'Tap the first card' : 'Now tap the last one')]
+    : n ? [h('b', {}, `${n.toLocaleString()} selected`), notes.length > 0 && h('span', { class: 'soft small' }, notes.join(', '))].filter(Boolean) : [h('span', { class: 'soft' }, coarse.matches ? 'Tap the cards you want' : 'Click cards, or hold Shift for a range')]);
+  bar.querySelector('[data-range]').setAttribute('aria-pressed', String(!!many.range)); bar.querySelector('[data-clear]').disabled = !n;
+  const more = bar.querySelector('.check'); more.hidden = !have; more.lastChild.textContent = have === 1 ? 'Also add another copy of the one you have' : `Also add another copy of the ${have.toLocaleString()} you have`;
+  const add = bar.querySelector('[data-picked]'); add.disabled = !count; add.textContent = count ? `Add ${plural(count, 'card')}` : n ? 'Nothing to add' : 'Add cards';
+}
+// "1-20, 45, 152, R/RGB": selects cards of a set by their numbers. group: the part of the set that's chosen, if any
+function numbersBox(lang, id, group) {
+  const groups = GROUPS.of(lang, id), one = groups.find(g => g.id === group), own = (one ? [one] : groups.filter(g => !g.versions && !g.part && !g.apart)).flatMap(g => g.slots), no = c => API.printed(c) || c.number;
+  const plain = own.filter(c => /^\d+$/.test(c.number)), odd = own.find(c => c.number && !/^\d+$/.test(c.number)), code = id => (API.setOf(lang, id) || {}).code, part = !one && groups.findLast(g => g.part && code(g.id) && code(g.id) !== code(id) && /^\d+$/.test(g.slots[0].number));
+  const example = [...plain.length > 20 ? [`${Number(plain[0].number)}-${Number(plain[19].number)}`, Number(plain[Math.min(44, plain.length - 1)].number)] : [], ...odd ? [no(odd)] : []].join(', ') || own.slice(0, 2).map(no).join(', ');
+  const box = h('textarea', { name: 'numbers', rows: 3, placeholder: example, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', oninput: () => look() }), say = h('p', { role: 'status', class: 'small' }), go = h('button', { class: 'btn' });
+  let found = [];
+  const look = () => {
+    const r = GROUPS.byNumber(box.value, lang, id, group); found = r.slots;
+    say.textContent = r.missed.length ? `Couldn’t find ${listed(r.missed.length > 6 ? [...r.missed.slice(0, 5), `${r.missed.length - 5} more`] : r.missed)}.` : ''; say.className = r.missed.length ? 'small error' : 'small';
+    go.disabled = !found.length; go.textContent = found.length ? `Select ${plural(found.length, 'card')}` : 'Select';
+  };
+  dialog('Paste numbers', h('form', { class: 'fields', onsubmit: e => { e.preventDefault(); if (found.length) { sheet.close(); pickAll(found); } } },
+    h('label', {}, one ? `Numbers in ${one.name}` : 'Card numbers', box), say,
+    h('p', { class: 'soft small' }, `Put commas between numbers and a dash in a range, like “${example}”.`, part && ` ${part.name} need their set code, like “${code(part.id)} ${Number(part.slots[0].number)}-${Number(part.slots.at(-1).number)}”.`), h('div', {}, go)));
+  look(); box.focus();
 }
 
 /* ---------- binder ---------- */
@@ -294,7 +335,7 @@ let pages = null;          // the pages on screen (see js/motion.js)
 function pocket(c, pos, o) {
   const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
   const tag = c && [o.mixed && c.lang === 'ja' && 'JP', VERSIONS.tag(c.finish)].filter(Boolean).join(' ');
-  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag),
+  const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag), !c.missing && copies(c) > 1 && h('span', { class: 'times' }, '×' + copies(c)),
     (c.missing || o.marking) && h('span', { class: 'cap' }, h('span', {}, h('b', {}, API.printed(c) || c.number), tag && h('i', {}, tag)), h('span', {}, label(c)))];
   if (!c && (o.readOnly || o.marking)) return h('div', { class: 'pocket' });
   if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
@@ -366,8 +407,8 @@ function book(b, cards, o) {
 const howMany = cards => (has(cards).length < cards.length ? `${has(cards).length.toLocaleString()} of ` : '') + plural(cards.length, 'card');
 // How many cards and what they're worth. full: there's room to say how new the prices are.
 function stats(cards, full) {
-  const mine = has(cards), t = total(mine), late = updating(mine);
-  return [h('span', { class: 'soft' }, howMany(cards) + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), mine.length > t.none && h('b', {}, t.text),
+  const mine = has(cards), t = total(mine), late = updating(mine), more = mine.reduce((n, c) => n + copies(c) - 1, 0);
+  return [h('span', { class: 'soft' }, howMany(cards) + (full && more ? `, ${more.toLocaleString()} extra ${more === 1 ? 'copy' : 'copies'}` : '') + (full && t.none && !late ? `, ${t.none.toLocaleString()} without a price` : '')), mine.length > t.none && h('b', {}, t.text),
     full && (late || t.at) && h('span', { class: 'soft small' }, late ? 'Updating prices…' : `Prices from ${day(t.at)}`)].filter(Boolean);
 }
 // What a set binder is for: { lang, set, name, groups }. Binders from before goals were saved have none, so if one still
@@ -667,11 +708,14 @@ async function editCard(c) {
   const certLink = h('a', { class: 'small', target: '_blank', rel: 'noopener' }, 'Look up this cert on PSA');
   const grader = h('select', { name: 'grader' }, h('option', { value: '' }, 'Not graded'), GRADERS.map(g => h('option', { value: g, selected: g === c.grader }, g)));
   const extra = h('div', { class: 'fields' }, h('div', { class: 'row' }, h('label', {}, 'Grade', h('input', { name: 'grade', value: c.grade, maxlength: 10, inputmode: 'decimal' })), h('label', {}, 'Cert number', cert)), certLink);
-  const sync = () => { extra.hidden = !grader.value; certLink.hidden = grader.value !== 'PSA' || !/^\d+$/.test(cert.value); certLink.href = 'https://www.psacard.com/cert/' + encodeURIComponent(cert.value); };
+  const count = h('input', { name: 'quantity', id: 'quantity', type: 'number', min: 1, max: 999, step: 1, required: true, inputmode: 'numeric', value: copies(c) });
+  const step = (by, sign, name) => h('button', { type: 'button', class: 'btn quiet', 'aria-label': name, onclick: () => { count.value = Math.min(999, Math.max(1, (parseInt(count.value, 10) || 1) + by)); } }, sign);
+  const howmany = h('div', { class: 'howmany' }, h('label', { for: 'quantity' }, 'How many'), h('div', {}, step(-1, '−', 'One less'), count, step(1, '+', 'One more')));
+  const sync = () => { extra.hidden = !grader.value; howmany.hidden = !!grader.value; certLink.hidden = grader.value !== 'PSA' || !/^\d+$/.test(cert.value); certLink.href = 'https://www.psacard.com/cert/' + encodeURIComponent(cert.value); };
   grader.addEventListener('change', sync); cert.addEventListener('input', sync); sync();
   const form = h('form', { class: 'fields', onsubmit: e => {
     e.preventDefault(); const f = new FormData(form), g = f.get('grader') || null, own = f.get('custom'), to = f.get('binder');
-    const patch = { finish: now.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: own === '' ? null : Number(own) };
+    const patch = { finish: now.finish, grader: g, grade: g && f.get('grade').trim() || null, cert: g && f.get('cert').trim() || null, custom_usd: own === '' ? null : Number(own) }, n = g ? 1 : Math.min(999, Math.max(1, parseInt(f.get('quantity'), 10) || 1)); if (n !== copies(c)) patch.quantity = n;       // a graded card is one of a kind
     const moved = to && to !== c.binder_id && S.binders.find(b => b.id === to);
     if (moved) Object.assign(patch, { position: S.freeSlot(to), binder_id: to });
     quiet(S.updateCard(c.id, patch));
@@ -681,7 +725,7 @@ async function editCard(c) {
       quiet(S.updateCard(c.id, taken ? { ...was, position: S.freeSlot(was.binder_id) } : was)); render();
     }]);
   } },
-    facts(c), price, versions, h('label', {}, 'Grading', grader), extra,
+    facts(c), price, versions, howmany, h('label', {}, 'Grading', grader), extra,
     S.binders.length > 1 && h('label', {}, 'Binder', h('select', { name: 'binder' }, S.binders.map(b => h('option', { value: b.id, selected: b.id === c.binder_id }, b.name)))),
     h('label', {}, 'Your own price in USD', h('input', { name: 'custom', type: 'number', min: 0, max: 99999999, step: '0.01', inputmode: 'decimal', value: c.custom_usd, placeholder: byHand(c) ? 'What it’s worth' : 'Leave empty to use the market price' })),
     h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save changes'), more));
@@ -710,7 +754,7 @@ function pickBinder(c) {          // c: the card being looked at, if any
   const done = () => { for (const bar of document.querySelectorAll('main .target')) bar.replaceWith(target()); if (c) viewCard(c, true); else sheet.close(); };
   dialog('Which binder?', h('div', {}, S.binders.map(b => h('button', { class: 'pick', 'aria-current': b === activeBinder() ? 'true' : null, onclick: () => { useBinder(b.id); done(); } },
     chip(b), h('b', {}, b.name), h('span', { class: 'soft' }, howMany(S.inBinder(b.id)))))),
-    h('div', {}, h('button', { class: 'btn quiet', onclick: () => { ui.waiting = c ? [c] : many.picks.size ? picked() : null; location.hash = '#/new'; } }, 'New binder')));
+    h('div', {}, h('button', { class: 'btn quiet', onclick: () => { const some = many.picks.size ? toAdd()[0] : []; ui.waiting = c ? [c] : some.length ? some : null; location.hash = '#/new'; } }, 'New binder')));
 }
 const speak = lang => { ui.lang = lang; mem.set('lang', lang); };
 const langSwitch = go => JAPANESE && h('div', { class: 'seg', role: 'group', 'aria-label': 'Card language' }, [['en', 'English'], ['ja', 'Japanese']].map(([k, t]) => h('button', { type: 'button', 'aria-pressed': String(ui.lang === k), onclick: () => { speak(k); go(); } }, t)));
@@ -784,7 +828,7 @@ function filters(inSet) {
     choice('Set', inSet, [['', 'All sets'], ...[...sets].map(([id, s]) => [id, `${s.name} (${s.n})`])], v => { found.set = v; found.show = 60; paintSearch(); }),
     rarityChoice(found.lang, found.rarity, found.pool, v => { ui.rarity = v; runSearch(); }));
 }
-const caption = c => h('div', { class: 'meta' }, h('b', {}, label(c)), original(c) && h('span', { class: 'small', lang: 'ja' }, c.name), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': c.finish ? versionKey(c) : ownKey(c) }));
+const caption = c => h('div', { class: 'meta' }, h('b', {}, label(c)), original(c) && h('span', { class: 'small', lang: 'ja' }, c.name), h('span', { class: 'soft small' }, where(c)), h('span', { class: 'have small', 'data-own': versionKey(c) }));
 function tile(c) {
   return h('li', { class: 'tile' },
     h('button', { class: 'open', 'aria-label': `See ${label(c)}, ${where(c)}`, onclick: () => { remember(); viewCard(c, true); } }, keptFace(c)),
@@ -798,14 +842,14 @@ function paintSearch() {
   refill(box, () => [
     sets.length > 0 && h('p', { class: 'setlinks' }, sets.length > 1 ? 'Sets: ' : 'Set: ', sets.slice(0, cards.length ? 4 : 12).map((s, i) => [i > 0 && ', ', h('a', { href: `#/sets/${lang}/${encodeURIComponent(s.id)}` }, s.name)])),
     cards.length > 0 && h('div', { class: 'tally' }, h('p', { class: 'soft', 'aria-hidden': 'true' }, plural(cards.length, 'card')), here.length > 1 && pickButton(paintSearch)),
-    filters(inSet), many.on && h('div', { class: 'toolbar picking' }, pickTools(cards, here, paintSearch)),
+    filters(inSet), many.on && h('div', { class: 'toolbar picking' }, pickTools(cards, paintSearch, { all: here })),
     !cards.length && !sets.length && h('p', {}, `No ${JAPANESE ? names[lang] + ' ' : ''}cards match that. Check the spelling, or try just the name.`),
     cards.length > 0 && h('ul', { class: 'grid' }, cards.slice(0, show).map(c => many.on ? pickTile(c, cards, h('div', { class: 'foot' }, caption(c))) : tile(c))),
     h('div', { class: 'actions after' },
       cards.length > show && h('button', { class: 'btn', onclick: () => { found.show += 60; paintSearch(); } }, `Show more (${(cards.length - show).toLocaleString()} left)`),
       JAPANESE && !cards.length && h('button', { class: 'btn', onclick: () => { speak(other); searchAgain(); } }, `Search ${names[other]} cards`),
       h('button', { class: 'btn quiet', onclick: () => addByHand() }, cards.length ? 'Not here? Add it yourself' : 'Add it yourself')),
-    pickBar(found.cards)]);
+    pickBar(found.cards, cards)]);
   paintOwned(); paintPicks();
 }
 // For cards that aren't in the card lists. set: the name of the set it's from, if we know.
@@ -864,17 +908,17 @@ async function setPage(lang, id) {
     const n = API.countSets(lang, has(S.cards)).get(id) || 0, of = groups.length ? API.sizeOf(s) : 0, fits = c => (!rarity || SEARCH.hasRarity(lang, rarity, c)) && (setFilter === 'all' || got(c) === (setFilter === 'have'));
     const parts = shown.map(g => ({ name: g.name, slots: g.slots, cards: g.slots.filter(fits) })).filter(g => g.cards.length), cards = parts.flatMap(g => g.cards);
     const name = c => [API.printed(c) || c.number, label(c)].filter(Boolean).join(' '), kind = c => c.finish && h('span', { class: 'soft' }, versionOf(c).name);
-    const drawn = c => many.on ? pickTile(c, cards, h('p', { class: 'small' }, name(c), kind(c), h('span', { class: 'have', 'data-own': c.finish ? versionKey(c) : ownKey(c) })))
+    const drawn = c => many.on ? pickTile(c, cards, h('p', { class: 'small' }, name(c), kind(c), h('span', { class: 'have', 'data-own': versionKey(c) })))
       : h('li', { class: 'tile' + (got(c) ? '' : ' missing') }, h('button', { class: 'open', 'aria-label': `${about({ ...c, missing: false })}, ${got(c) ? 'in your collection' : 'missing'}`, onclick: () => viewCard(c, true) }, keptFace(c)), h('p', { class: 'small' }, name(c), kind(c)));
     refill(body, () => [h('div', { class: 'set-head' }, logo(s, ''), h('div', {}, h('h1', {}, s.name), h('p', { class: 'soft' }, [s.ja !== s.name && s.ja, setCode(lang, s), date].filter(Boolean).join(', ')),
       of ? h('div', { class: 'progress' }, h('p', {}, `${n} of ${of} cards, ${n === of ? '100' : Math.min(99, Math.round(n / of * 100))}% complete`), meter(n, of, s.name), short > 0 && h('p', { class: 'soft small' }, `${short} of this set’s ${s.cardCount.total} cards aren’t in our card list yet.`))
         : h('p', { class: 'progress' }, 'There’s no list of the cards in this set yet. You can still add yours by hand.'))),
-      h('div', { class: 'toolbar picking' }, of ? [pickButton(paintSet), pickTools(cards, null, paintSet), !many.on && h('a', { class: 'btn quiet', href: `#/new/${lang}/${encodeURIComponent(id)}` }, 'Make a binder of this set')] : h('button', { class: 'btn', onclick: () => addByHand(s.name) }, 'Add a card yourself')),
+      h('div', { class: 'toolbar picking' }, of ? [pickButton(paintSet), pickTools(cards, paintSet, { numbers: () => numbersBox(lang, id, group) }), !many.on && h('a', { class: 'btn quiet', href: `#/new/${lang}/${encodeURIComponent(id)}` }, 'Make a binder of this set')] : h('button', { class: 'btn', onclick: () => addByHand(s.name) }, 'Add a card yourself')),
       of > 0 && h('div', { class: 'toolbar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All'], ['have', 'Have'], ['need', 'Missing']].map(([k, t]) => h('button', { 'aria-pressed': String(setFilter === k), onclick: () => { setFilter = k; paintSet(); } }, t))),
         h('div', { class: 'pair' }, groupChoice(groups, group, v => { group = v; paintSet(); }), rarityChoice(lang, rarity, all, v => { rarity = v; paintSet(); }))),
-      ...parts.map(g => h('section', { class: 'part' }, groups.length > 1 && h('h2', {}, g.name, h('span', {}, `${g.slots.filter(got).length} of ${g.slots.length}`)), h('ul', { class: 'grid dense' }, g.cards.map(drawn)))),
+      ...parts.map(g => h('section', { class: 'part' }, groups.length > 1 && h('div', { class: 'part-head' }, h('h2', {}, g.name, h('span', {}, `${g.slots.filter(got).length} of ${g.slots.length}`)), many.on && h('button', { class: 'link', 'data-part': g.name, onclick: () => pickAll(g.cards, !g.cards.every(c => many.picks.has(versionKey(c)))) })), h('ul', { class: 'grid dense' }, g.cards.map(drawn)))),
       of > 0 && !cards.length && h('p', {}, rarity ? 'No cards like that here.' : setFilter === 'need' ? one ? 'Nothing missing here. You have them all!' : 'Nothing missing. You finished this set!' : `You don’t have any ${one ? 'of these' : 'cards from this set'} yet.`),
-      of > 0 && pickBar(all)]);
+      of > 0 && pickBar(groups.filter(g => !g.versions).flatMap(g => g.slots), cards)]);
     paintOwned(); paintPicks();
   };
   hold.replaceWith(body); paintSet();
@@ -990,13 +1034,13 @@ addEventListener('hashchange', () => {
   if (opens && b && $('.book')) MOTION.open($('.book'), cover(b), spot);
   if (closes && b && onShelf(b.id)) MOTION.shut(spot, cover(b), onShelf(b.id));
 });
-addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT/.test(e.target.tagName)) return; if (pages && e.key === 'ArrowRight') pages.turn(1); if (pages && e.key === 'ArrowLeft') pages.turn(-1); if (e.key === 'Escape' && (ui.moving || ui.marking || many.on)) { ui.moving = ui.marking = null; stopPicking(); redraw(); } });
+addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return; if (pages && e.key === 'ArrowRight') pages.turn(1); if (pages && e.key === 'ArrowLeft') pages.turn(-1); if (e.key === 'Escape' && many.range) { many.range = null; paintPicks(); } else if (e.key === 'Escape' && (ui.moving || ui.marking || many.on)) { ui.moving = ui.marking = null; stopPicking(); redraw(); } });
 // An open binder shows two pages on a wide screen and one on a narrow one. If a page is turning, let it land first.
 // Other screens stay as they are, so turning a phone sideways doesn't empty a form.
 const relayout = () => { if (pages && pages.busy()) setTimeout(relayout, 100); else if (pages) render(); };
 wide.addEventListener('change', relayout);
 
-const busy = () => sheet.open || pages && pages.busy() || !!$('.make');       // don't redraw over a form someone is filling in
+const busy = () => sheet.open || pages && pages.busy() || many.on || !!$('.make');       // don't redraw over a form someone is filling in, or cards they're selecting
 S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
