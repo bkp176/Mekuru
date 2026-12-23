@@ -1,4 +1,6 @@
 # Only used by the Supabase CLI: supabase functions deploy prices
+project_id = "mekuru"    # just a name on your own computer
+
 [functions.prices]
 entrypoint = "./functions/prices/index.js"
 verify_jwt = false      # it checks the publishable key itself

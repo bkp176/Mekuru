@@ -20,7 +20,26 @@ If you downloaded a zip on Windows, right-click it and choose **Extract All** fi
 4. While testing, turn off **Confirm email** in the Email sign-in settings. Supabase's built-in email only
    sends to your own team, so anyone else would never get their confirmation.
 
-## 3. Put it online
+## 3. Turn on daily prices
+
+A small program on Supabase (an Edge Function) looks up prices every day and keeps them in the database, so visitors'
+browsers don't have to. It needs step 2 first.
+
+1. Install the [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started). Then, in this folder:
+
+       supabase login
+       supabase functions deploy prices --project-ref your-project-id
+
+2. In `supabase/schedule.sql`, put in your own project's address and publishable key, the same two as in `config.js`.
+   Paste all of it into the **SQL Editor** and press **Run**.
+
+Within ten minutes the `prices` table starts to fill, if there are cards in anyone's binders. If it doesn't, look at the
+function's logs under **Edge Functions**, and at the schedule's under **Integrations > Cron**.
+
+Without this step the site still works. Each browser then asks the price source itself, one card at a time, and there are no
+changes over 7 and 30 days.
+
+## 4. Put it online
 
 Connect this repo to a static host such as Cloudflare Pages or Netlify. Leave the build command empty and
 publish the main folder. After that, every push updates the site.
@@ -40,7 +59,9 @@ On a phone, open the site and choose "Add to Home Screen" to get it as an icon.
 version goes live. It adds what's missing and leaves everyone's cards alone. If the site goes live first, some things
 won't save for signed-in people until you do.
 
-## 4. Before strangers use it
+If something in `supabase/functions`, `js/price-source.js` or `js/versions.js` changed, deploy the function again (step 3).
+
+## 5. Before strangers use it
 
 - Connect your own email sender (custom SMTP) in Supabase, then turn **Confirm email** back on.
 - Free Supabase projects pause after about a week without activity.
@@ -49,19 +70,32 @@ won't save for signed-in people until you do.
 
 ## Binders
 
-A new binder starts empty or with a whole set. With a set, the pages fill themselves, with one of these:
+A new binder is one of two kinds. A **custom binder** starts empty, for any cards. **Complete a set** makes a pocket for
+every card of a set, in order, depending on the goal:
 
-- **One of each card**
-- **Master set:** also the reverse holos, and patterns like Poké Ball and Master Ball
-- **Grandmaster set:** also every other version, like 1st Edition, cosmos holo and stamped cards
+| Goal | What goes in |
+|---|---|
+| Base set | The main numbered cards |
+| Master set | Also secret rares, cards without a number like the RGB Mews, reverse holos, and patterns like Poké Ball and Master Ball |
+| Grandmaster set | Also the subsets, energy and promos that belong to it, and versions like 1st Edition, cosmos holo and stamped cards |
+| Custom | The groups you check |
 
-Only the ones that make a difference for that set are offered. What counts as which is decided in `js/versions.js`.
+The cards start faded, with their name and number. People tap the ones they have, or check "I already have all of these"
+when they make the binder. Under the pages, every group shows how far along it is, like "RGB Mew 1 of 3".
 
-People who are still collecting tap the cards they have. The rest stay faded: they keep their pocket but don't count
-toward the value.
+What the groups are is worked out in `js/groups.js`, and what counts as which version in `js/versions.js`. Cards that are in
+another set in the card data, like the energy and promos of 30th Celebration, are named in `scripts/overrides.json`.
 
-**Add many**, on a set's page and in search, adds as many cards as you like in one go. On a computer, hold Shift to pick
-everything in between.
+### Adding many cards at once
+
+**Select**, on a set's page and in search, adds as many cards as you like in one go:
+
+- Tap the cards. To take everything in between, tap **Range** and then the first and last card, or hold Shift on a computer.
+- **Select all** and **Select all missing** take everything that's shown. Pick a group or a rarity first to narrow it down.
+- **Paste numbers** takes a list like `1-20, 45, 152, R/RGB`.
+
+Cards they have already are skipped, unless they ask for another copy. All of it is saved in one request, and **Undo**
+takes all of it back. In a set binder the cards go into their own pockets, in any other into the next empty ones.
 
 ## Searching
 
@@ -79,25 +113,39 @@ The site has its own list of every card, so search and sets work right away. In 
 
 | | English | Japanese |
 |---|---|---|
-| Sets | 206 | 207 |
-| Cards | 21,439 | 21,019 |
-| With their own picture | 20,700 | 4,006 |
+| Sets | 205 | 207 |
+| Cards | 21,506 | 21,019 |
+| With their own picture | 20,755 | 4,006 |
 | Showing another card with the same art | 446 | 16,007 |
-| Without a picture | 293 | 1,006 |
+| Without a picture | 305 | 1,006 |
 
-- **English:** most pictures come from TCGdex. For 900 cards it had none or a dead link, so those are links from the
+- **English:** most pictures come from TCGdex. For 955 cards it had none or a dead link, so those are links from the
   `pokemon-tcg-data` project. Some reprints show the card they were first printed as.
 - **Japanese:** a card without its own picture shows the English card with the same art, and says so when you open it.
 - **Without a picture:** a plain card with the name, number and set.
 
-Every set has a logo. 178 English sets show the real one. No free collection has one for the other 28, or for any
+Every set has a logo. 177 English sets show the real one. No free collection has one for the other 28, or for any
 Japanese set, so the ones in `logos/` were drawn for this site.
 
 Some Japanese starter decks aren't in the list, and a few sets are there without their cards, like four Japanese ones from
 2003 and 2004. People can add missing cards themselves with "Add it yourself".
 
+A card is known by its ID, never by its number alone. The number is only text (`4`, `TG01`, `R/RGB`, or nothing), and its
+place in the set is kept apart from it.
+
 The pictures sit on other people's servers (`assets.tcgdex.net`, `images.pokemontcg.io` and `images.scrydex.com`). If one
 goes away, its cards go back to the plain version and nothing else breaks.
+
+### When a card is missing or wrong
+
+    python scripts/check_sets.py
+
+lists every set that doesn't have the cards it should, by comparing it with counts made by hand, TCGdex's own totals and a
+second card list, and by looking for skipped numbers. In December 2026, 200 of the 205 English sets and 196 of the 207
+Japanese ones were complete. Most of the gaps are promos.
+
+Put corrections in `scripts/overrides.json`. The top of that file says how. Every import reads it, so they aren't lost, while
+a change in the lists in `js/` would be. Only add what's on a real card list, and say which one. Then run the import below.
 
 ### When a new set comes out
 
@@ -117,14 +165,23 @@ A new Japanese set also needs a line in `scripts/japanese/sets.txt` with its Eng
 
 ## Prices
 
-Prices come from TCGplayer in dollars or, for cards that only have a euro price, from Cardmarket. Each version of a card has
-its own. Japanese cards only have Cardmarket prices, and many of the older ones have none.
+Prices come from TCGplayer in dollars or, for cards that only have a euro price, from Cardmarket. They're for ungraded cards,
+and each version of a card has its own. In December 2026 about 97% of the English cards had one. Of the Japanese cards it
+was less than half, in euros only.
 
-They aren't live to the minute. TCGdex passes them on, and gets new ones once a day. The site checks again when a price is
-more than a day old, or more than an hour old when someone opens the card, and shows the day it's from. The links under
-a price go to TCGplayer, Cardmarket and sold listings on eBay, for what the card goes for right now.
+[TCGdex](https://tcgdex.dev) passes them on for free, without a key, and gets new ones once a day. Every 10 minutes the
+database has the function in `supabase/functions/prices` look up the cards in people's binders that are due. It keeps the
+last price, and one for every day of the last 100. So changes over 7 and 30 days need a week and a month of prices first.
 
-One visit looks up at most 500 cards, and only cards people have, not the ones they still need.
+- If TCGdex is down, the last prices stay, with the time they're from.
+- A card nobody has a price for says "No price". It's left out of the total, and the page says how many are.
+- Graded cards say "Graded price not available". Their owner can fill in what they're worth.
+- What someone still needs never counts as theirs. It adds up to what finishing the binder costs.
+
+The links under a price go to TCGplayer, Cardmarket and sold listings on eBay, for what the card goes for right now.
+
+To get prices from somewhere else, write another source with the same parts in `js/price-source.js` and deploy the function
+again.
 
 Euro prices are turned into dollars and marked with ≈. The exchange rate comes from [Frankfurter](https://frankfurter.dev),
 which is free and needs no key. It's only asked for when a card needs it, at most once a day. If it can't be reached,
@@ -133,6 +190,12 @@ the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't o
 ## Kept on each device
 
 The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account.
+
+## Tests
+
+- Open `tests/index.html` in a browser. It checks the card lists, binders that fill themselves, adding many cards at once, and
+  price totals. It uses made-up binders and a stand-in for the database, so it can't touch anyone's real ones.
+- `python tests/test_import.py` checks the scripts that make the card lists, and the lists themselves.
 
 ## Covers
 
@@ -147,12 +210,17 @@ To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles
 | File | What it does |
 |---|---|
 | `config.js` | Site name, Supabase keys, the Japanese switch, and a backup exchange rate |
-| `js/api.js` | Sets, pictures and prices, and everything that talks to the card database. Also the exchange rate |
+| `js/api.js` | Sets and pictures, and everything that talks to the card database. Also the exchange rate |
 | `js/cards.js` | Reads the card lists |
 | `js/versions.js` | Reverse holo, 1st Edition and so on: their names, and what counts as a master set |
+| `js/groups.js` | What a set is made of: main cards, secret rares, subsets, promos. Fills set binders and counts progress |
+| `js/price-source.js` | Where prices come from. The function on Supabase uses it too |
+| `js/prices.js` | What cards are worth, totals, and changes over 7 and 30 days |
 | `js/search.js` | Works out what someone typed and puts the best match first |
 | `js/cards-en.js`, `js/sets.js`, `js/pictures.js` | English cards, sets, and pictures the card database is missing. Made by `scripts/build_english.py` |
 | `js/cards-ja.js`, `js/sets-ja.js` | Japanese cards and sets. Made by `scripts/build_japanese.py` |
+| `scripts/overrides.json` | Corrections to the card data, made by hand |
+| `scripts/check_sets.py` | Lists the sets with missing cards |
 | `logos/` | Logos drawn for sets that have no free one. Made by `scripts/logos/draw.py` |
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |
@@ -162,6 +230,9 @@ To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles
 | `textures/` | Cover materials and the paper strip |
 | `sw.js` | Lets the site open with a bad connection |
 | `supabase/schema.sql` | Database tables and the rules that keep collections private |
+| `supabase/functions/prices/` | Looks up prices and saves them in the database |
+| `supabase/schedule.sql` | Has the database do that every day |
+| `tests/` | See Tests |
 | `vendor/supabase.js` | Supabase's own code, version 2.121.0. Don't edit it |
 
 There is no build step. Edit a file, refresh the page.
