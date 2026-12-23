@@ -321,7 +321,7 @@ const HANDS = { knows: id => S.cards.some(c => c.id === id), open: c => editCard
 // o.marking: tapping a card says if they have it. o.mixed: there are Japanese and English cards in this binder. o.hands: see HANDS
 function pocket(c, pos, o) {
   const hands = o.hands || HANDS;
-  const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : ''), 'data-pos': pos };
+  const props = { class: 'pocket' + (c ? c.grader ? ' full slab' : ' full' : pos === o.free ? ' first' : '') + (c && c.missing ? ' missing' : '') + (c && ui.moving === c.id ? ' picked' : '') + (o.busy && o.busy.includes(pos) ? ' busy' : ''), 'data-pos': pos };
   const tag = c && [o.mixed && c.lang === 'ja' && 'JP', VERSIONS.tag(c.finish)].filter(Boolean).join(' ');
   const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag), !c.missing && copies(c) > 1 && h('span', { class: 'times' }, '×' + copies(c)), c.lock && h('span', { class: 'held' }, icon(I.lock)),
     (c.missing || o.marking) && h('span', { class: 'cap' }, h('span', {}, h('b', {}, API.printed(c) || c.number), tag && h('i', {}, tag)), h('span', {}, label(c)))];
@@ -355,9 +355,9 @@ function move(id, pos) {
 }
 
 // The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at. o.pages: exactly
-// this many pages. o.hands: see HANDS.
+// this many pages. o.hands: see HANDS. o.single: just this one page. o.busy: the pockets an AI is picking new cards for.
 function book(b, cards, o) {
-  const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches ? 2 : 1;
+  const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches && !o.single ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
   // There's always an empty page after the last card, except in a binder that can only be looked at, or that's for a set.
   const exact = o.readOnly || b.goal && last >= 0, full = Math.max(1, Math.floor(last / n) + 1);
@@ -390,7 +390,7 @@ function book(b, cards, o) {
   show();
   pages = MOTION.pager({ book: el, stage, halves, cols: size.cols, at: () => at, page, blank, can, turned: p => { at = p; o.setPage(p); show(); dropOffer(); } });
   if (o.hands) MOTION.carry(el, (from, to) => o.hands.move(byPos.get(from).id, to));
-  return h('div', { class: 'reader' }, prev, el, next, counter);
+  return h('div', { class: 'reader' + (o.single ? ' solo' : '') }, ...o.single ? [el] : [prev, el, next, counter]);
 }
 // "23 of 161 cards"
 const howMany = cards => (has(cards).length < cards.length ? `${has(cards).length.toLocaleString()} of ` : '') + plural(cards.length, 'card');
@@ -538,7 +538,8 @@ function kindPage() {
     h('ul', { class: 'shelf kinds' },
       h('li', {}, h('button', { onclick: () => chooseSet((lang, id) => { location.hash = `#/new/${lang}/${encodeURIComponent(id)}`; }) }, kind(COVERS[3][0], 'Complete a set', 'Fills itself. You mark off the cards you have.', pockets(9)))),
       h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))),
-      sb && h('li', {}, h('a', { href: '#/new/ai' }, kind(COVERS[4][0], 'Create with AI', 'Describe a theme. An AI picks cards that fit.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[2 + i % 3 + Math.floor(i / 3)] } }))))))].filter(Boolean));
+      sb && h('li', {}, h('a', { href: '#/new/ai' }, kind(COVERS[4][0], 'Create with AI', 'Describe a theme. An AI fills up to 10 pages.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[2 + i % 3 + Math.floor(i / 3)] } }))))),
+      sb && h('li', {}, h('a', { href: '#/page' }, kind(COVERS[0][0], 'Design a page', 'Say what you want. Then chat to change it.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[[5, 6, 5, 6, 0, 6, 5, 6, 5][i]] } }))))))].filter(Boolean));
 }
 // b: the binder to edit, or nothing for a new one. lang and setId: the set a new one should complete.
 function makePage(b, lang, setId) {
@@ -694,7 +695,7 @@ const NOPE = {
 };
 function whyNot({ why, trouble: t, lost }) {
   if (why === 'trouble') return t.kind === 'room' ? `You asked for ${plural(t.cards, 'card')}, and there ${t.pockets === 1 ? 'is 1 pocket' : `are ${t.pockets} pockets`}. Add pages, or leave some out.` : `The cards you asked for cost about ${usd(t.usd)}, and your limit is ${usd(t.budget)}. Raise it, or leave some out.`;
-  if (why === 'month') { const now = new Date(); return `The AI is at its limit for this month. It’s back on ${new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' })}.`; }
+  if (why === 'month') return `The AI is at its limit for this month. It’s back on ${nextMonth()}.`;
   if (lost) return `${listed(lost.map(id => briefOf(id) ? about(briefOf(id)) : id))} can’t go in, because the AI’s list doesn’t have ${lost.length > 1 ? 'them' : 'it'}. Pick another card.`;
   return NOPE[why] || 'Can’t reach the server. Check your connection and try again.';
 }
@@ -724,15 +725,15 @@ function pickCard(title, { note, q = '', fits = [], leave } = {}) {
 }
 // The cards a theme names. One that can only be one card is taken. For all the others they say which one it is, because
 // another card should never get in without them knowing. Gives back the IDs, or null if they closed the window.
-async function pickNamed(named) {
-  const out = [], sharp = r => r.cards.length > 0 && !r.short && !r.fixed && !r.ignored.length;
+async function pickNamed(named, was = ai.wish.said, keep = said => { ai.wish = { ...ai.wish, said }; keepAI(); }, from = 'theme') {
+  let known = was; const out = [], sharp = r => r.cards.length > 0 && !r.short && !r.fixed && !r.ignored.length;
   try {
     for (const { said, sure, longer } of named) {
-      const q = longer || said, key = THEME.plain(q); if (Object.hasOwn(ai.wish.said, key)) { out.push(ai.wish.said[key]); continue; }
+      const q = longer || said, key = THEME.plain(q); if (Object.hasOwn(known, key)) { out.push(known[key]); continue; }
       const r = await SEARCH.find(q, 'en', ''), good = sharp(r); if (!sure && !(good && r.cards.some(c => THEME.plain(label(c)) === key))) continue;        // "include beaches" isn't about a card
       const id = good && r.cards.length === 1 ? r.cards[0].card_id : await pickCard('Which card do you mean?', { q, leave: true,
-        note: good ? `Your theme names “${q}”, and that could be ${plural(r.cards.length, 'card')}.` : r.cards.length ? `Your theme names “${q}”, but no card is called exactly that. Is it one of these?` : `Your theme names “${q}”, but we have no card like that. Search for another one, or leave it out.` });
-      if (id === null) return null; ai.wish = { ...ai.wish, said: { ...ai.wish.said, [key]: id } }; keepAI(); out.push(id);
+        note: good ? `Your ${from} names “${q}”, and that could be ${plural(r.cards.length, 'card')}.` : r.cards.length ? `Your ${from} names “${q}”, but no card is called exactly that. Is it one of these?` : `Your ${from} names “${q}”, but we have no card like that. Search for another one, or leave it out.` });
+      if (id === null) return null; known = { ...known, [key]: id }; keep(known); out.push(id);
     }
   } finally { if (sheet.open) sheet.close(); }
   return out.filter(Boolean);
@@ -776,8 +777,18 @@ function aiPage(step) {
   openAI(); if (step === 'result' && ai.draft) return draftPage(); if (step) history.replaceState(null, '', '#/new/ai');
   return ai.job && !ai.job.again ? makingPage() : wishPage();
 }
+const sizeField = (now, pick) => h('fieldset', {}, h('legend', {}, 'Page size, across × down'), h('div', { class: 'sizes' }, THEME.SIZES.map(z => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value: sizeText(z), checked: sizeText(z) === sizeText(now), onchange: () => pick(z) }), miniPage(z), h('b', {}, sizeText(z)), h('span', { class: 'soft small' }, perPage(z) + '-pocket')))));
+// The cards they picked to be in it. asked: gives [[ID, takes it out]]. put: adds one. paint: when there's another one, or one less.
+function mustField(asked, put, paint) {
+  const list = h('ul', { class: 'lines' }), add = h('button', { type: 'button', class: 'btn quiet', onclick: async () => { const id = await pickCard('Add a card'); if (sheet.open) sheet.close(); if (id) { put(id); draw(); paint(); } } }, 'Add a card');
+  const draw = () => {
+    if (!CARDS.ready('en')) { list.hidden = true; if (asked().length) CARDS.load('en').then(() => { if (list.isConnected) { draw(); paint(); } }, () => {}); return; }
+    list.replaceChildren(...asked().map(([id, drop]) => { const c = briefOf(id); return c && h('li', {}, face(c), h('span', {}, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c))), h('button', { type: 'button', class: 'x', 'aria-label': `Take out ${label(c)}, ${where(c)}`, onclick: () => { drop(); draw(); paint(); add.focus(); } }, icon(I.close))); }).filter(Boolean)); list.hidden = !list.childElementCount;
+  };
+  return { el: h('fieldset', {}, h('legend', {}, 'Cards it must include'), list, add), draw };
+}
 function wishPage() {
-  const set = patch => { ai.wish = { ...ai.wish, ...patch }; keepAI(); }, w = ai.wish, musts = h('ul', { class: 'lines' }), preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), sum = h('p', { class: 'sum', role: 'status' });
+  const set = patch => { ai.wish = { ...ai.wish, ...patch }; keepAI(); }, w = ai.wish, preview = h('div', { class: 'preview', 'aria-hidden': 'true' }, h('i'), h('i')), sum = h('p', { class: 'sum', role: 'status' });
   // The ones they picked, and the ones they said their theme means. Taking one of those out means they'll be asked again.
   const asked = () => { const { must, said } = ai.wish; return [...must.map(id => [id, () => set({ must: ai.wish.must.filter(x => x !== id) })]), ...Object.entries(said).filter(([, id]) => id && !must.includes(id)).map(([k, id]) => [id, () => { const { [k]: _, ...rest } = ai.wish.said; set({ said: rest }); }])]; };
   const paint = () => {
@@ -785,13 +796,7 @@ function wishPage() {
     const front = cover({ name: w.theme.trim() || 'Your theme', color: COVERS[(S.binders.length + 3) % 7][0], page_cols: w.cols, page_rows: w.rows }, []); front.querySelector('.stats').remove(); preview.firstElementChild.replaceWith(front); preview.lastElementChild.replaceWith(miniPage(w, i => cards[i] && face(cards[i], 'low', true)));
     sum.textContent = `${plural(w.pages, 'page')}, up to ${plural(room, 'card')}`;
   };
-  const drawMusts = () => {
-    if (!CARDS.ready('en')) { if (asked().length) CARDS.load('en').then(() => { if (musts.isConnected) { drawMusts(); paint(); } }, () => {}); return; }
-    musts.replaceChildren(...asked().map(([id, drop]) => { const c = briefOf(id); return c && h('li', {}, face(c), h('span', {}, h('b', {}, label(c)), h('span', { class: 'soft small' }, where(c))), h('button', { type: 'button', class: 'x', 'aria-label': `Take out ${label(c)}, ${where(c)}`, onclick: () => { drop(); drawMusts(); paint(); add.focus(); } }, icon(I.close))); }).filter(Boolean)); musts.hidden = !musts.childElementCount;
-  };
-  const add = h('button', { type: 'button', class: 'btn quiet', onclick: async () => {
-    const id = await pickCard('Add a card'); if (sheet.open) sheet.close(); if (id) { set({ must: ONLY([...ai.wish.must, id]) }); drawMusts(); paint(); }
-  } }, 'Add a card');
+  const { el: musts, draw: drawMusts } = mustField(asked, id => set({ must: ONLY([...ai.wish.must, id]) }), paint);
   const theme = h('textarea', { name: 'theme', rows: 3, required: true, maxlength: THEME.MAX.theme, placeholder: 'cozy sleeping Pokémon', 'aria-describedby': 'theme-tip', value: w.theme, oninput: () => { set({ theme: theme.value, said: {} }); drawMusts(); paint(); } });
   const count = h('input', { id: 'pages', name: 'pages', type: 'number', min: 1, max: THEME.MAX.pages, step: 1, required: true, inputmode: 'numeric', value: w.pages, oninput: () => pagesTo(count.value, true) });
   const pagesTo = (n, typing) => { n = Math.min(THEME.MAX.pages, Math.max(1, parseInt(n, 10) || 1)); if (!typing) count.value = n; set({ pages: n }); paint(); }, step = (by, sign, name) => h('button', { type: 'button', class: 'btn quiet', 'aria-label': name, onclick: () => pagesTo(ai.wish.pages + by) }, sign);
@@ -801,9 +806,9 @@ function wishPage() {
     ai.draft && h('div', { class: 'note' }, h('p', {}, `${ai.draft.name} isn’t saved yet.`), h('a', { class: 'btn quiet', href: '#/new/ai/result' }, 'Open it')),
     h('form', { class: 'make wish', onsubmit: e => { e.preventDefault(); if (!theme.value.trim()) { theme.value = ''; return theme.reportValidity(); } if (S.user) runAI(); } }, preview, h('div', { class: 'fields' },
       h('div', { class: 'field' }, h('label', {}, 'Theme', theme), h('p', { class: 'soft small', id: 'theme-tip' }, 'To have a certain card in it, name it, like “all-blue ocean page, include Umbreon VMAX 215/203”.')),
-      h('fieldset', {}, h('legend', {}, 'Page size, across × down'), h('div', { class: 'sizes' }, THEME.SIZES.map(z => h('label', { class: 'size' }, h('input', { type: 'radio', name: 'size', value: sizeText(z), checked: sizeText(z) === sizeText(w), onchange: () => { set(z); paint(); } }), miniPage(z), h('b', {}, sizeText(z)), h('span', { class: 'soft small' }, perPage(z) + '-pocket'))))),
+      sizeField(w, z => { set(z); paint(); }),
       h('div', { class: 'howmany' }, h('label', { for: 'pages' }, 'Pages'), h('div', {}, step(-1, '−', 'One page less'), count, step(1, '+', 'One page more'))),
-      h('fieldset', {}, h('legend', {}, 'Cards it must include'), musts, add),
+      musts,
       h('div', { class: 'field' }, h('label', {}, 'Most it may cost, in US dollars', budget), h('p', { class: 'soft small' }, 'Cards you already have don’t count.')),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'own', checked: w.own, onchange: e => set({ own: e.target.checked }) }), h('span', {}, 'Only use cards I have', h('span', { class: 'soft small' }, 'Cards it must include go in anyway.'))),
       badNote(), h('p', { class: 'soft small' }, 'Your theme is sent to OpenAI, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy'), ai.left != null && ` You have ${ai.left === 1 ? '1 try' : `${ai.left} tries`} left today.`),
@@ -817,32 +822,46 @@ function makingPage() {
     h('div', { class: 'waiting' }, h('p', { role: 'status', 'data-says': true }, ai.job.says), h('p', { class: 'soft small' }, 'This can take up to a minute. You can keep using the rest of the site.'), h('button', { class: 'btn quiet', onclick: stopAI }, 'Cancel')));
 }
 
+// What isn't saved yet is the binder from the form, or the page from the chat. Both have the same windows for a card.
+// d: the one it's about. keep: remembers it in this browser. later: when the AI could change it.
+const DRAFT = { get d() { return ai.draft; }, set d(x) { ai.draft = x; }, keep: keepAI, it: 'binder', later: 'when you regenerate', done: () => { ai.draft = null; ai.wish = { ...WISH }; ai.read = null; } };
 // The cards of the draft, as if they were in a binder. own: the card of theirs that this one is, if they have it.
-function draftCards() {
+function draftCards(d = ai.draft) {
   const mine = new Map(), odd = c => !!(c.finish || c.grader); for (const c of has(S.cards).sort((a, b) => odd(a) - odd(b))) if (c.lang === 'en') mine.set(c.card_id, [...mine.get(c.card_id) || [], c]);
-  return ai.draft.slots.flatMap((s, position) => {
+  return d.slots.flatMap((s, position) => {
     const c = s && briefOf(s.id); if (!c) return []; const own = (mine.get(s.id) || []).shift();
     return [{ ...c, ...own && { finish: own.finish, grader: own.grader, grade: own.grade, custom_usd: own.custom_usd }, id: s.key, position, lock: s.lock, own }];
   });
 }
 // Changes the draft, says so, and can take it back
-function tweak(text, fn) { const was = JSON.stringify(ai.draft); fn(ai.draft); keepAI(); render(); if (text) toast(text, ['Undo', () => { ai.draft = JSON.parse(was); keepAI(); render(); }]); }
-// Puts a card they picked themselves in a pocket. It's locked, so it's still there after "Regenerate".
-async function fillPocket(at) {
-  const d = ai.draft, old = d.slots[at], inside = new Set(d.slots.map(s => s && s.id)), c = old && briefOf(old.id);
-  const id = await pickCard(c ? `Swap ${label(c)}` : 'Add a card', { fits: d.spares.filter(x => !inside.has(x)).map(briefOf), note: d.spares.some(x => !inside.has(x)) && 'These fit your theme too. Or search for any other card.' }); if (sheet.open) sheet.close(); if (!id || ai.draft !== d) return;
-  if (inside.has(id) && !d.read.again) return toast(`${label(briefOf(id))} is in this binder already`);
-  tweak(c ? `Swapped ${label(c)} for ${label(briefOf(id))}` : `Added ${label(briefOf(id))}`, d => { d.slots[at] = { key: S.newId(), id, lock: true }; if (old) { d.must = d.must.filter(x => x !== old.id); d.spares = ONLY([...d.spares, old.id]); } }); PRICES.want([briefOf(id)]);
+function tweak(text, fn, k = DRAFT) {
+  const was = JSON.stringify(k.d); if (k.before) k.before(was); fn(k.d); k.keep(); render();
+  if (text) toast(text, ['Undo', () => { if (k.undo) return k.undo(); k.d = JSON.parse(was); k.keep(); render(); }]);
 }
-async function openDraft(c) {
-  await listFor(c); const d = ai.draft, at = c.position, big = art(c), [, price] = cardPrices({ ...c }, big), act = (text, fn) => () => { sheet.close(); tweak(text, fn); }, key = VERSIONS.clean(c.finish);
+// Puts a card they picked themselves in a pocket. It's locked, so it's still there after "Regenerate".
+async function fillPocket(at, k = DRAFT) {
+  const d = k.d, old = d.slots[at], inside = new Set(d.slots.map(s => s && s.id)), c = old && briefOf(old.id);
+  const id = await pickCard(c ? `Swap ${label(c)}` : 'Add a card', { fits: d.spares.filter(x => !inside.has(x)).map(briefOf), note: d.spares.some(x => !inside.has(x)) && 'These fit your theme too. Or search for any other card.' }); if (sheet.open) sheet.close(); if (!id || k.d !== d) return;
+  if (inside.has(id) && !d.read.again) return toast(`${label(briefOf(id))} is in this ${k.it} already`);
+  tweak(c ? `Swapped ${label(c)} for ${label(briefOf(id))}` : `Added ${label(briefOf(id))}`, d => { d.slots[at] = { key: S.newId(), id, lock: true }; if (old) { d.must = d.must.filter(x => x !== old.id); d.spares = ONLY([...d.spares, old.id]); } }, k); PRICES.want([briefOf(id)]);
+}
+async function openDraft(c, k = DRAFT) {
+  await listFor(c); const d = k.d, at = c.position, big = art(c), [, price] = cardPrices({ ...c }, big), act = (text, fn) => () => { sheet.close(); tweak(text, fn, k); }, key = VERSIONS.clean(c.finish);
   dialog(label(c), h('div', { class: 'cardview' }, big, h('div', { class: 'fields' }, facts(c, true), price, !c.grader && h('p', { class: 'soft small' }, `That’s for the ${key ? VERSIONS.words(key) : 'regular'} version. ${PRICES.source} doesn’t say which condition.`),
-    h('p', {}, c.own ? 'You have this card.' : 'You don’t have this card yet.', d.must.includes(c.card_id) ? ' You asked for it, so it stays when you regenerate.' : c.lock ? ' It’s locked, so it stays in this pocket when you regenerate.' : ''),
-    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fillPocket(at) }, 'Swap'),
+    h('p', {}, c.own ? 'You have this card.' : 'You don’t have this card yet.', d.must.includes(c.card_id) ? ` You asked for it, so it stays ${k.later}.` : c.lock ? ` It’s locked, so it stays in this pocket ${k.later}.` : ''),
+    h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: () => fillPocket(at, k) }, 'Swap'),
       h('button', { class: 'btn quiet', onclick: act(c.lock ? `Unlocked ${label(c)}` : `Locked ${label(c)}`, d => { d.slots[at].lock = !c.lock; }) }, c.lock ? 'Unlock' : 'Lock'),
       h('button', { class: 'btn quiet', onclick: () => { ui.moving = c.id; sheet.close(); render(); } }, 'Move'),
       h('button', { class: 'btn bad', onclick: act(`Removed ${label(c)}`, d => { d.slots[at] = null; d.must = d.must.filter(x => x !== c.card_id); }) }, 'Remove')))));
 }
+// What tapping and dragging do there (see HANDS)
+const draftHands = (d, cards, k = DRAFT) => ({ free: d.slots.indexOf(null), knows: id => cards.some(c => c.id === id), open: c => openDraft(c, k), fill: at => fillPocket(at, k), move: (id, pos) => {
+  const from = d.slots.findIndex(s => s && s.key === id), a = cards.find(c => c.id === id), b = cards.find(c => c.position === pos); ui.moving = null; if (from === pos) return render();
+  tweak(b ? `Swapped ${label(a)} and ${label(b)}` : `Moved ${label(a)}`, d => { [d.slots[from], d.slots[pos]] = [d.slots[pos], d.slots[from]]; }, k);
+} });
+// Why pockets are empty
+const emptyWhy = (d, empty) => `${empty === 1 ? '1 pocket is' : `${empty} pockets are`} empty, because ${d.own ? 'you don’t have more cards that fit' : d.budget !== null ? `there’s nothing else that fits and stays within ${usd(d.budget)}` : 'no other cards fit well'}. Tap one to put a card in yourself.`;
+const movingNote = (moving, single) => h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go.${single ? '' : ' Turn pages to go further.'}`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel'));
 function draftPage() {
   const d = ai.draft, size = { cols: d.cols, rows: d.rows }, job = ai.job;
   if (!CARDS.ready('en')) {
@@ -850,16 +869,13 @@ function draftPage() {
     return CARDS.load('en').then(() => { if (location.hash === here) render(); }, () => { if (location.hash === here) main.replaceChildren(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.'), h('button', { class: 'btn', onclick: render }, 'Try again')); });
   }
   const cards = draftCards(), moving = cards.find(c => c.id === ui.moving), empty = d.slots.length - cards.length; if (!moving) ui.moving = null;
-  const hands = { free: d.slots.indexOf(null), knows: id => cards.some(c => c.id === id), open: openDraft, fill: fillPocket, move: (id, pos) => {
-    const from = d.slots.findIndex(s => s && s.key === id), a = cards.find(c => c.id === id), b = cards.find(c => c.position === pos); ui.moving = null; if (from === pos) return render();
-    tweak(b ? `Swapped ${label(a)} and ${label(b)}` : `Moved ${label(a)}`, d => { [d.slots[from], d.slots[pos]] = [d.slots[pos], d.slots[from]]; });
-  } };
-  const list = onPage(cards, size, { count: d.pages, now: () => d.page, open: openDraft }), sums = h('section', { class: 'value' }), locks = cards.filter(c => c.lock).length;
+  const hands = draftHands(d, cards);
+  const list = onPage(cards, size, { count: d.pages, now: () => d.page, open: c => openDraft(c) }), sums = h('section', { class: 'value' }), locks = cards.filter(c => c.lock).length;
   const el = book({ id: 'ai', color: d.color, page_cols: d.cols, page_rows: d.rows }, cards, { hands, pages: d.pages, page: () => d.page, setPage: p => { d.page = p; keepAI(); list.paint(); } }); if (job) el.inert = true;
-  const why = !cards.length ? d.own ? 'None of your cards fit this theme. Try other words, or let it use cards you don’t have.' : 'No cards fit this theme. Try other words.' : `${empty === 1 ? '1 pocket is' : `${empty} pockets are`} empty, because ${d.own ? 'you don’t have more cards that fit' : d.budget !== null ? `there’s nothing else that fits and stays within ${usd(d.budget)}` : 'no other cards fit well'}. Tap one to put a card in yourself.`;
+  const why = !cards.length ? d.own ? 'None of your cards fit this theme. Try other words, or let it use cards you don’t have.' : 'No cards fit this theme. Try other words.' : emptyWhy(d, empty);
   main.replaceChildren(...[h('div', { class: 'binder-head alone' }, back('#/new/ai', 'Change the theme'), h('div', { class: 'title' }, h('h1', {}, d.name), h('p', { class: 'soft idea' }, `“${d.theme}”`))),
     d.few && empty > 0 && h('div', { class: 'note' }, h('p', {}, why)),
-    moving && h('div', { class: 'note' }, h('p', {}, `Tap the pocket where ${label(moving)} should go. Turn pages to go further.`), h('button', { class: 'btn quiet', onclick: () => { ui.moving = null; render(); } }, 'Cancel')),
+    moving && movingNote(moving),
     el, cards.length > 0 && h('p', { class: 'hint soft small' }, `${coarse.matches ? 'Tap a card to swap, lock or remove it. Press and hold one to drag it.' : 'Click a card to swap, lock or remove it. Drag one to move it.'}`),
     h('div', { class: 'toolbar mid' }, h('label', {}, 'Page size', h('select', { name: 'layout', disabled: !!job, onchange: e => {
       const to = THEME.SIZES[e.target.selectedIndex], { slots, pages } = THEME.reflow(d.slots, to); tweak(`Now ${sizeText(to)}, on ${plural(pages, 'page')}`, d => { Object.assign(d, to, { slots, pages, page: Math.min(pages - 1, Math.floor(d.page * perPage(size) / perPage(to))) }); });
@@ -874,31 +890,201 @@ function draftValue(cards, d) {
   if (!cards.length) return []; const all = PRICES.sum(cards), own = PRICES.sum(cards.filter(c => c.own)), buy = PRICES.sum(cards.filter(c => !c.own)), late = PRICES.waiting(cards), n = cards.filter(c => c.own).length, over = d.budget !== null && buy.usd - d.budget;
   const tile = (name, sum, note) => h('div', {}, h('dt', {}, name), h('dd', {}, sum.counted ? money(sum) : late ? 'Checking…' : 'No price'), h('dd', { class: 'soft small' }, note, sum.none > 0 && !late && h('p', {}, leftOut(sum))));
   return [h('h2', {}, 'Value', h('span', {}, late ? 'Updating prices…' : all.at ? `Updated ${ago(all.at)}` : '')),
-    h('dl', {}, tile('Whole binder', all, h('p', {}, plural(cards.length, 'card'))), n > 0 && tile('Cards you have', own, h('p', {}, plural(n, 'card'))), n < cards.length && tile('Cards to buy', buy, [h('p', {}, plural(cards.length - n, 'card')), over !== false && h('p', { class: over > .004 ? 'error' : '' }, over > .004 ? `${usd(over)} over your limit of ${usd(d.budget)}` : `Within your limit of ${usd(d.budget)}`)])),
+    h('dl', {}, tile(d.talked ? 'Whole page' : 'Whole binder', all, h('p', {}, plural(cards.length, 'card'))), n > 0 && tile('Cards you have', own, h('p', {}, plural(n, 'card'))), n < cards.length && tile('Cards to buy', buy, [h('p', {}, plural(cards.length - n, 'card')), over !== false && h('p', { class: over > .004 ? 'error' : '' }, over > .004 ? `${usd(over)} over your limit of ${usd(d.budget)}` : `Within your limit of ${usd(d.budget)}`)])),
     h('p', { class: 'soft small' }, `In US dollars, for ungraded cards in the regular version${cards.some(c => c.own && (c.finish || c.grader)) ? ', or the one you have' : ''}. ${PRICES.shops} prices via ${PRICES.source}, which doesn’t say which condition they’re for.${all.about ? ' ≈ is turned from euros into dollars.' : ''}`)];
 }
-function saveDraft(cards) {
-  const d = ai.draft, mine = cards.filter(c => c.own), look = { name: d.name, color: d.color }; let come = d.own;
+// Saves it as a new binder. A page can also go into one that's there already, after its last page, if the pages have the same
+// size. Not into a binder for a set, because that's for the cards of that set.
+function saveDraft(cards, k = DRAFT) {
+  const d = k.d, mine = cards.filter(c => c.own), look = { name: d.name, color: d.color }, per = perPage(d), next = b => { const last = S.inBinder(b.id).at(-1); return last ? Math.floor(last.position / per) + 1 : 0; };
+  const fits = k === DRAFT ? [] : S.binders.filter(b => b.id !== d.binder && sizeText(S.size(b)) === sizeText(d) && !(b.goal && b.goal.set)); if (d.into && !fits.some(b => b.id === d.into.id)) d.into = null; let come = d.own, to = d.into ? d.into.id : '';
+  const name = h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, autocomplete: 'off' }));
+  const covers = h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; } }), h('i'), tex[0].toUpperCase() + tex.slice(1))));
+  const spot = fits.length > 0 && !d.binder && h('select', { name: 'to', disabled: !!d.into, onchange: e => { to = e.target.value; swap(); } }, h('option', { value: '' }, 'A new binder'), fits.map(b => h('option', { value: b.id, selected: b.id === to }, `${b.name}, as page ${(d.into ? d.into.at / per : next(b)) + 1}`)));
+  const swap = () => { name.hidden = covers.hidden = !!to; name.firstElementChild.disabled = !!to; go.textContent = to ? 'Save page' : 'Save binder'; };
   const go = h('button', { class: 'btn' }, 'Save binder'), bad = h('p', { class: 'error', role: 'alert', hidden: true });
   const form = h('form', { class: 'fields', onsubmit: async e => {
-    e.preventDefault(); look.name = form.elements.name.value.trim(); if (!look.name) return form.elements.name.focus();
+    e.preventDefault(); look.name = form.elements.name.value.trim(); if (!to && !look.name) return form.elements.name.focus();
     go.disabled = true; go.textContent = 'Saving…'; bad.hidden = true;
-    // The draft only goes away once all of it is saved. d.binder: the one a try that failed was making. Maybe it's there, or half of it.
+    // The draft only goes away once all of it is saved. d.binder: the one a try that failed was making. Maybe it's there, or half
+    // of it. d.into: the binder that was there already, and the pocket the page starts at.
     try {
-      if (d.binder) await S.load();
-      if (!S.binders.some(b => b.id === d.binder)) { const { binder, saved } = S.addBinder({ ...look, page_cols: d.cols, page_rows: d.rows, goal: { ai: true } }); d.binder = binder.id; keepAI(); try { await saved; } catch (e) { S.binders = S.binders.filter(b => b.id !== d.binder); throw e; } }
+      if (d.binder || d.into) await S.load();
+      if (to) { d.into = d.into || { id: to, at: next(fits.find(b => b.id === to)) * per }; k.keep(); }
+      else if (!S.binders.some(b => b.id === d.binder)) { const { binder, saved } = S.addBinder({ ...look, page_cols: d.cols, page_rows: d.rows, goal: { ai: true } }); d.binder = binder.id; k.keep(); try { await saved; } catch (e) { S.binders = S.binders.filter(b => b.id !== d.binder); throw e; } }
       else S.updateBinder(d.binder, { ...look, page_cols: d.cols, page_rows: d.rows }).catch(() => {});
       // A card can only be in one binder. The ones they have come along, or stay where they are and are still needed here.
-      const id = d.binder, there = new Map(S.inBinder(id).map(c => [c.position, c.card_id])), left = cards.filter(c => there.get(c.position) !== c.card_id), moved = left.filter(c => come && c.own), rest = left.filter(c => !moved.includes(c));
-      await Promise.all([moved.length && S.placeCards(id, moved.map(c => [c.own.id, c.position])), rest.length && S.addCards(id, rest.map(c => ({ ...briefOf(c.card_id), at: c.position, missing: true }))).saved]);
-      if (ai.draft && ai.draft.binder === id) { ai.draft = null; ai.wish = { ...WISH }; ai.read = null; keepAI(); } sheet.close(); useBinder(id); location.hash = '#/binder/' + id; toast(`Saved ${look.name}`);
-    } catch { go.disabled = false; go.textContent = 'Try again'; bad.textContent = 'That didn’t work. Your binder is still here, so you can try again.'; bad.hidden = false; }
+      const id = to || d.binder, at = to ? d.into.at : 0, there = new Map(S.inBinder(id).map(c => [c.position - at, c.card_id])), left = cards.filter(c => there.get(c.position) !== c.card_id), moved = left.filter(c => come && c.own), rest = left.filter(c => !moved.includes(c));
+      await Promise.all([moved.length && S.placeCards(id, moved.map(c => [c.own.id, at + c.position])), rest.length && S.addCards(id, rest.map(c => ({ ...briefOf(c.card_id), at: at + c.position, missing: true }))).saved]);
+      const into = to && S.binders.find(b => b.id === to); if (k.d === d) { k.done(); k.keep(); } sheet.close(); useBinder(id); keepPage(id, at / per); location.hash = '#/binder/' + id; toast(into ? `Saved as page ${at / per + 1} of ${into.name}` : `Saved ${look.name}`);
+    } catch { go.disabled = false; go.textContent = 'Try again'; bad.textContent = `That didn’t work. Your ${k.it} is still here, so you can try again.`; bad.hidden = false; if (spot) spot.disabled = true; }
   } },
-    h('label', {}, 'Name', h('input', { name: 'name', required: true, maxlength: 60, value: look.name, autocomplete: 'off' })),
+    spot && h('label', {}, 'Where', spot), name,
     mine.length > 0 && h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'move', checked: come, onchange: e => { come = e.target.checked; } }), h('span', {}, mine.length === 1 ? 'Move in the one you already have' : `Move in the ${mine.length} you already have`, h('span', { class: 'soft small' }, `${mine.length === 1 ? 'It leaves the binder it’s in now. If not, it’s' : 'They leave the binders they’re in now. If not, they’re'} marked as still needed here.`))),
-    h('fieldset', { class: 'swatches' }, h('legend', {}, 'Cover'), COVERS.map(([c, tex, name]) => h('label', { class: tex, style: { '--cover': c } }, h('input', { type: 'radio', name: 'color', value: c, checked: c === look.color, 'aria-label': `${name} ${tex}`, onchange: () => { look.color = c; } }), h('i'), tex[0].toUpperCase() + tex.slice(1)))),
+    covers,
     bad, h('div', { class: 'actions' }, go));
-  dialog('Save this binder', form);
+  swap(); dialog(`Save this ${k.it}`, form);
+}
+
+/* ---------- a page, designed in a chat ---------- */
+// They say what the page should look like, and after that what should change. On the server an AI works out what a message is
+// about, and picks cards out of our own list (supabase/functions/page-ai). Which pockets change is up to the rules in
+// js/theme.js, there and here again, so the rest of the page always stays as it was.
+// start: what's in the form before there's a page. page: the page, until it's saved. talk: what was said, [{ who, text, more }].
+// past: the pages before this one, to go back to. typed: a message that isn't sent yet. All of these stay in this browser.
+// job: the message that's being worked on. bad: why that one failed. of: whose all of this is.
+const chat = { of: 0, start: null, page: null, talk: [], past: [], typed: '', job: null, bad: null, left: null, later: null, all: false };
+const START = { cols: 3, rows: 3, must: [], say: '' };
+const keepChat = () => mem.set('chat', JSON.stringify({ by: chat.of, start: chat.start, page: chat.page, talk: chat.talk.slice(-40), past: chat.past.slice(-20), typed: chat.typed }));
+function openChat() {
+  const me = S.user ? S.user.id : null; if (chat.of === me) return; let kept = {}; try { kept = JSON.parse(mem.get('chat', '{}')) || {}; } catch {}
+  if (kept.by && kept.by !== me) kept = {}; if (chat.job) chat.job.stop.abort();
+  Object.assign(chat, { of: me, start: { ...START, ...kept.start }, page: kept.page || null, talk: kept.talk || [], past: kept.past || [], typed: kept.typed || '', job: null, bad: null, left: null, later: null, all: false });
+  const last = chat.talk.at(-1); if (last && last.who === 'me' && !last.quiet) { chat.talk.pop(); chat.typed = chat.typed || last.text; }          // left while that one was still being worked on
+}
+const PAGE = { get d() { return chat.page; }, set d(x) { chat.page = x; }, keep: keepChat, it: 'page', later: 'when you ask for changes', before: was => { chat.past.push(was); }, undo: () => undoPage(), done: () => Object.assign(chat, { page: null, talk: [], past: [], typed: '', bad: null }) };
+// The page the way the rules and the server know it, and back
+const wire = d => ({ theme: d.theme, cols: d.cols, rows: d.rows, slots: d.slots.map(s => s && s.id), locked: d.slots.flatMap((s, i) => s && s.lock ? [i] : []), must: d.must, budget: d.budget, own: d.own, without: d.without, seen: d.seen.slice(-300) });
+function unwire(d, p) { const had = new Map(d.slots.filter(Boolean).map(s => [s.id, s])); return { ...d, theme: p.theme, cols: p.cols, rows: p.rows, must: p.must, budget: p.budget, own: p.own, without: p.without, slots: p.slots.map(id => id && (had.get(id) || { key: S.newId(), id, lock: false })) }; }
+const newPage = ({ cols, rows, must }) => ({ talked: true, theme: '', cols, rows, pages: 1, page: 0, slots: Array(cols * rows).fill(null), must, spares: [], budget: null, own: false, without: [], seen: [], ask: null, read: { again: false }, name: '', color: COVERS[(S.binders.length + 3) % 7][0] });
+
+const nextMonth = () => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }); };
+function chatNot({ why, trouble: t, lost }) {
+  const first = !chat.page, stays = first ? '' : ' Your page is still here.';
+  if (why === 'trouble') return t.kind === 'none' ? (t.own ? 'You don’t have cards that fit this.' : 'No cards fit this. Try other words.') + (first ? '' : ' So the page stayed as it was.')
+    : t.kind === 'room' ? `${plural(t.cards, 'card')} would have to be on it, and there ${t.pockets === 1 ? 'is 1 pocket' : `are ${t.pockets} pockets`}. Take a bigger page, or leave some out.` : `The cards that have to stay cost about ${usd(t.usd)}, and the limit is ${usd(t.budget)}. Raise it, or take one of them out.`;
+  if (why === 'day') return `That was your last message for today. You get new ones within a day.${stays}`;
+  if (why === 'person') return `You’ve used all your messages for this month. You get new ones on ${nextMonth()}.${stays}`;
+  if (why === 'signin') return `You’re signed out. Sign in and try again.${stays}`;
+  if (why === 'refused') return 'The AI can’t help with that. Try other words.';
+  if (why === 'wrong' && !lost) return 'Something in there can’t be right. Try other words.';
+  return whyNot({ why, trouble: t, lost });
+}
+
+// Sends a message. again: the same one once more, after it went wrong, with what the server already made of it.
+async function tell(say, again) {
+  say = say.replace(/\s+/g, ' ').trim(); if (!say || chat.job) return; const first = !chat.page;
+  if (!first && /^(?:undo|undo (?:that|it|this|the last one)|go back)[.!]*$/i.test(say)) { chat.typed = ''; return chat.past.length ? undoPage() : (render(), toast('There’s nothing to undo')); }
+  const from = chat.page || newPage(chat.start), ids = wire(from).slots, job = { say, says: first ? 'Reading your idea…' : 'Reading your message…', busy: [], heard: again && again.heard, said: again && again.said || {}, stop: new AbortController() }, on = () => chat.job === job;
+  const ask = async body => { const r = await S.askAI(body, job.stop.signal, 'page-ai'); if (on() && r.left != null) { chat.left = r.left; chat.later = r.later; } return r; }, halt = (why, more) => { throw Object.assign(new Error(why), { why, ...more }); };
+  if (chat.bad && !again && !first) chat.talk.pop();          // the one that failed makes room for this one
+  if (!first && !again) chat.talk.push({ who: 'me', text: say }); Object.assign(chat, { job, bad: null, typed: '' }); keepChat(); if (coarse.matches && document.activeElement) document.activeElement.blur(); render(); if (first) scrollTo(0, 0); else seeAnswer();
+  try {
+    await CARDS.load('en');
+    const got = job.heard || await ask({ step: 'hear', page: wire(from), say, chat: (first ? [] : chat.talk.slice(0, -1)).slice(-6).map(m => ({ who: m.who, text: m.text })) }); if (!on()) return; job.heard = got;
+    const picked = await pickNamed(got.named, job.said, x => { job.said = x; }, 'message'); if (!on()) return; if (!picked) return stopChat();
+
+    // What code can do by itself: the rules, taking cards out, moving them, another size, and putting in the ones they named
+    let p = { ...THEME.page(wire(from)), theme: got.theme, ...got.rules }, pockets = got.pockets.filter(i => !THEME.held(p, i)), smaller = 0; const pictured = picked.filter(briefOf);
+    p.slots = p.slots.map((id, i) => got.clear.includes(i) && !THEME.held(p, i) ? null : id); for (const [a, b] of got.moves) p = THEME.swap(p, a, b);
+    if (got.size) {
+      const r = THEME.resize(p, got.size); if (!r) halt('trouble', { trouble: { kind: 'room', cards: p.slots.filter((_, i) => THEME.held(p, i)).length, pockets: got.size.cols * got.size.rows } });
+      pockets = ONLY([...pockets.map(i => p.slots[i] ? r.slots.indexOf(p.slots[i]) : -1).filter(i => i >= 0), ...r.slots.length > p.slots.length ? r.slots.flatMap((id, i) => id ? [] : [i]) : []]); smaller = r.gone.length; p = r;
+    }
+    if (first) p.must = ONLY([...p.must, ...pictured]);
+    else if (pictured.length) {
+      const was = p.slots, put = THEME.place(p, pictured, pockets); if (!put) halt('trouble', { trouble: { kind: 'room', cards: p.slots.filter((_, i) => THEME.held(p, i)).length + pictured.length, pockets: p.slots.length } });
+      p = put; pockets = pockets.filter(i => p.slots[i] === was[i]);
+    }
+    // Then the AI picks other cards, if any are needed. If the message didn't say what they should be like, the last words that did still count.
+    const words = got.ask && Object.entries(got.ask).some(([k, list]) => k !== 'only' && list.length) ? got.ask : from.ask || got.ask; let out = null;
+    if (first || pockets.length || got.arrange || p.own || p.budget !== null || p.without.length) {
+      job.says = 'Picking the cards…'; job.busy = first ? [] : got.arrange ? p.slots.flatMap((id, i) => id && !p.locked.includes(i) ? [i] : []) : pockets; if (route().name === 'page') render();
+      out = await ask({ step: 'page', page: p, say, change: { pockets, arrange: got.arrange, ask: words }, euro: PRICES.euro() }); if (!on()) return;
+      // Checked here once more: nothing else may have changed, and every card is one we know
+      const next = THEME.page({ ...p, slots: out.slots }), may = new Set(out.open), held = p.slots.filter((_, i) => THEME.held(p, i));
+      if (!next || !next.slots.every((id, i) => (id === p.slots[i] || may.has(i) && !p.locked.includes(i)) && (!id || briefOf(id))) || !held.every(id => next.slots.includes(id)) || !p.must.every(id => next.slots.includes(id))) halt('failed');
+      p = { ...p, slots: next.slots };
+    }
+
+    const page = unwire(from, p), now = p.slots, gone = ids.filter(id => id && !now.includes(id)), changed = gone.length || now.some((id, i) => id !== ids[i]) || p.cols !== from.cols, empty = now.filter(id => !id).length;
+    Object.assign(page, { ask: words, seen: ONLY([...from.seen, ...gone]).slice(-300), spares: ONLY([...(out && out.spares || []), ...from.spares]).filter(id => briefOf(id) && !now.includes(id)).slice(0, 40), name: (first || out && out.open.length === now.length) && out.name || from.name || say.slice(0, 60) });
+    const stuck = got.stuck.map(i => from.slots[i]).filter(Boolean), stay = stuck.map(s => briefOf(s.id)).filter(Boolean).map(label), wanted = pockets.length || got.arrange;
+    const text = !first && wanted && !changed ? 'I couldn’t find other cards that fit, so the page stayed as it was.' : out && out.why || got.reply || (changed ? 'Done.' : got.rules.budget != null ? `Everything on it already fits within ${usd(got.rules.budget)}.` : got.rules.own ? 'You already have every card on it.' : 'Okay.');
+    const more = [stay.length && `${listed(stay)} stayed, because ${stay.length === 1 ? stuck[0].lock ? 'it’s locked' : 'you asked for it' : 'they’re locked or you asked for them'}.`, smaller > 0 && `${plural(smaller, 'card')} had to go, because the page is smaller.`, out && out.few && empty > 0 && emptyWhy(page, empty)].filter(Boolean);
+    if (first) chat.talk = [{ who: 'me', text: say }]; else if (changed || JSON.stringify(wire(page)) !== JSON.stringify(wire(from))) chat.past.push(JSON.stringify(from));
+    chat.talk.push({ who: 'ai', text, ...more.length && { more } }); Object.assign(chat, { page, job: null, start: { ...START } }); keepChat();
+    if (route().name !== 'page') return toast('Your page is ready', ['See it', () => { location.hash = '#/page'; }, true]); render(); if (first) scrollTo(0, 0); else seeAnswer();
+  } catch (e) {
+    if (!on()) return; chat.job = null; chat.bad = { say, heard: job.heard, said: job.said, why: e.why, trouble: e.trouble, lost: e.lost }; keepChat();
+    if (route().name !== 'page') return toast(chatNot(chat.bad)); render(); const el = $('[data-bad]'); if (el) el.scrollIntoView({ block: 'nearest' });
+  }
+}
+// On a phone the chat is under the page, so the last thing said may have to come into view
+const seeAnswer = () => { const last = $('.said li:last-child'); if (last && !wide.matches) last.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'auto' : 'smooth' }); };
+// Stops it. What they typed goes back in the box, so nothing is lost.
+function stopChat() {
+  const job = chat.job; if (!job) return; job.stop.abort(); chat.job = null; if (chat.page) { chat.talk.pop(); chat.typed = chat.typed || job.say; } keepChat(); render();
+}
+function undoPage() {
+  if (chat.job || !chat.page) return; const { binder, into } = chat.page, now = JSON.stringify(chat.page), was = chat.past.pop(); if (!was) return; chat.page = { ...JSON.parse(was), binder, into };          // those two: a save that's halfway
+  chat.talk.push({ who: 'me', text: 'Undo', quiet: true }); keepChat(); render(); const back = chat.page, left = chat.past.length;
+  toast('Back to the page before this one', ['Redo', () => { if (chat.job || chat.page !== back || chat.past.length !== left) return; chat.past.push(was); chat.page = JSON.parse(now); if ((chat.talk.at(-1) || {}).quiet) chat.talk.pop(); keepChat(); render(); }]);
+}
+function startOver() {
+  const was = { page: chat.page, talk: chat.talk, past: chat.past }; Object.assign(chat, { page: null, talk: [], past: [], typed: '', bad: null, start: { ...START } }); keepChat(); render(); scrollTo(0, 0);
+  toast('Started a new page', ['Undo', () => { if (chat.job) stopChat(); Object.assign(chat, was); keepChat(); render(); }]);
+}
+const badChat = () => chat.bad && h('div', { class: 'error', role: 'alert', 'data-bad': true }, h('p', {}, chatNot(chat.bad), chat.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => { ui.after = '#/page'; } }, 'Sign in')]));
+// "28 messages left today", or this month if that's sooner
+const leftOver = () => chat.left == null ? '' : `${plural(Math.max(0, Math.min(chat.left, chat.later ?? chat.left)), 'message')} left ${chat.later != null && chat.later < chat.left ? 'this month' : 'today'}`;
+const toOpenAI = () => ['What you write is sent to OpenAI, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy')];
+
+// #/page: the form for the first message, and then the page with the chat
+function chatPage() { openChat(); document.title = `Design a page, ${CONFIG.siteName}`; return chat.page ? designPage() : chat.job ? drawingPage() : startPage(); }
+function startPage() {
+  const set = patch => { chat.start = { ...chat.start, ...patch }; keepChat(); }, s = chat.start, preview = h('div', { class: 'preview solo', 'aria-hidden': 'true' }, h('i'));
+  const paint = () => { const cards = chat.start.must.map(briefOf).filter(Boolean); preview.firstElementChild.replaceWith(miniPage(chat.start, i => cards[i] && face(cards[i], 'low', true))); };
+  const say = h('textarea', { name: 'say', rows: 3, required: true, maxlength: THEME.MAX.theme, placeholder: 'A calm night page, with the moon and sleeping Pokémon', 'aria-describedby': 'say-tip', value: s.say, oninput: () => set({ say: say.value }) });
+  const must = mustField(() => chat.start.must.map(id => [id, () => set({ must: chat.start.must.filter(x => x !== id) })]), id => set({ must: ONLY([...chat.start.must, id]) }), paint);
+  const go = S.user ? h('button', { class: 'btn' }, chat.bad ? 'Try again' : 'Design my page') : h('a', { class: 'btn', href: '#/account', onclick: () => { ui.after = '#/page'; } }, 'Sign in to design it');
+  main.replaceChildren(...[back('#/new', 'New binder'), h('h1', {}, 'Design a page'), h('p', { class: 'soft' }, 'Say what you want, and an AI picks the cards and arranges them. Then keep chatting to change it.'),
+    h('form', { class: 'make wish', onsubmit: e => { e.preventDefault(); if (!say.value.trim()) { say.value = ''; return say.reportValidity(); } if (S.user) tell(say.value, chat.bad && chat.bad.say === say.value.replace(/\s+/g, ' ').trim() ? chat.bad : null); } }, preview, h('div', { class: 'fields' },
+      h('div', { class: 'field' }, h('label', {}, 'What should the page look like?', say), h('p', { class: 'soft small', id: 'say-tip' }, 'You can also say “keep it under $30” or “only use cards I have”.')),
+      sizeField(s, z => { set({ cols: z.cols, rows: z.rows }); paint(); }), must.el, badChat(), h('p', { class: 'soft small' }, toOpenAI(), leftOver() && ` ${leftOver()}.`), h('div', { class: 'actions stick' }, go)))].filter(Boolean));
+  must.draw(); paint(); CARDS.load('en').catch(() => {});
+}
+function drawingPage() {
+  const { cols, rows } = chat.start, color = COVERS[(S.binders.length + 3) % 7][0];
+  main.replaceChildren(h('h1', {}, 'Designing your page'), h('p', { class: 'soft' }, `“${chat.job.say}”`), h('div', { class: 'reader solo making' }, h('div', { class: `book ${material(color)}`, 'aria-hidden': 'true', style: { '--c': cols, '--r': rows, '--cover': color } }, h('div', { class: 'stage' }, h('div', { class: 'half' }, h('div', { class: 'sheet' }, Array.from({ length: cols * rows }, (_, i) => h('div', { class: 'pocket', style: { '--i': i } })))), h('div', { class: 'rings' }, ['14%', '50%', '86%'].map(top => h('i', { style: { top } })))))),
+    h('div', { class: 'waiting' }, h('p', { role: 'status', 'data-says': true }, chat.job.says), h('p', { class: 'soft small' }, 'This can take up to a minute. You can keep using the rest of the site.'), h('button', { class: 'btn quiet', onclick: stopChat }, 'Cancel')));
+}
+function designPage() {
+  const d = chat.page, job = chat.job;
+  if (!CARDS.ready('en')) {
+    main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening your page…')); const here = location.hash;
+    return CARDS.load('en').then(() => { if (location.hash === here) render(); }, () => { if (location.hash === here) main.replaceChildren(h('p', { class: 'error' }, 'Couldn’t load the cards. Check your connection.'), h('button', { class: 'btn', onclick: render }, 'Try again')); });
+  }
+  const active = document.activeElement, typing = active && active.name === 'say' ? [active.selectionStart, active.selectionEnd] : null;
+  const size = { cols: d.cols, rows: d.rows }, cards = draftCards(d), moving = cards.find(c => c.id === ui.moving); if (!moving) ui.moving = null;
+  const list = onPage(cards, size, { count: 1, now: () => 0, open: c => openDraft(c, PAGE) }), sums = h('section', { class: 'value' });
+  const el = book({ id: 'chat', color: d.color, goal: { ai: true }, page_cols: d.cols, page_rows: d.rows }, cards, { hands: draftHands(d, cards, PAGE), pages: 1, single: true, busy: job && job.busy, page: () => 0, setPage: () => {} }); if (job) el.inert = true;
+  // What still counts from what they said. Each of these can be taken away with a tap.
+  const rule = (text, name, said, fn) => h('button', { type: 'button', class: 'rule', disabled: !!job, 'aria-label': name, onclick: () => tweak(said, fn, PAGE) }, text, icon(I.close));
+  const held = [d.budget !== null && rule(`Up to ${usd(d.budget)} to buy`, `Take away the limit of ${usd(d.budget)}`, 'No limit anymore', d => { d.budget = null; }), d.own && rule('Only cards you have', 'Allow cards you don’t have', 'Other cards are fine again', d => { d.own = false; }),
+    ...d.without.map(w => { const name = w.replace(/\b\w/g, x => x.toUpperCase()); return rule(`No ${name}`, `Allow ${name} again`, `${name} is fine again`, d => { d.without = d.without.filter(x => x !== w); }); })].filter(Boolean);
+  const box = h('textarea', { name: 'say', rows: 1, maxlength: THEME.MAX.theme, placeholder: 'What should change?', 'aria-label': 'What should change?', enterkeyhint: 'send', value: chat.typed, oninput: () => { chat.typed = box.value; keepChat(); fit(); }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } } });
+  const fit = () => { box.style.height = 'auto'; box.style.height = Math.min(140, box.scrollHeight + 2) + 'px'; };
+  const form = h('form', { class: 'say', onsubmit: e => { e.preventDefault(); if (box.value.trim()) tell(box.value); else box.focus(); } }, box, job ? h('button', { type: 'button', class: 'btn quiet', onclick: stopChat }, 'Cancel') : h('button', { class: 'btn' }, 'Send'));
+  const said = chat.talk.map((m, i) => h('li', { class: (m.who === 'me' ? 'asked' : 'answer') + (m.quiet ? ' quiet' : '') + (i < chat.talk.length - 1 ? ' old' : '') }, h('span', { class: 'unseen' }, m.who === 'me' ? 'You: ' : 'AI: '), h('p', {}, m.text), (m.more || []).map(x => h('p', { class: 'soft small' }, x))));
+  const log = h('ol', { class: 'said' + (chat.all ? ' all' : '') }, said, job && h('li', { class: 'answer' }, h('p', { class: 'soft', role: 'status', 'data-says': true }, job.says)));
+  const older = chat.talk.length > 1 && !chat.all && h('button', { type: 'button', class: 'link older', onclick: () => { chat.all = true; render(); } }, 'Show the whole chat');
+  main.replaceChildren(h('div', { class: 'binder-head' }, back('#/new', 'New binder'),
+      h('div', { class: 'head-actions' }, h('button', { class: 'btn quiet', disabled: !!job, onclick: startOver }, 'New page'), h('button', { class: 'btn', disabled: !!job || !cards.length, onclick: () => saveDraft(cards, PAGE) }, 'Save')),
+      h('div', { class: 'title' }, h('h1', {}, d.name))),
+    h('div', { class: 'desk' },
+      h('div', { class: 'board' }, moving && movingNote(moving, true), el),
+      h('section', { class: 'talk', 'aria-label': 'Chat' }, h('div', { class: 'log', role: 'log', 'aria-live': 'polite' }, log, badChat(), chat.bad && h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn quiet', onclick: () => tell(chat.bad.say, chat.bad) }, 'Try again')), older), form),
+      h('div', { class: 'under' },
+        h('div', { class: 'toolbar mid' }, h('button', { class: 'btn quiet', disabled: !!job || !chat.past.length, onclick: undoPage }, 'Undo'), h('label', {}, 'Page size', h('select', { name: 'layout', disabled: !!job, onchange: e => {
+          const to = THEME.SIZES[e.target.selectedIndex], p = THEME.resize(wire(d), to); if (!p) { render(); return toast('There’s no room for the cards that have to stay'); }
+          tweak(`Now ${sizeText(to)}` + (p.gone.length ? `, without ${plural(p.gone.length, 'card')}` : ''), d => { Object.assign(d, unwire(d, p), { spares: ONLY([...p.gone, ...d.spares]) }); }, PAGE);
+        } }, THEME.SIZES.map(z => h('option', { selected: sizeText(z) === sizeText(d) }, sizeText(z)))))),
+        held.length > 0 && h('div', { class: 'rules' }, held),
+        h('p', { class: 'hint soft small' }, `${coarse.matches ? 'Tap a card to swap, lock or remove it. Press and hold one to drag it.' : 'Click a card to swap, lock or remove it. Drag one to move it.'}${cards.length < d.slots.length ? ' Ask to have the empty pockets filled, or fill them yourself.' : ''}`),
+        list, sums, h('p', { class: 'hint soft small' }, toOpenAI(), leftOver() && ` ${leftOver()}.`))));
+  paintPages = () => { list.paint(); sums.replaceChildren(...draftValue(cards, d)); }; PRICES.want(cards); paintPages(); fit();
+  const pane = $('.log'); pane.scrollTop = pane.scrollHeight; if (typing) { box.focus({ preventScroll: true }); box.setSelectionRange(...typing.map(n => Math.min(n, box.value.length))); }
 }
 
 /* ---------- card windows ---------- */
@@ -1383,7 +1569,7 @@ function lookBox() {
 addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
 
 // What this browser remembers about someone who deleted their account goes too: which binders and pages they had open, and their searches.
-function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}' })) mem.set(k, v); }
+function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = chat.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}', chat: '{}' })) mem.set(k, v); }
 const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
   try { await S.deleteAccount(); forget(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
@@ -1440,6 +1626,7 @@ function render() {
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
   if (r.name === 'new' && r.a === 'ai' && sb) return aiPage(r.b);
+  if (r.name === 'page' && sb) return chatPage();
   if (r.name === 'new') { const lang = r.a === 'ja' && JAPANESE ? 'ja' : 'en'; return r.b && API.setOf(lang, r.b) ? makePage(null, lang, r.b) : r.a === 'custom' || ui.waiting ? makePage() : kindPage(); }
   if (one) return r.name === 'edit' ? makePage(one) : binderPage(one);
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone

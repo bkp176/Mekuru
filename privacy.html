@@ -48,7 +48,7 @@
 <li>your cards: which ones, which version, how many, where they are in the binder, which ones you still need, and when you added them</li>
 <li>what you add to a card yourself: who graded it, its grade and cert number, and your own price</li>
 <li>your appearance settings: the background color, the pattern and how strong it is</li>
-<li>when you used “Create with AI”, whether it worked and what it cost us, for 100 days, to keep to the daily limit</li>
+<li>when you used “Create with AI” or sent a message in “Design a page”, whether it worked and what it cost us, for 100 days, to keep to the limits</li>
 <li>for every device you’re signed in on: its IP address, the kind of browser, and when it was last used</li>
 </ul>
 <p>It’s there to sign you in, to show you your binders on any device, and to show a binder to people you share it with. Your email address is used to sign you in and to send the emails you ask for, like a link for a new password.</p>
@@ -63,17 +63,17 @@
 </div>
 </section>
 <section id="ai">
-<h2>If you use “Create with AI”</h2>
+<h2>If you use the AI</h2>
 <div>
-<p>The cards for these binders are picked by an AI from OpenAI, a company in the United States. When you ask for a binder, your browser sends your theme and your choices to our server, and our server asks OpenAI. This is what OpenAI gets:</p>
+<p>In “Design a page” and “Create with AI”, the cards are picked by an AI from OpenAI, a company in the United States. When you send something there, your browser sends it to our server, and our server asks OpenAI. This is what OpenAI gets:</p>
 <ul>
-<li>the theme you typed</li>
-<li>the page size, the number of pages and your budget</li>
-<li>a list of cards to choose from, and the ones that have to be in the binder</li>
+<li>the theme or the message you typed, and in “Design a page” also the last 6 messages before it, yours and the AI’s</li>
+<li>the page size, the number of pages, your budget, and Pokémon you don’t want</li>
+<li>a list of cards to choose from, the ones that have to be in it, and in “Design a page” the cards on your page</li>
 <li>which of those cards you have, but only if you set a budget or want to use only cards you have</li>
 </ul>
-<p>It doesn’t get your name, email address or IP address, or anything else that says who you are. So leave personal things out of a theme.</p>
-<p>We don’t save your theme in our database. OpenAI says it keeps what it gets for up to 30 days, to check for abuse. It can keep something longer if the law says so, or to protect its services or other people from harm. <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s page about this</a> has the details.</p>
+<p>It doesn’t get your name, email address or IP address, or anything else that says who you are. So leave personal things out of what you type.</p>
+<p>We don’t save your themes and messages in our database. OpenAI says it keeps what it gets for up to 30 days, to check for abuse. It can keep something longer if the law says so, or to protect its services or other people from harm. <a href="https://developers.openai.com/api/docs/guides/your-data">OpenAI’s page about this</a> has the details.</p>
 </div>
 </section>
 <section id="browser">
@@ -86,12 +86,13 @@
 <li>a copy of your background, so it’s there right away</li>
 <li>your last 8 searches</li>
 <li>what you last filled in for “Create with AI”, and the binder it made, until you save it</li>
+<li>the page you’re making in “Design a page”, the chat about it and the last 20 versions of the page, until you save it or start a new one</li>
 <li>the binder you used last, the page each binder was open on, whether you deleted your last one, and whether you looked at English or Japanese cards</li>
 <li>the last exchange rate, and which ways to sign in are switched on</li>
 <li>copies of the site’s own files, so it opens with a bad connection</li>
 </ul>
 <p>What you search for stays in your browser. It isn’t sent to us or anyone else.</p>
-<p>Signing out removes your sign-in and the copy of your background. Deleting your account also removes your last searches, what you filled in for “Create with AI”, and which binders and pages you had open. To remove everything, clear the data of this site in your browser. That also deletes binders you made without an account.</p>
+<p>Signing out removes your sign-in and the copy of your background. Deleting your account also removes your last searches, what you filled in for “Create with AI”, your page and chat in “Design a page”, and which binders and pages you had open. To remove everything, clear the data of this site in your browser. That also deletes binders you made without an account.</p>
 </div>
 </section>
 <section id="others">
@@ -106,7 +107,7 @@
 <div><dt>Frankfurter</dt><dd>The exchange rate from euros to dollars, about once a day, and only if a card has no price in dollars.</dd></div>
 <div><dt>Google</dt><dd>Only if you sign in with Google or connect it to your account. While you do, Google and Supabase can set cookies of their own.</dd></div>
 </dl>
-<p>Prices come from TCGplayer and Cardmarket. Our server gets them through TCGdex, so those shops don’t see you. It’s also our server that asks OpenAI when you use <a href="#ai">“Create with AI”</a>, not your browser. Links to TCGplayer, PriceCharting, eBay and PSA only contact them when you open one. A link to PriceCharting or eBay searches for that card, so its name, number and set are in it. A link to PSA has the cert number of that card in it.</p>
+<p>Prices come from TCGplayer and Cardmarket. Our server gets them through TCGdex, so those shops don’t see you. It’s also our server that asks OpenAI when you use <a href="#ai">the AI</a>, not your browser. Links to TCGplayer, PriceCharting, eBay and PSA only contact them when you open one. A link to PriceCharting or eBay searches for that card, so its name, number and set are in it. A link to PSA has the cert number of that card in it.</p>
 </div>
 </section>
 <section id="shared">
@@ -127,7 +128,7 @@
 <div>
 <p>What’s in your account stays until you delete it. When you delete a card or a binder, it’s gone from the database right away. The record of a device goes when you sign out on it.</p>
 <p>To delete everything, open your <a href="./#/account">account page</a>, choose “Delete account” at the bottom and confirm. That removes your account, name, email address, binders, cards, background, the records of your devices and what Google gave us. It happens right away and can’t be undone. Links to binders you shared stop working.</p>
-<p>A few things can last a little longer: technical notes about a recent sign-in (about a day), when “Create with AI” was used, without whose it was (100 days), what OpenAI keeps (see above), the logs of Netlify and Supabase named above, and backups, if Supabase has any, until they’re replaced.</p>
+<p>A few things can last a little longer: technical notes about a recent sign-in (about a day), when the AI was used, without whose it was (100 days), what OpenAI keeps (see above), the logs of Netlify and Supabase named above, and backups, if Supabase has any, until they’re replaced.</p>
 </div>
 </section>
 <section id="requests">

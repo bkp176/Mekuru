@@ -146,15 +146,25 @@ class Privacy(unittest.TestCase):
         kept = set()
         for file in (ROOT / 'js').glob('*.js'):
             kept.update(re.findall(r"'mekuru\.([\w-]+)'|(?:mem|memory)\.set\('([\w-]+)'", file.read_text(encoding='utf-8')))
-        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at', 'ai'})
+        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at', 'ai', 'chat'})
 
     def test_what_the_ai_gets(self):
         """The text of a question to the AI has nothing in it about who asks."""
-        server = read('supabase/functions/_shared/server.js') + read('supabase/functions/binder-ai/index.js')
+        shared, picks = read('supabase/functions/_shared/server.js'), read('supabase/functions/_shared/picks.js')
+        binder, page = read('supabase/functions/binder-ai/index.js'), read('supabase/functions/page-ai/index.js')
+        server = shared + picks + binder + page
         asked = re.findall(r"gpt\('responses', \{(.*?)\}\);", server)
         self.assertEqual(asked, [" model: MODEL, instructions: system, input: text, text: { format }, reasoning: { effort }, max_output_tokens: out, store: false "])
-        texts = server[server.index('const line ='):server.index('return ask_(user')]
-        self.assertNotRegex(texts.split('const must =')[1], r'\b(?:user|email|req)\b')
+        texts = [code[m.start():code.index('return ask(user', m.start())] for code in (binder, page) for m in re.finditer(r'const (?:text|must) =', code)]
+        self.assertEqual(len(texts), 3)          # a binder, what a message is about, and a page
+        for text in texts:
+            self.assertNotRegex(text, r'\b(?:user|email|req)\b')
+
+    def test_the_limits_are_in_the_readme(self):
+        page, readme = read('supabase/functions/page-ai/index.js'), read('README.md')
+        for name in ('MESSAGES_A_DAY', 'MESSAGES_A_MONTH', 'DOLLARS_A_MONTH'):
+            most = re.search(name + r' = (\d+)', page)[1]
+            self.assertIn(f'`{name}` ({most})', readme)
 
     def test_who_is_contacted(self):
         names = {'assets.tcgdex.net': 'TCGdex', 'api.tcgdex.net': 'TCGdex', 'api.frankfurter.dev': 'Frankfurter', 'images.pokemontcg.io': 'images.pokemontcg.io', 'images.scrydex.com': 'images.scrydex.com',

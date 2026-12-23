@@ -203,9 +203,9 @@
 
   // Asks the AI on the server for something (supabase/functions/binder-ai says what). If that doesn't work it throws an error
   // with why: one of the words that function uses, or nothing if there's no connection.
-  S.askAI = async (body, signal) => {
+  S.askAI = async (body, signal, name = 'binder-ai') => {
     const { data } = await sb.auth.getSession(), stop = why => { throw Object.assign(new Error('No answer from the AI: ' + why), { why }); }; if (!data.session) stop('signin');
-    const r = await fetch(cfg.supabaseUrl + '/functions/v1/binder-ai', { method: 'POST', headers: { apikey: cfg.supabaseKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    const r = await fetch(cfg.supabaseUrl + '/functions/v1/' + name, { method: 'POST', headers: { apikey: cfg.supabaseKey, Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     const out = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error('No answer from the AI: ' + r.status), { why: out.error || 'failed', trouble: out.trouble, lost: out.lost });
     return out;
   };

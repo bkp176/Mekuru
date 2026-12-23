@@ -284,6 +284,33 @@
     same(all('blue page, include Umbreon VMAX 215/203', ['Umbreon VMAX']), ['Umbreon VMAX 215/203'], 'The AI’s, and more of it in the text'); same(all('blue page, include Mew', []), ['Mew'], 'Missed by the AI'); same(all('blue page', ['Charizard']), [], 'Made up by the AI'); same(all('a page for Pikachu and friends, plus Flabébé', ['Flabebe']), ['Flabebe'], 'Accents');
   });
 
+  /* ---------- a page, designed in a chat ---------- */
+  about('A page designed in a chat');
+  const NINE = POOL.slice(0, 9), pageOf = more => THEME.page({ theme: 'calm night', cols: 3, rows: 3, slots: NINE, locked: [], must: [], budget: null, own: false, without: [], seen: [], ...more }), turned = (p, more) => THEME.change({ page: p, open: [], known: isKnown, ...more }), others = (a, b) => a.flatMap((id, i) => id === b[i] ? [] : [i]);
+  test('Only the pockets a message is about change', () => {
+    const p = pageOf(), out = turned(p, { open: [4], picks: [[4, POOL[20]], [0, POOL[21]], [8, POOL[22]]] }); same([others(out.slots, NINE), out.slots[4], out.empty], [[4], POOL[20], 0], 'The middle one'); same(turned(p, { open: [4], picks: [], spares: [POOL[30]] }).slots[4], POOL[30], 'A spare when the AI says nothing');
+    same(turned(p, { open: [4], picks: [[4, 'made-up'], [4, NINE[0]], [4, null], 7] }).slots, NINE, 'Nothing it can use: the card that was there stays');
+  });
+  test('Locked cards and cards they asked for stay', () => {
+    const p = pageOf({ locked: [0], must: [NINE[8]] }), all9 = [...NINE.keys()], out = turned(p, { open: all9, picks: all9.map(i => [i, POOL[20 + i]]) }); same(out.slots[0], NINE[0], 'Locked'); same(out.slots.filter(id => id === NINE[8]).length, 1, 'Asked for'); same(out.slots.filter(id => NINE.includes(id)).length, 2, 'Old cards that are left'); yes(unique(out.slots), 'Something is on it twice');
+    yes(THEME.held(p, 0) && THEME.held(p, 8) && !THEME.held(p, 4), 'Which ones have to stay');
+  });
+  test('Another order keeps the same cards', () => { const out = turned(pageOf({ locked: [4] }), { open: [...NINE.keys()], arrange: true, picks: [...NINE].reverse().map((id, i) => [i, id]) }); same([[...out.slots].sort(), out.slots[4], out.slots[0]], [NINE, NINE[4], NINE[8]], 'After turning it around'); });
+  test('A page stays within the budget, and has no hole if a cheaper card fits', () => {
+    const cost = id => id === POOL[59] ? null : POOL.indexOf(id) < 20 ? 1 : POOL.indexOf(id) < 40 ? 6 : 2, usd = ids => ids.reduce((n, id) => n + (id ? cost(id) : 0), 0), empty = pageOf({ slots: Array(9).fill(null), budget: 20 }), open = [...NINE.keys()];
+    const out = turned(empty, { open, cost, picks: open.map(i => [i, POOL[20 + i]]), spares: [POOL[59], ...POOL.slice(40, 58)] }); yes(usd(out.slots) <= 20 && !out.empty && !out.slots.includes(POOL[59]), `It costs ${usd(out.slots)}, with ${out.empty} empty pockets`); same(turned(empty, { open, cost, picks: open.map(i => [i, POOL[20 + i]]) }).empty, 6, 'Nothing cheaper: three of 6 dollars, and empty pockets');
+    const dear = pageOf({ slots: [...NINE.slice(0, 8), POOL[30]], budget: 9 }); same(turned(dear, { open: [8], cost, gone: [POOL[30]], spares: [POOL[31], POOL[12]] }).slots, [...NINE.slice(0, 8), POOL[12]], 'Only the dear one goes'); same(turned(dear, { open: [8], cost, gone: [POOL[30]] }).slots[8], null, 'And leaves an empty pocket if nothing else fits');
+  });
+  test('A card they name goes where they said, or in an empty pocket', () => {
+    same(others(THEME.place(pageOf(), [A], [4]).slots, NINE), [4], 'In the middle'); same(THEME.place(pageOf({ slots: [...NINE.slice(0, 8), null] }), [A]).slots, [...NINE.slice(0, 8), A], 'The empty one'); const p = THEME.place(pageOf({ locked: [8] }), [A]); same([others(p.slots, NINE), p.must], [[7], [A]], 'A full page: the last one that may go'); same(THEME.place(pageOf({ locked: [...NINE.keys()] }), [A]), null, 'Everything locked');
+  });
+  test('Two cards change places, but not a locked one', () => { const p = pageOf({ locked: [8] }); same(others(THEME.swap(p, 0, 1).slots, NINE), [0, 1], 'The first two'); same(THEME.swap(p, 0, 8).slots, NINE, 'With a locked one'); same(THEME.swap(p, 0, 40).slots, NINE, 'With one that isn’t there'); });
+  test('Another page size keeps every card in its row and column', () => {
+    const big = THEME.resize(pageOf({ locked: [4] }), { cols: 4, rows: 4 }); yes(NINE.every((id, i) => big.slots[Math.floor(i / 3) * 4 + i % 3] === id), 'A card moved'); same([big.slots.length, big.locked, big.gone], [16, [5], []], 'Pockets, the locked one, and what had to go');
+    const small = THEME.resize(pageOf({ locked: [8], must: [NINE[2]] }), { cols: 2, rows: 2 }); same([small.slots.includes(NINE[8]), small.slots.includes(NINE[2]), small.gone.length, small.locked], [true, true, 5, [small.slots.indexOf(NINE[8])]], 'A smaller one'); same(THEME.resize(pageOf({ must: NINE.slice(0, 5) }), { cols: 2, rows: 2 }), null, 'Too small for the ones that have to stay');
+  });
+  test('A page that can’t be right isn’t taken', () => { for (const x of [{ slots: NINE.slice(1) }, { slots: [...NINE.slice(0, 8), NINE[0]] }, { slots: [...NINE.slice(0, 8), 5] }, { cols: 5 }, { budget: -1 }, { theme: 'x'.repeat(301) }]) same(pageOf(x), null, text(x)); same(THEME.page(null), null, 'Nothing'); same(pageOf({ locked: [0, 0, 99], without: ['Pikachu', 'pikachu', ''] }).locked, [0], 'Pockets that don’t exist'); same(pageOf({ without: ['Pikachu', 'pikachu', ''] }).without, ['pikachu'], 'Twice the same Pokémon'); });
+
   /* ---------- running them ---------- */
   await Promise.all([CARDS.load('en'), CARDS.load('ja')]);
   const failed = [], place = new Map(), add = (tag, parent, words, kind) => { const el = document.createElement(tag); el.textContent = words; if (kind) el.className = kind; parent.append(el); return el; };
