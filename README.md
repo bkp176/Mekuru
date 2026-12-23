@@ -71,6 +71,28 @@ function's logs under **Edge Functions**, and at the schedule's under **Integrat
 Without this step the site still works. Each browser then asks the price source itself, one card at a time, and there are no
 changes over 7 and 30 days.
 
+### Create with AI
+
+People can have an AI fill a binder from a theme, like "cozy sleeping Pokémon". This needs a paid key, so it stays off until you
+add one. What it costs and how it works is under **Create with AI** below.
+
+1. Run `supabase/schema.sql` again if you ran it before December 2026.
+2. Make an account at [platform.claude.com](https://platform.claude.com), buy some credit (5 dollars is the least), set a monthly
+   limit there too, and make an API key.
+3. In Supabase, under **Edge Functions > Secrets**, add the key with the name `ANTHROPIC_API_KEY`. It belongs there and nowhere
+   else: not in `config.js`, not in this project. Whoever has it can spend your money.
+4. In this folder:
+
+       supabase functions deploy binder-ai --project-ref your-project-id
+       supabase functions deploy card-facts --project-ref your-project-id
+
+5. Run `supabase/schedule.sql` again, with your own address and key in it like in step 2 above. During the next day an AI looks
+   at every card picture once and writes down what's on it. To start right away instead of at 4:07 at night (UTC), run the part
+   under "is there a new list of cards" from `select net.http_post(` on.
+
+`card-facts` reads the card list from this repo on GitHub, so put your own address in `LIST` at the top of its `index.js` if yours
+is somewhere else, and push before you deploy.
+
 ## 4. Put it online
 
 Connect this repo to a static host such as Cloudflare Pages or Netlify. Leave the build command empty and
@@ -91,7 +113,8 @@ On a phone, open the site and choose "Add to Home Screen" to get it as an icon.
 version goes live. It adds what's missing and leaves everyone's cards alone. If the site goes live first, some things
 won't save for signed-in people until you do.
 
-If something in `supabase/functions`, `js/price-source.js` or `js/versions.js` changed, deploy the function again (step 3).
+If something in `supabase/functions`, `js/price-source.js`, `js/versions.js` or `js/theme.js` changed, deploy the functions again
+(step 3).
 
 ## 5. Before strangers use it
 
@@ -128,6 +151,40 @@ another set in the card data, like the energy and promos of 30th Celebration, ar
 
 Cards they have already are skipped, unless they ask for another copy. All of it is saved in one request, and **Undo**
 takes all of it back. In a set binder the cards go into their own pockets, in any other into the next empty ones.
+
+## Create with AI
+
+Someone types a theme and picks a page size, the number of pages and, if they want, a budget, cards that must be in it, and
+"Only use cards I have". They get a full binder. They can swap, remove, lock and drag cards, change the page size, or ask for
+another try, and then save it. It needs an account.
+
+How a binder is made, in `supabase/functions/binder-ai`:
+
+1. The AI turns the theme into search words, and copies out any card the theme names.
+2. The site looks up those named cards with its own search. One match goes in. Several: it asks which one. None: it says so.
+3. The database finds up to 400 cards that fit, by what's on the picture, colors, names, types, artists, rarities and sets.
+4. The AI picks from that list and puts the cards in order.
+5. Code checks the answer (`js/theme.js`), first on the server and again in the browser. A card that isn't on the list goes out,
+   a second copy goes out, cards that must be in go in, locked cards stay in their pockets, and the budget is kept.
+
+So the AI can't make up a card, forget one that must be in, or say anything about prices. Prices and totals are the same as
+everywhere else on the site.
+
+What it costs:
+
+- The AI is Claude Haiku 5.5, the cheapest one from Anthropic. A binder should cost well under one cent.
+- `LIMITS` in `binder-ai/index.js`: 10 binders a day for each person, new tries included, and 5 dollars a month for everyone
+  together. The most a question can cost is put aside before it's asked, so the limit holds with many people at once too.
+- Looking at all the pictures costs 1 to 2 dollars, once. `MOST` in `card-facts/index.js` stops it at 3.
+
+Good to know:
+
+- Until the pictures are done, it only goes by names, types, artists, rarities and sets. So do 1,706 cards after that: TCGdex has
+  no picture of them, or nothing else about them.
+- It only uses English cards.
+- A saved binder is a normal one. It only remembers that an AI made it, so its cards aren't faded, and shows a list of the cards
+  on the page with their prices. Themes aren't saved in the database.
+- What Anthropic gets is on the privacy page. If you change what's sent, change it there as well.
 
 ## Searching
 
@@ -191,6 +248,10 @@ in `js/`:
 
     python scripts/build_english.py
     python scripts/build_japanese.py
+    python scripts/build_facts.py
+
+The last one is for **Create with AI**. It writes `supabase/facts/cards.json`, and the server looks at the new cards within a day
+after you push it.
 
 They need Python 3.9 or newer and git. The first run downloads about 300 MB into `scripts/.cache`, which stays out of Git.
 They try every picture link and leave out dead ones, so give them a few minutes.
@@ -226,16 +287,16 @@ the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't o
 
 ## Kept on each device
 
-The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account, but deleting
-the account clears them.
+The page each binder was last on, recent searches, and a binder made with AI that isn't saved yet stay in that browser. They
+aren't part of the account, but deleting the account clears them.
 
 The background is part of the account. The browser keeps a copy, so the right one is there from the first moment.
 
 ## Tests
 
-- Open `tests/index.html` in a browser. It checks the card lists, pictures, binders that fill themselves, adding many cards at
-  once, price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it can't touch anyone's
-  real ones.
+- Open `tests/index.html` in a browser. It checks the card lists, pictures, binders that fill themselves, binders made with
+  AI, adding many cards at once, price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it
+  can't touch anyone's real ones.
 - `python tests/test_import.py` checks the scripts that make the card lists, and the lists themselves.
 - `python tests/test_site.py` checks that files that belong together match: the patterns on the site and in the database, the
   footer on every page, the licenses and the credits, and what the privacy page says with what the code does.
@@ -292,6 +353,7 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 | `js/versions.js` | Reverse holo, 1st Edition and so on: their names, and what counts as a master set |
 | `js/groups.js` | What a set is made of: main cards, secret rares, subsets, promos. Fills set binders and counts progress |
 | `js/price-source.js` | Where prices come from. The function on Supabase uses it too |
+| `js/theme.js` | The rules for a binder made with AI: which cards get in, the budget, and other page sizes. The server uses it too |
 | `js/prices.js` | What cards are worth, totals, and changes over 7 and 30 days |
 | `js/search.js` | Works out what someone typed and puts the best match first |
 | `js/cards-en.js`, `js/sets.js`, `js/pictures.js` | English cards, sets, and pictures the card database is missing. Made by `scripts/build_english.py` |
@@ -312,7 +374,11 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 | `sw.js` | Lets the site open with a bad connection |
 | `supabase/schema.sql` | Database tables and the rules that keep collections private |
 | `supabase/functions/prices/` | Looks up prices and saves them in the database |
-| `supabase/schedule.sql` | Has the database do that every day |
+| `supabase/functions/binder-ai/` | Asks the AI to fill a binder, and checks what it says |
+| `supabase/functions/card-facts/` | Has the AI look at every card picture once |
+| `supabase/functions/_shared/` | What those two have in common: the model, its price, and the key |
+| `supabase/facts/cards.json` | Types, artist and more of every English card, for the server. Made by `scripts/build_facts.py` |
+| `supabase/schedule.sql` | Has the database do prices every day, and pictures until they're done |
 | `tests/` | See Tests |
 | `vendor/supabase.js` | Supabase's own code, version 2.121.0. Don't edit it |
 

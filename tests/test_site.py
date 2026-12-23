@@ -127,7 +127,9 @@ class Privacy(unittest.TestCase):
             'binders': ['id', 'user_id', 'name', 'color', 'page_cols', 'page_rows', 'share_id', 'share_values', 'goal', 'created_at'],
             'cards': ['id', 'user_id', 'binder_id', 'card_id', 'lang', 'name', 'number', 'set_id', 'set_name', 'set_total', 'image',
                       'position', 'finish', 'grader', 'grade', 'cert', 'custom_usd', 'prices', 'missing', 'quantity', 'created_at'],
-            # these two are about cards, not people
+            'ai_runs': ['id', 'user_id', 'kind', 'usd', 'ok', 'at'],
+            # these three are about cards, not people
+            'card_facts': ['card_id', 'name', 'key', 'set_id', 'set_name', 'rarity', 'kind', 'types', 'artist', 'picture', 'pictured', 'shows', 'colors', 'tries', 'batch', 'sent_at', 'words'],
             'prices': ['lang', 'card_id', 'source', 'prices', 'checked_at', 'due_at'],
             'price_days': ['lang', 'card_id', 'day', 'prices']})
 
@@ -144,7 +146,15 @@ class Privacy(unittest.TestCase):
         kept = set()
         for file in (ROOT / 'js').glob('*.js'):
             kept.update(re.findall(r"'mekuru\.([\w-]+)'|(?:mem|memory)\.set\('([\w-]+)'", file.read_text(encoding='utf-8')))
-        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at'})
+        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at', 'ai'})
+
+    def test_what_the_ai_gets(self):
+        """The text of a question to the AI has nothing in it about who asks."""
+        server = read('supabase/functions/_shared/server.js') + read('supabase/functions/binder-ai/index.js')
+        asked = re.findall(r'messages\.create\(\{(.*?)\}\);', server)
+        self.assertEqual(asked, [" model: MODEL, max_tokens: out, system, messages: [{ role: 'user', content: text }], output_config: { effort, format } "])
+        texts = server[server.index('const line ='):server.index('return ask_(ai, user')]
+        self.assertNotRegex(texts.split('const must =')[1], r'\b(?:user|email|req)\b')
 
     def test_who_is_contacted(self):
         names = {'assets.tcgdex.net': 'TCGdex', 'api.tcgdex.net': 'TCGdex', 'api.frankfurter.dev': 'Frankfurter', 'images.pokemontcg.io': 'images.pokemontcg.io', 'images.scrydex.com': 'images.scrydex.com',
@@ -156,7 +166,7 @@ class Privacy(unittest.TestCase):
         self.assertEqual(found, set(names))
         for file in ['index.html', 'styles.css'] + LEGAL:          # these load nothing from anywhere else
             self.assertNotRegex(read(file), r'(?:src="|url\(["\']?|<link[^>]*href=")https?:', file)
-        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google'}:
+        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google', 'Anthropic'}:
             self.assertIn(name, read('privacy.html'))
         self.assertRegex(read('config.js'), r"supabaseUrl: 'https://\w+\.supabase\.co'")
 
