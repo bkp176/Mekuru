@@ -7,6 +7,7 @@ Needs Python 3.9 or newer, nothing else, and no internet. It writes only to a te
 itself are in tests/index.html: open that in a browser.
 """
 import copy
+import json
 import pathlib
 import sys
 import tempfile
@@ -108,6 +109,15 @@ class Lists(unittest.TestCase):
             self.assertGreater(len(ids), 20000)
             self.assertEqual(len(ids), len(set(ids)), f'two cards with one ID ({language})')
             self.assertTrue(all(no and name for rows in cards.values() for no, name, _ in rows), 'a card without a number or a name')
+
+    def test_japanese_cards_have_a_japanese_picture_or_none(self):
+        """= is the card's own picture. Anything else would be the one of an English card (js/cards.js says how it's written)."""
+        data = json.loads((common.JS / 'cards-ja.js').read_text(encoding='utf-8').split(' = ', 1)[1].rstrip().rstrip(';'))
+        pictures = {set_id: [card.split(',')[3] for card in line.split(';')] for set_id, line in data['sets'].items() if line}
+        wrong = [set_id for set_id, found in pictures.items() if set(found) - {'', '='}]
+        self.assertEqual(wrong, [], 'these sets show pictures of English cards')
+        self.assertGreater(sum(found.count('=') for found in pictures.values()), 4000)
+        self.assertEqual(sorted(data['folders']), sorted(set_id for set_id, found in pictures.items() if '=' in found))
 
     def test_counts_made_by_hand(self):
         for language, (sets, cards) in LISTS.items():

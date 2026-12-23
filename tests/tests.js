@@ -1,6 +1,6 @@
-// Tests for the parts of the site that decide things: what's in a set, how a binder fills itself, adding many cards at once,
-// adding up prices, and the shades that go with a background. Open tests/index.html to run them. They run on the real card
-// lists, with stand-ins for the database, the internet and the browser's storage (tests/stand-ins.js).
+// Tests for the parts of the site that decide things: what's in a set, which picture a card shows, how a binder fills itself,
+// adding many cards at once, adding up prices, and the shades that go with a background. Open tests/index.html to run them. They run on the real card lists, with
+// stand-ins for the database, the internet and the browser's storage (tests/stand-ins.js).
 (async () => {
   const { db, storage, reset } = STAND_INS, S = STORE, list = document.getElementById('list'), result = document.getElementById('result');
   if (localStorage !== storage) { result.textContent = 'This browser won’t give the tests a storage of their own, so they didn’t run. They must never touch real binders.'; window.RESULT = { passed: 0, failed: ['storage'] }; return; }
@@ -54,6 +54,25 @@
       const cards = CARDS.inSet(lang, s.id), slots = new Set(GROUPS.of(lang, s.id).filter(g => !g.part).flatMap(g => g.slots).map(c => c.card_id)), lost = cards.filter(c => !slots.has(c.card_id) && CARDS.versions(c).some(v => v.level < 4));
       yes(!lost.length, `${s.name} (${s.id}) loses ${lost.slice(0, 5).map(c => c.card_id).join(', ')}`);
     }
+  });
+
+  /* ---------- pictures ---------- */
+  about('Pictures');
+  // Everything the site would try to show for a card
+  const shown = c => ['low', 'high'].flatMap(quality => API.pictures(c, quality)), JAPANESE = 'https://assets.tcgdex.net/ja/', ENGLISH = 'https://assets.tcgdex.net/en/swsh/swsh7/215';
+  test('No Japanese card can show an English picture', () => {
+    const cards = CARDS.all('ja'), ways = { 'as it is in the list': c => c, 'saved without a picture': c => ({ ...c, image: null }), 'saved with an English link': c => ({ ...c, image: ENGLISH }) };
+    for (const [how, make] of Object.entries(ways)) {
+      const wrong = cards.map(make).filter(c => shown(c).some(link => !link.startsWith(JAPANESE)) || CARDS.twin(c));
+      yes(!wrong.length, `${wrong.length} of them can, ${how}: ${wrong.slice(0, 5).map(c => c.card_id).join(', ')}`);
+      const some = cards.map(make).filter(c => shown(c).length).length; yes(some > 4000, `Only ${some} of them have a picture, ${how}`);
+    }
+  });
+  test('An English reprint without a picture still shows the card it was first printed as', () => {
+    const reprints = CARDS.all('en').filter(c => !API.hasPicture(c) && CARDS.twin(c)); yes(reprints.length > 400, `Only ${reprints.length} do`); yes(reprints.every(c => shown(c).length), 'One of them shows nothing');
+  });
+  test('A card that was saved before it had a picture shows it by now', () => {
+    for (const lang of ['en', 'ja']) { const c = CARDS.all(lang).find(c => c.image), saved = { ...c, image: null }; same(shown(saved), shown(c), `What ${c.card_id} shows`); yes(API.hasPicture(saved), `${c.card_id} counts as a card without a picture`); }
   });
 
   /* ---------- binders that fill themselves ---------- */

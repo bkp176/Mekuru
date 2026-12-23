@@ -86,7 +86,7 @@ function face(c, quality = 'low', now) {
   const links = API.pictures(c, quality);
   if (!links.length) {
     const el = blank();
-    // Which card it can borrow a picture from is in the card lists. They may not be here yet.
+    // There may be a picture in the card lists, or a card to borrow one from. They may not be here yet.
     if (!byHand(c) && !CARDS.ready(c.lang)) CARDS.load(c.lang).then(() => el.replaceWith(face(c, quality, now)), () => {});
     return el;
   }
@@ -124,7 +124,7 @@ const where = c => [numberOf(c), setName(c)].filter(Boolean).join(', ');
 // Which version it is: { key, name, shiny } (see js/versions.js)
 function versionOf(c) { const key = VERSIONS.clean(c.finish); return !byHand(c) && CARDS.versions(c).find(v => v.key === key) || { key, name: VERSIONS.name(key), shiny: !!key }; }
 const about = c => label(c) + ', ' + where(c) + (!c.missing && copies(c) > 1 ? `, ${copies(c)} copies` : '') + (VERSIONS.tag(c.finish) ? ', ' + VERSIONS.words(VERSIONS.clean(c.finish)) : '') + (c.missing ? ', still needed' : '');
-// The card whose picture this one borrows, if it does
+// The card whose picture this one borrows, if it does. Only some English reprints do.
 const borrowed = c => !byHand(c) && !API.hasPicture(c) && CARDS.twin(c);
 const has = cards => cards.filter(c => !c.missing);
 const copies = c => c.quantity > 1 ? c.quantity : 1;
@@ -654,7 +654,7 @@ const listFor = c => byHand(c) || CARDS.ready(c.lang) ? null : Promise.race([CAR
 function facts(c, version) {
   const twin = borrowed(c), set = twin && API.setOf('en', twin.set_id);
   return h('div', { class: 'facts' }, original(c) && h('p', { lang: 'ja' }, c.name), h('p', {}, where(c)), version && versionOf(c).key && h('p', {}, versionOf(c).name),
-    twin && h('p', { class: 'soft small' }, c.lang === 'ja' ? 'The picture is of the English card.' : `The picture is of the same card in ${set ? set.name : 'another set'}.`));
+    twin && h('p', { class: 'soft small' }, `The picture is of the same card in ${set ? set.name : 'another set'}.`));
 }
 // Which version of the card it is, with what each one goes for. Nothing if there's only one.
 function versionPicker(c, go) {

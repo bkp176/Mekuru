@@ -145,13 +145,18 @@ The site has its own list of every card, so search and sets work right away. In 
 | Sets | 205 | 207 |
 | Cards | 21,506 | 21,019 |
 | With their own picture | 20,755 | 4,006 |
-| Showing another card with the same art | 446 | 16,007 |
-| Without a picture | 305 | 1,006 |
+| Showing the card they're a reprint of | 446 | 0 |
+| Without a picture | 305 | 17,013 |
 
 - **English:** most pictures come from TCGdex. For 955 cards it had none or a dead link, so those are links from the
   `pokemon-tcg-data` project. Some reprints show the card they were first printed as.
-- **Japanese:** a card without its own picture shows the English card with the same art, and says so when you open it.
+- **Japanese:** only Japanese pictures, never the one of an English card. The tests check that. All of them come from TCGdex,
+  which has them for 34 sets that came out between January 2022 and April 2025, and for no others. PTCG-database links to
+  the official ones on www.pokemon-card.com, but the terms of that site don't allow showing them anywhere else.
 - **Without a picture:** a plain card with the name, number and set.
+
+To pick up Japanese pictures TCGdex got since, run `python scripts/build_japanese.py` again. It also says which sets have
+them. Cards already in binders get them too, because a picture is looked up each time a card is drawn.
 
 Every set has a logo. 177 English sets show the real one. No free collection has one for the other 28, or for any
 Japanese set, so the ones in `logos/` were drawn for this site.
@@ -225,11 +230,13 @@ The background is part of the account. The browser keeps a copy, so the right on
 
 ## Tests
 
-- Open `tests/index.html` in a browser. It checks the card lists, binders that fill themselves, adding many cards at once,
-  price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it can't touch anyone's real ones.
+- Open `tests/index.html` in a browser. It checks the card lists, pictures, binders that fill themselves, adding many cards at
+  once, price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it can't touch anyone's
+  real ones.
 - `python tests/test_import.py` checks the scripts that make the card lists, and the lists themselves.
 - `python tests/test_site.py` checks that files that belong together match: the patterns on the site and in the database, the
   footer on every page, the licenses and the credits, and what the privacy page says with what the code does.
+- The first two fail if a Japanese card could show the picture of an English one.
 
 ## Covers
 

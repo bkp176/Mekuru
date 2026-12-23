@@ -185,7 +185,8 @@ def folders(links, language, known):
 
 
 def save_cards(file, script, about, variable, sets, where):
-    """sets: set ID -> rows with no, name, rarity, versions, own (it has a picture) and twin (the card whose picture stands in).
+    """sets: set ID -> rows with no, name, rarity, versions, own (it has a picture) and, for an English reprint without one,
+    twin (the card it was first printed as, whose picture stands in).
     One line of text per set. js/cards.js reads it, and says there how."""
     names, rarities, versions, lines = {}, {'': 0}, {'': 0}, {}
     place = lambda table, value: base36(table.setdefault(value, len(table)))
@@ -193,7 +194,7 @@ def save_cards(file, script, about, variable, sets, where):
         cards, last_set, last_number = [], '', ''
         for row in rows:
             picture = '=' if row['own'] else ''
-            if not row['own'] and row['twin']:
+            if not row['own'] and row.get('twin'):
                 other_set, other_number = row['twin']
                 picture = ('' if other_set == last_set else other_set) + ':' + other_number
                 last_set = other_set

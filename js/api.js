@@ -102,18 +102,25 @@
   }
 
   /* ---------- pictures ---------- */
-  // Links to try, best first. js/pictures.js has English cards TCGdex has no picture of, or only a dead link. A card with
-  // no picture anywhere borrows the one from a card that looks the same (CARDS.twin). It's all looked up here, each time
-  // a card is drawn, so cards that were saved without a picture get one too.
+  // The card's own picture on TCGdex: the one it was saved with, or else the one from the card list, so a card that was
+  // saved before there was a picture gets it later on. For a Japanese card, only a Japanese picture will do.
+  function own(card) {
+    const from = card.lang === 'ja' ? IMG + 'ja/' : IMG, listed = CARDS.get(card.lang, card.card_id);
+    return [card.image, listed && listed.image].find(link => link && link.startsWith(from)) || null;
+  }
+  // Links to try, best first. js/pictures.js has English cards TCGdex has no picture of, or only a dead link. An English
+  // reprint with no picture anywhere borrows the one from the card it was first printed as (CARDS.twin). It's all looked
+  // up here, each time a card is drawn, so cards that were saved without a picture get one too.
+  // A Japanese card has its own picture or none. It never shows an English one.
   function pictures(card, quality) {
-    const links = [], extra = card.lang === 'en' && (window.PICTURES || {})[card.card_id], twin = CARDS.twin(card);
+    const links = [], extra = card.lang === 'en' && (window.PICTURES || {})[card.card_id], link = own(card), twin = CARDS.twin(card);
     if (extra && quality === 'high') links.push(extra.replace(/\.png$/, '_hires.png').replace(/\/small$/, '/large'));
     if (extra) links.push(extra);
-    if (card.image && card.image.startsWith(IMG)) links.push(`${card.image}/${quality}.webp`);
+    if (link) links.push(`${link}/${quality}.webp`);
     if (twin) links.push(...pictures(twin, quality));
     return links;
   }
-  const hasPicture = card => !!card.image || card.lang === 'en' && !!(window.PICTURES || {})[card.card_id];
+  const hasPicture = card => !!own(card) || card.lang === 'en' && !!(window.PICTURES || {})[card.card_id];
   // When some of these links are dead, we're sent the back of a card instead of an error.
   // No real picture has any of these sizes.
   const isStandIn = img => ['640x892', '245x341', '734x1023'].includes(`${img.naturalWidth}x${img.naturalHeight}`);

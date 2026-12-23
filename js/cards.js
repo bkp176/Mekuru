@@ -9,8 +9,8 @@
 
   // A set is one line of text, with ; between cards and , between the parts of a card: number, name, rarity, picture, versions.
   // No number means one more than the last. Name, rarity and versions say where to look in the lists of those, in base 36.
-  // The picture is = if TCGdex has one. Otherwise swsh7:215 is the English card that has the same picture, and :216 is
-  // from the same set as the one before.
+  // The picture is = if TCGdex has one. Otherwise, for an English reprint, swsh7:215 is the card it was first printed as,
+  // and :216 is from the same set as the one before.
   // A card is known by its card_id. Its number is only text: 4, TG01, R/RGB, or nothing at all. order is its place in the set.
   function read(lang) {
     const [, from, setList] = FILE[lang], { folders, rarities, versions, names, sets } = window[from], known = new Map(window[setList].map(s => [s.id, s]));
@@ -48,10 +48,11 @@
     return more.length;
   }
 
-  // The card whose picture stands in for this one: the English print of a Japanese card, or the card this is a reprint of
+  // The card whose picture stands in for an English reprint: the one it was first printed as. Never for a Japanese card,
+  // whatever its list says: those must not show an English picture.
   function twin(card) {
-    const c = get(card.lang, card.card_id); if (!c || !c.twin) return null;
-    const cut = c.twin.lastIndexOf('-'), set = c.twin.slice(0, cut), folder = lists[card.lang].folders[set];
+    const c = card.lang === 'en' && get('en', card.card_id); if (!c || !c.twin) return null;
+    const cut = c.twin.lastIndexOf('-'), set = c.twin.slice(0, cut), folder = lists.en.folders[set];
     return { lang: 'en', card_id: c.twin, set_id: set, image: folder ? `${IMG}en/${folder}/${set}/${c.twin.slice(cut + 1)}` : null };
   }
   // Every version of a card (see js/versions.js)
