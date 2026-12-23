@@ -464,7 +464,7 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .naming .btn{min-height:50px}
 .naming :is(.small,.error){grid-column:1/-1}
 .named{display:grid;gap:5px;font-weight:700}
-.join .naming{margin:22px 0 16px;grid-template-columns:minmax(0,1fr)}
+.join .naming{margin:22px 0 16px;gap:16px;grid-template-columns:minmax(0,1fr)}
 .join .naming .btn{justify-self:start}
 /* a list with a line between the rows: ways to sign in, and security */
 .rows{list-style:none;margin:0;padding:0}
