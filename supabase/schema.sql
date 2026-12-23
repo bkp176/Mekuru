@@ -328,10 +328,12 @@ language sql volatile security definer set search_path = '' as $$
   select jsonb_build_object('cards', count(*), 'done', count(shows), 'open', count(batch), 'left', count(*) filter (where shows is null and picture is not null and tries < 2 and batch is null),
     'batches', coalesce(jsonb_agg(distinct batch) filter (where batch not like 'sending %'), '[]'), 'usd', (select coalesce(sum(usd), 0) from public.ai_runs where kind = 'pictures')) from public.card_facts
 $$;
-create or replace function public.facts_take(p_job text, p_limit int) returns jsonb
+-- The next cards to look at. p_ids: only out of these.
+drop function if exists public.facts_take(text, int);
+create or replace function public.facts_take(p_job text, p_limit int, p_ids text[] default null) returns jsonb
 language sql volatile security definer set search_path = '' as $$
   with next as (
-    select card_id from public.card_facts where shows is null and picture is not null and tries < 2 and batch is null order by tries, card_id limit least(p_limit, 2000) for update skip locked
+    select card_id from public.card_facts where shows is null and picture is not null and tries < 2 and batch is null and (p_ids is null or card_id = any (p_ids)) order by tries, card_id limit least(p_limit, 2000) for update skip locked
   ), taken as (
     update public.card_facts f set batch = 'sending ' || p_job, sent_at = now(), tries = f.tries + 1 from next where next.card_id = f.card_id returning f.card_id, f.name, f.picture
   )
@@ -351,6 +353,6 @@ language sql volatile security definer set search_path = '' as $$
   from public.card_facts o left join rows r on r.id = o.card_id where o.batch = p_batch and f.card_id = o.card_id
 $$;
 revoke execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
-  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) from public, anon, authenticated;
+  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int, text[]), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) from public, anon, authenticated;
 grant execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
-  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) to service_role;
+  public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int, text[]), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) to service_role;
