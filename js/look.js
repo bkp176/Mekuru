@@ -94,3 +94,5 @@ window.LOOK = (() => {
   addEventListener('storage', e => { if (e.key === KEY || e.key === null) apply(kept()); });          // changed in another tab
   return LOOK;
 })();
+// The legal pages have no other script. Opened from a folder instead of a server, "./" would be a list of files.
+if (location.protocol === 'file:') addEventListener('DOMContentLoaded', () => { for (const a of document.querySelectorAll('a[href^="./#"]')) a.href = 'index.html' + a.hash; });

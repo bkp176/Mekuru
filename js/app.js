@@ -936,6 +936,11 @@ function accountPage() {
 
 // What an account is for, on the strips of three binders. A phone has no room for those and gets one sentence.
 const REASONS = [['#7a2e5d', I.lock, 'Kept safe', 'even if this browser is cleared'], ['#2b4c9b', I.devices, 'On every device', 'sign in and they’re there'], ['#1f6b4f', I.link, 'Shared by link', 'only the ones you choose']];
+// By every button that can make an account. The pages open in a new tab, so what someone typed isn't lost.
+const agree = () => {
+  const page = (href, name) => h('a', { href, target: '_blank', rel: 'noopener' }, name);
+  return h('p', { class: 'soft small agree' }, 'By creating an account, you agree to the ', page('terms.html', 'Terms'), ' and ', page('privacy.html', 'Privacy Policy'), '.');
+};
 function signInPage() {
   const T = { signup: ['Create your account', 'Create account', 'Creating your account…'], forgot: ['Reset your password', 'Email me a link', 'Sending…'] }[mode] || ['Sign in', 'Sign in', 'Signing in…'];
   const top = h('p', { class: said && said.good ? 'good' : 'error', role: 'alert' }, said && said.text), err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { class: 'btn' }, T[1]); said = null;
@@ -956,7 +961,7 @@ function signInPage() {
     mode === 'signup' && h('label', {}, 'Display name', h('input', { name: 'name', autocomplete: 'nickname', maxlength: 40, required: true }), h('span', { class: 'soft small' }, 'People see this name on binders you share')),
     h('label', {}, 'Email', email),
     mode !== 'forgot' && h('label', {}, 'Password', h('input', { name: 'password', type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', minlength: mode === 'signup' ? 8 : null, required: true }), mode === 'signup' && h('span', { class: 'soft small' }, 'At least 8 characters')),
-    err, btn);
+    err, btn, mode === 'signup' && agree());
   // Google and the like go first. On someone's very first visit there's a soft blank button until it's known which ones are on.
   const quick = h('div', { class: 'quick' }), paint = () => {
     const ways = waysOn(), or = h('span', { role: 'status' }, 'or'); quick.hidden = !!ways && !ways.length;
@@ -965,7 +970,7 @@ function signInPage() {
         top.textContent = ''; or.textContent = `Opening ${w.name}…`; const stop = working(btn); stay = () => { or.textContent = 'or'; stop(); };
         try { await leave(w, mode); } catch (x) { stay(); top.className = 'error'; top.textContent = plain(x); }
       } }, h('img', { src: w.logo, alt: '' }), `Continue with ${w.name}`); return btn;
-    }) : [h('span', { class: 'way wait' })], h('p', { class: 'or' }, or));
+    }) : [h('span', { class: 'way wait' })], agree(), h('p', { class: 'or' }, or));
   };
   if (mode === 'forgot') quick.hidden = true;
   else { const was = on; paint(); askWays().then(() => { if (on !== was) paint(); }, () => { if (on == null) quick.hidden = true; }); }
@@ -1100,8 +1105,10 @@ function lookBox() {
 }
 addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
 
+// What this browser remembers about someone who deleted their account goes too: which binders and pages they had open, and their searches.
+function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '' })) mem.set(k, v); }
 const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
-  try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
+  try { await S.deleteAccount(); forget(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
 
 function passwordForm(done, cancel) {

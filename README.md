@@ -2,7 +2,8 @@
 
 An online binder for a trading card collection. English and Japanese cards, phone and computer.
 
-The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html` and `manifest.webmanifest`.
+The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html`,
+`manifest.webmanifest` and the legal pages.
 
 ## 1. Try it (no setup)
 
@@ -93,7 +94,7 @@ If something in `supabase/functions`, `js/price-source.js` or `js/versions.js` c
 
 - Connect your own email sender (custom SMTP) in Supabase, then turn **Confirm email** back on.
 - Free Supabase projects pause after about a week without activity.
-- Write a privacy policy. You are storing emails.
+- Fill in the marked gaps on the legal pages, and have someone who knows the law read them. See **Footer and legal pages** below.
 - Check the rules on using card images and names, and on showing price data, before charging money.
 
 ## Binders
@@ -217,7 +218,8 @@ the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't o
 
 ## Kept on each device
 
-The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account.
+The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account, but deleting
+the account clears them.
 
 The background is part of the account. The browser keeps a copy, so the right one is there from the first moment.
 
@@ -226,7 +228,8 @@ The background is part of the account. The browser keeps a copy, so the right on
 - Open `tests/index.html` in a browser. It checks the card lists, binders that fill themselves, adding many cards at once,
   price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it can't touch anyone's real ones.
 - `python tests/test_import.py` checks the scripts that make the card lists, and the lists themselves.
-- `python tests/test_site.py` checks that files that belong together match, like the patterns on the site and in the database.
+- `python tests/test_site.py` checks that files that belong together match: the patterns on the site and in the database, the
+  footer on every page, the licenses and the credits, and what the privacy page says with what the code does.
 
 ## Covers
 
@@ -253,6 +256,19 @@ to `profiles_background_check` in `supabase/schema.sql`, then run that file agai
 Don't rename or remove a pattern people already use. Changing a ready-made color is fine: people who picked the old one keep
 it.
 
+## Footer and legal pages
+
+`terms.html`, `privacy.html`, `copyright.html`, `credits.html` and `contact.html` are plain pages. They open without signing in,
+and without JavaScript. The footer and the menu are the same on each of them, so change them everywhere.
+
+- **To fill in:** whatever looks like `<mark>[CONTACT EMAIL]</mark>`. Take the `<mark>` away with it. An email address should be
+  a link: `<a href="mailto:you@example.com">you@example.com</a>`.
+- **When the site stores, shows, keeps or contacts something new,** say so in `privacy.html`. `tests/test_site.py` has lists of
+  all that, and fails when the code no longer matches them. It can't see what you set up elsewhere. If you connect your own email
+  sender, for example, it belongs under "Who else is contacted".
+- **When you change a page,** change its date too, in both places. If the change matters to people, the pages promise a notice on
+  the site as well.
+
 ## Where things are
 
 | File | What it does |
@@ -275,6 +291,7 @@ it.
 | `js/motion.js` | Turning pages, opening a binder, tilting a card |
 | `js/look.js` | Backgrounds: the colors, the patterns, and the shades that go with them |
 | `js/names.js` | English and Japanese Pokémon names, used by search |
+| `terms.html`, `privacy.html`, `copyright.html`, `credits.html`, `contact.html` | The pages the footer links to |
 | `styles.css` | How it looks |
 | `textures/` | Cover materials and the paper strip |
 | `sw.js` | Lets the site open with a bad connection |
@@ -293,6 +310,8 @@ There is no build step. Edit a file, refresh the page.
 - **Find by photo:** turn a photo into a card ID and feed it into the existing "Add to binder" step.
 
 ## Credits
+
+Visitors find these on `credits.html`.
 
 Card data: [TCGdex](https://tcgdex.dev) (MIT) and, for Japanese cards, [PTCG-database](https://github.com/type-null/PTCG-database)
 (MIT). Missing pictures: links from [pokemon-tcg-data](https://github.com/PokemonTCG/pokemon-tcg-data). Species names:

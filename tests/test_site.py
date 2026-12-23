@@ -5,11 +5,13 @@
 
 Needs Python 3.9 or newer, nothing else, and no internet. It only reads.
 """
+import datetime
 import pathlib
 import re
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+LEGAL = ['terms.html', 'privacy.html', 'copyright.html', 'credits.html', 'contact.html']     # in the order of the footer
 
 
 def read(name):
@@ -45,10 +47,97 @@ class Backgrounds(unittest.TestCase):
                 self.assertGreaterEqual(contrast(color[words], behind), 4.5, f'--{words} on {behind}')
 
     def test_the_background_is_there_before_the_page_is_drawn(self):
-        for page in ('index.html',):
+        for page in ['index.html'] + LEGAL:
             head = read(page).split('</head>')[0]
             self.assertLess(head.index('name="theme-color"'), head.index('src="js/look.js"'), page)
             self.assertLess(head.index('src="js/look.js"'), head.index('href="styles.css"'), page)
+
+
+class LegalPages(unittest.TestCase):
+    def test_the_footer_is_the_same_everywhere(self):
+        footer = re.search(r'<footer>.*?</footer>', read('index.html'), re.S).group()
+        self.assertEqual(re.findall(r'href="([^"]*)"', footer), LEGAL)
+        for page in LEGAL:
+            self.assertIn(footer, read(page), page)
+
+    def test_the_menu_is_the_one_of_the_site(self):
+        app = read('js/app.js')
+        icons = dict(re.findall(r"(\w+): '(M[^']*)'", app[app.index('const I = {'):].split('\n')[0]))
+        menu = [(f'./#/{to}', icons[icon], name) for to, name, icon in re.findall(r"\['(\w*)', (?:S\.user \|\| !sb \? )?'([\w ]+)'(?: : 'Sign up')?, I\.(\w+)\]", app[app.index('function nav()'):])]
+        self.assertEqual(len(menu), 4)
+        for page in LEGAL:
+            nav = re.search(r'<nav.*?</nav>', read(page), re.S).group()
+            self.assertEqual(re.findall(r'<a href="([^"]*)"><svg[^>]*><path d="([^"]*)"/></svg>([^<]*)</a>', nav), menu, page)
+
+    def test_every_link_leads_somewhere(self):
+        for page in ['index.html'] + LEGAL:
+            for link in re.findall(r'(?:href|src)="([^"]*)"', read(page)):
+                if link.startswith(('https://', './#/', '#/')):
+                    continue
+                name, _, part = link.partition('#')
+                self.assertTrue((ROOT / (name or page)).is_file(), f'{page}: {link}')
+                if part:
+                    self.assertIn(f'id="{part}"', read(name or page), f'{page}: {link}')
+
+    def test_every_license_is_linked_from_the_credits(self):
+        linked = re.findall(r'href="licenses/([^"]*)"', read('credits.html'))
+        self.assertEqual(sorted(linked), sorted(file.name for file in (ROOT / 'licenses').iterdir()))
+
+    def test_what_still_has_to_be_filled_in_is_marked(self):
+        for page in LEGAL:
+            gaps = re.findall(r'\[[^\]]*\]', read(page))
+            self.assertEqual(gaps, re.findall(r'<mark>(\[[^\]]*\])</mark>', read(page)), page)
+            self.assertLessEqual(set(gaps), {'[LEGAL OWNER NAME]', '[CONTACT EMAIL]', '[COUNTRY/STATE]', '[MINIMUM AGE]'}, page)
+
+    def test_every_page_has_its_date(self):
+        for page in LEGAL:
+            day, words = re.search(r'Last updated: <time datetime="([\d-]*)">([^<]*)</time>', read(page)).groups()
+            self.assertEqual(datetime.date.fromisoformat(day).strftime('%B {}, %Y').format(int(day[-2:])), words, page)
+
+
+class Privacy(unittest.TestCase):
+    """If one of these fails, the site now stores, keeps, shows or contacts something new. Say so in privacy.html, change its
+    date, and only then add it here."""
+
+    def test_what_the_database_stores_about_people(self):
+        tables = dict(re.findall(r'^create table if not exists public\.(\w+) \((.*?)^\);', read('supabase/schema.sql'), re.S | re.M))
+        self.assertEqual({table: re.findall(r'^  (?!primary key)(\w+) ', columns, re.M) for table, columns in tables.items()}, {
+            'profiles': ['id', 'display_name', 'has_paid', 'background', 'created_at'],
+            'binders': ['id', 'user_id', 'name', 'color', 'page_cols', 'page_rows', 'share_id', 'share_values', 'goal', 'created_at'],
+            'cards': ['id', 'user_id', 'binder_id', 'card_id', 'lang', 'name', 'number', 'set_id', 'set_name', 'set_total', 'image',
+                      'position', 'finish', 'grader', 'grade', 'cert', 'custom_usd', 'prices', 'missing', 'quantity', 'created_at'],
+            # these two are about cards, not people
+            'prices': ['lang', 'card_id', 'source', 'prices', 'checked_at', 'due_at'],
+            'price_days': ['lang', 'card_id', 'day', 'prices']})
+
+    def test_what_a_shared_binder_shows(self):
+        sql = read('supabase/schema.sql')
+        shared = sql[sql.index('function public.get_shared_binder'):].split('$$')[1]
+        always, _, only_with_values = shared.partition('case when b.share_values')
+        self.assertEqual(re.findall(r"'(\w+)', (?:[bc]\.|\(|coalesce)", always), [
+            'name', 'color', 'page_cols', 'page_rows', 'share_values', 'goal', 'owner', 'cards', 'id', 'card_id', 'lang', 'name', 'number',
+            'set_id', 'set_name', 'set_total', 'image', 'position', 'finish', 'grader', 'grade', 'missing', 'quantity'])
+        self.assertEqual(re.findall(r"'(\w+)', (?:[bc]\.|\(|coalesce)", only_with_values), ['custom_usd', 'prices'])
+
+    def test_what_stays_in_the_browser(self):
+        kept = set()
+        for file in (ROOT / 'js').glob('*.js'):
+            kept.update(re.findall(r"'mekuru\.([\w-]+)'|(?:mem|memory)\.set\('([\w-]+)'", file.read_text(encoding='utf-8')))
+        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at'})
+
+    def test_who_is_contacted(self):
+        names = {'assets.tcgdex.net': 'TCGdex', 'api.tcgdex.net': 'TCGdex', 'api.frankfurter.dev': 'Frankfurter', 'images.pokemontcg.io': 'images.pokemontcg.io', 'images.scrydex.com': 'images.scrydex.com',
+                 'www.tcgplayer.com': 'TCGplayer', 'www.cardmarket.com': 'Cardmarket', 'www.ebay.com': 'eBay', 'www.psacard.com': 'PSA'}
+        found = set()
+        for file in (ROOT / 'js').glob('*.js'):
+            code = re.sub(r'^\s*//.*$', '', file.read_text(encoding='utf-8'), flags=re.M)
+            found.update(re.findall(r'https://([\w.-]+)', code))
+        self.assertEqual(found, set(names))
+        for file in ['index.html', 'styles.css'] + LEGAL:          # these load nothing from anywhere else
+            self.assertNotRegex(read(file), r'(?:src="|url\(["\']?|<link[^>]*href=")https?:', file)
+        for name in set(names.values()) | {'Netlify', 'Supabase', 'Google'}:
+            self.assertIn(name, read('privacy.html'))
+        self.assertRegex(read('config.js'), r"supabaseUrl: 'https://\w+\.supabase\.co'")
 
 
 if __name__ == '__main__':
