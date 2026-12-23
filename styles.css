@@ -403,11 +403,79 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .check .small{display:block}
 .check[hidden]{display:none!important}
 .error{color:var(--bad);font-weight:700}
-.named{display:grid;gap:5px;font-weight:700;width:100%}
-.join{display:grid;grid-template-columns:minmax(0,420px) minmax(0,420px);gap:72px;align-items:start}
-.join .form{margin-top:0}
-.join .preview{grid-template-columns:1fr 1fr;margin-top:26px}
-.panel{max-width:460px;border-top:1px solid var(--line);padding:22px 0;display:grid;gap:10px;justify-items:start}
+.good{color:var(--brass);font-weight:700}
+:is(.error,.good):empty{display:none}
+.form label .small{font-weight:500}
+.form .btn{min-height:48px}
+.dlg .form{margin-top:0;max-width:none}
+.lead{max-width:50ch;margin-top:8px}
+/* sign up and sign in: the form, and a shelf next to it when there's room */
+.join{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:clamp(40px,6vw,88px);align-items:start}
+.join .form,.quick{margin-top:22px}
+.join :is(.error,.good){margin-top:16px}
+.join .form .error{margin-top:0}
+.swaps{margin-top:12px;gap:0 22px}
+.join .preview{align-self:center;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,2.600vw,36px);margin-top:0;padding:72px clamp(26px,3vw,40px) 0;list-style:none}
+.join .preview .window{display:grid;place-items:center}
+.join .preview .window svg{width:46%;fill:none;stroke:var(--paper);stroke-width:1.600;stroke-linecap:round;stroke-linejoin:round}
+.join .preview li .stats{display:block;font-weight:500;line-height:1.25}
+.join .one{grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:clamp(30px,4vw,56px);align-items:center}
+.one p{display:grid;gap:4px;padding-bottom:40px;color:#c3b29d}
+.one p span{font-size:1.350rem;line-height:1.300;color:#f5ebdc;overflow-wrap:anywhere}
+/* Google and others come before the email form. Each button looks the way its own company wants it to.
+   Google: developers.google.com/identity/branding-guidelines */
+.quick{display:grid;gap:12px;max-width:420px}
+.way{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;padding:8px 14px;border:0;border-radius:7px}
+.way.wait{background:var(--raise)}
+.way:disabled{opacity:.6;cursor:default}
+.way:active{transform:translateY(1px)}
+.google{background:#fff;color:#1f1f1f;box-shadow:inset 0 0 0 1px #747775;font:500 1rem/1.430 "Google Sans",Roboto,Arial,sans-serif}
+.google img{width:22px;height:22px}
+@media (hover:hover){.google:not(:disabled):hover{background:#f0f0f0}}
+.or{display:flex;align-items:center;gap:14px;margin-top:6px;color:var(--soft);line-height:1.250}
+.or::before,.or::after{content:"";flex:1;height:1px;margin-top:4px;background:var(--line)}          /* small letters sit low, so the lines do too */
+/* the account page */
+.account{display:grid;gap:14px;margin-top:16px}
+.account section{padding:18px;border-radius:12px;background:var(--raise)}
+.account h2{margin-bottom:12px}
+.me{display:grid;gap:18px}
+.me h2{margin:0 0 -8px}
+/* the person, on the paper strip of a leather cover */
+.plate{--cover:#5d3a26;position:relative;display:flex;align-items:center;gap:14px;min-height:140px;padding:0 0 0 14px;border-radius:4px 9px 9px 4px;color:var(--ink);
+  background:linear-gradient(90deg,rgb(0 0 0/.34),rgb(255 255 255/.12) 5px,transparent 14px),linear-gradient(165deg,rgb(255 255 255/.16),transparent 38%,rgb(0 0 0/.3)),url(textures/leather.webp) 0 0/128px,var(--cover);
+  box-shadow:inset 0 1px 0 rgb(255 255 255/.25),inset -1px -1px 0 rgb(0 0 0/.25),0 2px 3px rgb(0 0 0/.4),0 10px 18px -6px rgb(0 0 0/.5)}
+.avatar{flex:none;display:grid;place-items:center;width:70px;height:70px;border-radius:50%;background:#1b1512;color:#e3b660;font-weight:900;font-size:2.100rem;line-height:1;
+  box-shadow:0 0 0 3px #c79a4a,0 0 0 4px rgb(0 0 0/.45),0 1px 0 5px rgb(255 255 255/.2),inset 0 3px 8px rgb(0 0 0/.8)}
+.plate p{flex:1;min-width:0;display:grid;gap:3px;padding:16px 10px 16px 15px;overflow-wrap:anywhere;line-height:1.300;background:linear-gradient(90deg,rgb(80 50 20/.16),transparent 14px),url(textures/paper.webp) 0 0/160px,var(--paper);box-shadow:0 1px 2px rgb(0 0 0/.45),0 -1px 1px rgb(0 0 0/.22)}
+.plate b{font-weight:900;font-size:1.300rem;line-height:1.250}
+.plate .small{color:var(--faded);font-weight:700}
+.naming{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 10px;align-items:end;max-width:460px}
+.naming .btn{min-height:50px}
+.naming :is(.small,.error){grid-column:1/-1}
+.named{display:grid;gap:5px;font-weight:700}
+.join .naming{margin:22px 0 16px;grid-template-columns:minmax(0,1fr)}
+.join .naming .btn{justify-self:start}
+/* a list with a line between the rows: ways to sign in, and security */
+.rows{list-style:none;margin:0;padding:0}
+.rows li+li{border-top:1px solid var(--line)}
+.in li{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 14px;align-items:center;min-height:66px;padding:9px 0}
+.in li p{line-height:1.300;overflow-wrap:anywhere}
+.in li p span{display:block}
+.in .btn{min-height:44px;padding-inline:16px}
+.state{display:flex;align-items:center;gap:4px 16px}
+.mark{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;background:var(--high)}
+.mark svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.900;stroke-linecap:round;stroke-linejoin:round}
+[data-way=google] .mark{background:#fff}
+.mark img{width:20px;height:20px}
+.yes{display:flex;align-items:center;gap:6px;font-weight:700}
+.yes svg{width:18px;height:18px;fill:none;stroke:var(--brass);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.security button{display:grid;grid-template-columns:40px 1fr;gap:14px;align-items:center;width:100%;min-height:62px;padding:9px 0;border:0;background:none;text-align:left;line-height:1.300}
+.security .small{display:block}
+.security button:disabled{opacity:.55;cursor:default}
+@media (hover:hover){.security button:hover b{text-decoration:underline;text-underline-offset:4px}}
+.account .leaving{margin-top:26px;padding:22px 0 0;border-radius:0;background:none;border-top:1px solid var(--line);display:grid;gap:4px 24px;justify-items:start}
+.leaving h2{margin:0!important}
+.leaving .btn.bad{margin-top:10px;padding-inline:18px;box-shadow:inset 0 0 0 1.500px var(--bad)}
 
 /* ---------- windows: a sheet from the bottom on phones, centred on computers ---------- */
 dialog{border:0;border-radius:14px;padding:0;width:min(800px,calc(100vw - 32px));max-height:min(92dvh,860px);background:var(--raise);color:var(--text);overscroll-behavior:contain;box-shadow:0 0 0 1px var(--line),0 40px 90px rgb(0 0 0/.7)}
@@ -445,8 +513,6 @@ dialog #toast{left:50%;transform:translateX(-50%)}
 #toast .btn{padding:8px 18px;background:var(--ink);color:var(--paper);text-decoration:none}
 
 @media (max-width:899px){
-  .join{grid-template-columns:1fr}
-  .join .preview{display:none}
   .reader{grid-template-columns:52px 1fr 52px;gap:10px}
   .reader .book{grid-column:1/-1;grid-row:1;justify-self:center}
   .step{grid-row:2;width:52px;height:44px;border-radius:22px}
@@ -454,6 +520,34 @@ dialog #toast{left:50%;transform:translateX(-50%)}
   .count{grid-row:2;grid-column:2}
   .book{--pad:8px;--gap:5px;--gutter:20px;--w:max(var(--c)*56px,min(calc(100vw - 48px),max(300px,calc((100dvh - 258px)*var(--shape)))));padding:9px 9px 9px 23px}
   .rings::before{content:"";position:absolute;left:-18px;top:5%;bottom:5%;width:11px;border-radius:5px;background:linear-gradient(90deg,#5d5549,#d5ccbd 42%,#8b8275);box-shadow:0 1px 3px rgb(0 0 0/.7)}
+}
+/* signing in: a tablet has room for the shelf next to the form, a phone doesn't */
+@media (max-width:739px){
+  .join{grid-template-columns:1fr}
+  .join .preview:not(.one){display:none}
+  .state{flex-direction:column;align-items:flex-end}
+}
+@media (min-width:740px) and (max-width:899px){
+  .join{grid-template-columns:minmax(0,310px) minmax(0,1fr);gap:36px}
+  .join .preview:not(.one){gap:20px;padding-inline:18px}
+  .join .preview li .stats{display:none}          /* the sentence above the form says it here */
+}
+@media (max-width:359px){
+  .in li{grid-template-columns:40px minmax(0,1fr)}
+  .state{grid-column:2;flex-flow:wrap;align-items:center;column-gap:10px}
+  .in .btn{padding-inline:11px}
+}
+@media (min-width:900px){
+  .short{display:none}          /* the shelf next to it says the same */
+  .account{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .account section{padding:24px}
+  .account :is(.me,.leaving){grid-column:1/-1}
+  .me{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 48px;align-items:center}
+  .me h2{grid-column:1/-1}
+  .plate{gap:22px;padding-left:22px}
+  .plate p{padding-left:22px}
+  .account .leaving{padding:24px 0 0;grid-template-columns:1fr auto;align-items:center}
+  .leaving .btn.bad{grid-area:1/2/3/3;margin:0}
 }
 @media (max-width:640px){
   .bar{padding:8px 16px 0}

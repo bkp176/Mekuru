@@ -28,7 +28,7 @@ function icon(d) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
   const p = document.createElementNS(s.namespaceURI, 'path'); p.setAttribute('d', d); s.append(p); return s;
 }
-const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', check: 'M5 12.500l4.500 4.500L19 7.500' };
+const I = { binder: 'M5 3h14v18H5zM9 3v18', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', sets: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10', user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6', left: 'M15 5l-7 7 7 7', right: 'M9 5l7 7-7 7', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', down: 'M6 9l6 6 6-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3.500 2', check: 'M5 12.500l4.500 4.500L19 7.500', mail: 'M3.500 6h17v12.500h-17zM4 6.500l8 6.500 8-6.500', key: 'M8 11.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM11 12.500l8.500-8.500M16 7.500l3 3', out: 'M13.500 4H5v16h8.500M10 12h11M17 8l4 4-4 4', lock: 'M6 11h12v9.500H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3', devices: 'M12.500 16.500H3.500v-11h14v3M2 19.500h9M15 11h6.500v9.500H15z', link: 'M10 14.500a4 4 0 0 0 5.700 0l3.600-3.600a4 4 0 0 0-5.700-5.700l-1.100 1.100M14 9.500a4 4 0 0 0-5.700 0l-3.600 3.600a4 4 0 0 0 5.700 5.700l1.100-1.100' };
 let toastTimer;
 // Each button is [label, what it does, true if it's the main one].
 function toast(text, ...buttons) {
@@ -42,7 +42,14 @@ function toast(text, ...buttons) {
 }
 // "Fill the next one" only makes sense on the page it came up on.
 const dropOffer = () => { if ($('#toast .btn')) toastBox.replaceChildren(); };
-const plain = e => /fetch|network|load failed/i.test(e && e.message || '') ? 'Can’t reach the server. Check your connection and try again.' : (e && e.message) || 'That didn’t work. Try again.';
+const WHY = {
+  invalid_credentials: 'That email and password don’t match.', email_not_confirmed: 'Open the link in the email we sent you first. Then you can sign in.',
+  same_password: 'That’s already your password. Choose a different one.', over_email_send_rate_limit: 'Too many emails were sent just now. Wait an hour, then try again.',
+  over_request_rate_limit: 'Too many tries just now. Wait a few minutes, then try again.', email_address_not_authorized: 'This site can’t send an email to that address yet.',
+  reauthentication_needed: 'You signed in a while ago. Sign out, use “Forgot password”, and choose a new one there.', current_password_required: 'Sign out, use “Forgot password”, and choose a new one there.',
+  manual_linking_disabled: 'Connecting isn’t switched on for this site yet.', single_identity_not_deletable: 'That’s your only way in, so it can’t be disconnected.'
+};
+const plain = e => WHY[e && e.code] || (/fetch|network|load failed/i.test(e && e.message || '') ? 'Can’t reach the server. Check your connection and try again.' : (e && e.message) || 'That didn’t work. Try again.');
 S.onError = e => { toast('Not saved. ' + plain(e)); render(); };
 const quiet = p => p && p.catch(() => {});       // store.js has already reported it
 const usd = n => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -59,8 +66,13 @@ function dialog(title, ...body) {
 }
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 sheet.addEventListener('close', () => { if (sheet.open) return; repaint = null; document.body.append(toastBox); sheet.replaceChildren(); });      // open: another window took its place already
-function confirmBox(title, text, label, fn, safe) {
-  dialog(title, h('p', {}, text), h('div', { class: 'actions' }, h('button', { class: 'btn' + (safe ? '' : ' bad solid'), onclick: async e => { e.currentTarget.disabled = true; await fn(); if (sheet.open) sheet.close(); } }, label), h('button', { class: 'btn quiet', onclick: () => sheet.close() }, 'Cancel')));
+// A button that's busy says so and can't be pressed twice. This gives back how to undo that.
+function working(btn, text) {
+  const was = [...btn.childNodes], held = document.activeElement === btn; btn.disabled = true; if (text) btn.replaceChildren(text);
+  return () => { btn.disabled = false; btn.replaceChildren(...was); if (held && document.activeElement === document.body) btn.focus(); };
+}
+function confirmBox(title, text, label, fn, safe, doing) {
+  dialog(title, h('p', {}, text), h('div', { class: 'actions' }, h('button', { class: 'btn' + (safe ? '' : ' bad solid'), onclick: async e => { working(e.currentTarget, doing); await fn(); if (sheet.open) sheet.close(); } }, label), h('button', { class: 'btn quiet', onclick: () => sheet.close() }, 'Cancel')));
 }
 
 /* ---------- cards ---------- */
@@ -397,13 +409,13 @@ function goalRows(b, cards) {
   return rows.length ? [h('h2', {}, goal.name, h('span', {}, `${sum('have').toLocaleString()} of ${sum('of').toLocaleString()}`)),
     h('ul', {}, rows.map(r => h('li', {}, h('button', { class: r.have === r.of ? 'done' : null, onclick: () => go(r) }, h('span', {}, r.name), h('span', {}, `${r.have.toLocaleString()} of ${r.of.toLocaleString()}`), meter(r.have, r.of, r.name)))))] : [];
 }
-// ", worth $37.00, not counting 2 without a price". Nothing if none of them has a price.
-function worthText(cards, long) { const t = PRICES.owned(cards); return !t.counted ? '' : long ? `, worth ${money(t)}${t.none ? `, not counting ${t.none.toLocaleString()} without a price` : ''}` : money(t); }
+// What the cards are worth, "$37.00". Nothing if none of them has a price.
+const worthText = cards => { const t = PRICES.owned(cards); return t.counted ? money(t) : ''; };
 function paintStats() {
   for (const box of document.querySelectorAll('[data-goal]')) { const b = S.binders.find(b => b.id === box.dataset.goal) || shared && shared.data; if (b) refill(box, () => goalRows(b, b.cards || S.inBinder(b.id))); }
   for (const box of document.querySelectorAll('[data-stats]')) box.replaceChildren(...stats(S.inBinder(box.dataset.stats), 'full' in box.dataset));
   for (const box of document.querySelectorAll('[data-value]')) { const b = S.binders.find(b => b.id === box.dataset.value) || shared && shared.data; if (b) box.replaceChildren(...valueBox(b.cards || S.inBinder(b.id), !!b.cards)); }
-  for (const [at, cards] of [['[data-total]', S.cards], ['[data-shared]', shared && shared.data && shared.data.cards]]) { const el = $(at); if (el && cards) el.textContent = worthText(cards, at === '[data-total]'); }
+  const el = $('[data-shared]'); if (el && shared && shared.data) el.textContent = worthText(shared.data.cards);
 }
 const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
 function binderPage(b) {
@@ -896,54 +908,164 @@ async function setPage(lang, id) {
 }
 
 /* ---------- account ---------- */
-let mode = 'signup';
+// Ways to sign in besides email. Only the ones that are switched on in Supabase are shown. To add one, like Discord or Apple:
+// switch it on there, add a line here, put its logo in providers/, and give its button that company's own look in styles.css.
+// ask: something extra for the provider. This has Google always show its list of accounts, so people can pick another one.
+const WAYS = [{ id: 'google', name: 'Google', logo: 'providers/google.png', ask: { prompt: 'select_account' } }];
+let on = mem.get('ways', null);       // the ones that are on, as far as this browser knows. null: it has never asked
+const waysOn = () => location.protocol === 'file:' ? [] : on == null ? null : WAYS.filter(w => on.split(',').includes(w.id));
+const askWays = async () => { on = (await S.waysIn()).join(); mem.set('ways', on); };
+// Off to Google, to sign in or to connect it. It sends people back here with ?via and ?for in the address (see landed).
+let stay = () => {};                  // for someone who presses Back while they're at Google: makes the button work again
+addEventListener('pageshow', e => { if (e.persisted) stay(); });
+async function leave(way, why) {
+  if (!navigator.onLine) throw new Error('network');
+  const { error } = await sb.auth[why === 'connect' ? 'linkIdentity' : 'signInWithOAuth']({ provider: way.id, options: { redirectTo: `${home()}?via=${way.id}&for=${why}`, queryParams: way.ask } });
+  if (error) throw error;
+}
+
+let mode = 'signup', typed = '', said = null;       // said: what to tell someone who just came back from Google or an email, { text, good }
 function accountPage() {
   if (S.wrongKey) return main.replaceChildren(h('h1', {}, 'That’s the secret key'), h('p', { style: { 'max-width': '60ch', 'margin-top': '10px' } }, 'config.js has your secret Supabase key in it. Anyone who visits could use it to read and change everyone’s cards, so accounts are switched off. Put the publishable key there instead. Then delete the secret key in Supabase and make a new one, because this one has been exposed.'));
   if (!sb) return main.replaceChildren(h('h1', {}, 'Accounts aren’t connected yet'), h('p', { style: { 'max-width': '56ch', 'margin-top': '10px' } }, 'Everything else works, and your cards are saved in this browser. To let people sign up, follow step 2 in README.md.'));
-  if (mode === 'newpass' && S.user) return passwordForm();
-  if (S.user) {
-    return main.replaceChildren(h('h1', {}, S.profile && S.profile.display_name || 'Your account'), h('p', { class: 'soft' }, S.user.email),
-      h('p', { style: { margin: '16px 0 24px' } }, `${plural(has(S.cards).length, 'card')} in ${plural(S.binders.length, 'binder')}`, h('span', { 'data-total': true }, worthText(S.cards, true))),
-      nameForm(),
-      h('div', { class: 'panel' }, h('button', { class: 'btn quiet', onclick: () => { mode = 'newpass'; accountPage(); } }, 'Change password'), h('button', { class: 'btn quiet', onclick: () => sb.auth.signOut({ scope: 'local' }) }, 'Sign out')),
-      h('div', { class: 'panel' }, h('button', { class: 'btn bad', style: { 'padding-left': '0' }, onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => { try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast(plain(e)); } }) }, 'Delete account')));
-  }
-  const T = { signup: ['Create your account', 'Create account'], signin: ['Sign in', 'Sign in'], forgot: ['Reset your password', 'Email me a link'] }[mode] || ['Sign in', 'Sign in'];
-  const err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { class: 'btn' }, T[1]);
-  const swap = (m, t) => h('button', { type: 'button', class: 'link', onclick: () => { mode = m; accountPage(); } }, t);
-  const form = h('form', { class: 'form', onsubmit: async e => {
-    e.preventDefault(); const f = new FormData(form), email = f.get('email').trim(), password = f.get('password'); err.textContent = ''; btn.disabled = true;
-    try {
-      const r = mode === 'signup' ? await sb.auth.signUp({ email, password, options: { data: { display_name: f.get('name').trim() }, emailRedirectTo: home() } })
-        : mode === 'forgot' ? await sb.auth.resetPasswordForEmail(email, { redirectTo: home() + '?reset=1' })
-        : await sb.auth.signInWithPassword({ email, password });
-      if (r.error) throw r.error;
-      if (mode === 'forgot' || (mode === 'signup' && !r.data.session)) return main.replaceChildren(h('h1', {}, 'Check your email'), h('p', { style: { 'margin-top': '10px', 'max-width': '50ch' } }, `If ${email} can be used here, a link is on its way. Open it on this device to continue.`), swap('signin', 'Back to sign in'));
-      location.hash = '#/';
-    } catch (x) { err.textContent = plain(x); btn.disabled = false; }
-  } },
-    mode === 'signup' && h('label', {}, 'Display name', h('input', { name: 'name', autocomplete: 'nickname', maxlength: 40, required: true })),
-    h('label', {}, 'Email', h('input', { name: 'email', type: 'email', autocomplete: 'email', required: true })),
-    mode !== 'forgot' && h('label', {}, 'Password', h('input', { name: 'password', type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', minlength: mode === 'signup' ? 8 : null, required: true }), mode === 'signup' && h('span', { class: 'soft small', style: { 'font-weight': '500' } }, 'At least 8 characters')),
-    err, btn);
-  const [first, second] = S.binders;
-  main.replaceChildren(h('h1', {}, T[0]), h('p', { class: 'soft', style: { margin: '6px 0 20px', 'max-width': '46ch' } }, mode === 'forgot' ? 'Type your email and we’ll send a link to choose a new one.' : 'An account keeps your binders, opens them on any device, and lets you share them with a link.'),
-    h('div', { class: 'join' }, h('div', {}, form, h('div', { class: 'actions', style: { 'margin-top': '10px', gap: '0 22px' } }, mode !== 'signin' && swap('signin', 'I already have an account'), mode !== 'signup' && swap('signup', 'Create an account'), mode === 'signin' && swap('forgot', 'Forgot password'))),
-      first && h('div', { class: 'preview', 'aria-hidden': 'true' }, cover(first), second ? cover(second) : miniPage(S.size(first)))));
+  if (!S.user) return signInPage();
+  if (mode === 'newpass') return main.replaceChildren(h('h1', {}, 'Choose a new password'), passwordForm(() => { mode = 'signin'; accountPage(); }));
+  main.replaceChildren(h('h1', {}, 'Your account'), h('div', { class: 'account' }, profileBox(), waysBox(), securityBox(), deleteBox()));
+  S.checkUser().then(repaintWays, () => {});
 }
-function nameForm() {
-  const form = h('form', { class: 'panel', onsubmit: async e => {
-    e.preventDefault(); const name = new FormData(form).get('name').trim(); if (!name) return;
-    try { await S.setName(name); toast('Name saved'); accountPage(); } catch (x) { toast('Not saved. ' + plain(x)); }
-  } }, h('label', { class: 'named' }, 'Display name', h('input', { name: 'name', required: true, maxlength: 40, autocomplete: 'nickname', value: S.profile && S.profile.display_name || '' })), h('p', { class: 'soft small' }, 'People see this on binders you share.'), h('button', { class: 'btn quiet' }, 'Save name'));
+
+// What an account is for, on the strips of three binders. A phone has no room for those and gets one sentence.
+const REASONS = [['#7a2e5d', I.lock, 'Kept safe', 'even if this browser is cleared'], ['#2b4c9b', I.devices, 'On every device', 'sign in and they’re there'], ['#1f6b4f', I.link, 'Shared by link', 'only the ones you choose']];
+function signInPage() {
+  const T = { signup: ['Create your account', 'Create account', 'Creating your account…'], forgot: ['Reset your password', 'Email me a link', 'Sending…'] }[mode] || ['Sign in', 'Sign in', 'Signing in…'];
+  const top = h('p', { class: said && said.good ? 'good' : 'error', role: 'alert' }, said && said.text), err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { class: 'btn' }, T[1]); said = null;
+  const email = h('input', { name: 'email', type: 'email', autocomplete: 'email', required: true, value: typed });
+  const swap = (m, t) => h('button', { type: 'button', class: 'link', onclick: () => { typed = email.value; mode = m; accountPage(); main.focus({ preventScroll: true }); } }, t);
+  const form = h('form', { class: 'form', onsubmit: async e => {
+    e.preventDefault(); const f = new FormData(form), to = f.get('email').trim(), password = f.get('password'); err.textContent = ''; const stop = working(btn, T[2]);
+    try {
+      const r = mode === 'signup' ? await sb.auth.signUp({ email: to, password, options: { data: { display_name: f.get('name').trim() }, emailRedirectTo: home() } })
+        : mode === 'forgot' ? await sb.auth.resetPasswordForEmail(to, { redirectTo: home() + '?reset=1' })
+        : await sb.auth.signInWithPassword({ email: to, password });
+      if (r.error) throw r.error;
+      typed = ''; if (mode !== 'forgot' && r.data.session) return;          // signed in: start() opens their binders
+      const sure = mode === 'forgot' ? 'Look in your spam folder, and check that the address is right.' : 'Look in your spam folder. You may also have an account already, so try signing in.';
+      main.replaceChildren(h('h1', {}, 'Check your email'), h('p', { class: 'lead' }, `If ${to} can be used here, a link is on its way. Open it on this device to continue.`), h('p', { class: 'soft lead' }, `Nothing after a few minutes? ${sure}`), swap('signin', 'Back to sign in')); main.focus({ preventScroll: true });
+    } catch (x) { err.textContent = plain(x) + (x.code === 'invalid_credentials' && (waysOn() || []).length ? ` If you came with ${listed(waysOn().map(w => w.name), 'or')} before, use that button.` : ''); stop(); }
+  } },
+    mode === 'signup' && h('label', {}, 'Display name', h('input', { name: 'name', autocomplete: 'nickname', maxlength: 40, required: true }), h('span', { class: 'soft small' }, 'People see this name on binders you share')),
+    h('label', {}, 'Email', email),
+    mode !== 'forgot' && h('label', {}, 'Password', h('input', { name: 'password', type: 'password', autocomplete: mode === 'signup' ? 'new-password' : 'current-password', minlength: mode === 'signup' ? 8 : null, required: true }), mode === 'signup' && h('span', { class: 'soft small' }, 'At least 8 characters')),
+    err, btn);
+  // Google and the like go first. On someone's very first visit there's a soft blank button until it's known which ones are on.
+  const quick = h('div', { class: 'quick' }), paint = () => {
+    const ways = waysOn(), or = h('span', { role: 'status' }, 'or'); quick.hidden = !!ways && !ways.length;
+    quick.replaceChildren(...ways ? ways.map(w => {
+      const btn = h('button', { type: 'button', class: 'way ' + w.id, onclick: async () => {
+        top.textContent = ''; or.textContent = `Opening ${w.name}…`; const stop = working(btn); stay = () => { or.textContent = 'or'; stop(); };
+        try { await leave(w, mode); } catch (x) { stay(); top.className = 'error'; top.textContent = plain(x); }
+      } }, h('img', { src: w.logo, alt: '' }), `Continue with ${w.name}`); return btn;
+    }) : [h('span', { class: 'way wait' })], h('p', { class: 'or' }, or));
+  };
+  if (mode === 'forgot') quick.hidden = true;
+  else { const was = on; paint(); askWays().then(() => { if (on !== was) paint(); }, () => { if (on == null) quick.hidden = true; }); }
+  const mine = S.binders.slice(0, 3);
+  main.replaceChildren(h('div', { class: 'join' },
+    h('div', {}, h('h1', {}, T[0]), h('p', { class: 'soft lead' + (mode === 'forgot' || mine.length ? '' : ' short') }, mode === 'forgot' ? 'Type your email and we’ll send a link to choose a new one.' : 'An account keeps your binders, opens them on any device, and lets you share them with a link.'),
+      top, quick, form, h('div', { class: 'actions swaps' }, mode !== 'signin' && swap('signin', 'I already have an account'), mode !== 'signup' && swap('signup', 'Create an account'), mode === 'signin' && swap('forgot', 'Forgot password'))),
+    mine.length ? h('div', { class: 'preview', 'aria-hidden': 'true' }, mine.map(b => cover(b)))
+      : h('ul', { class: 'preview' }, REASONS.map(([color, sign, title, text]) => h('li', {}, h('span', { class: 'cover ' + material(color), style: { '--cover': color } }, h('span', { class: 'window' }, icon(sign)), h('span', { class: 'strip' }, h('b', {}, title), h('span', { class: 'stats' }, text))))))));
+}
+
+const myName = () => S.profile && S.profile.display_name || '';
+// Save is off until there's something new to save.
+function nameForm(label, note, done, typing = () => {}) {
+  const input = h('input', { name: 'name', required: true, maxlength: 40, autocomplete: 'nickname', value: myName() }), btn = h('button', { class: 'btn', disabled: true }, label), err = h('p', { class: 'error', role: 'alert' });
+  const fresh = () => { const name = input.value.trim(); return name !== myName() && name; }, check = () => { btn.disabled = !fresh(); };
+  input.addEventListener('input', () => { err.textContent = ''; check(); typing(input.value.trim()); });
+  return h('form', { class: 'naming', onsubmit: async e => {
+    e.preventDefault(); const name = fresh(); if (!name) return;
+    err.textContent = ''; const stop = working(btn, 'Saving…');
+    try { await S.setName(name); } catch (x) { stop(); err.textContent = 'Not saved. ' + plain(x); return; }
+    stop(); check(); toast('Name saved'); done();
+  } }, h('label', { class: 'named' }, 'Display name', input), btn, note && h('p', { class: 'soft small' }, note), err);
+}
+// Someone new who came with Google has no display name yet. The name Google knows isn't used or suggested, because this one is public.
+function namePage() {
+  document.body.dataset.page = 'name';
+  const seen = h('b', {}, '…'), b = S.binders[0] || { id: '', name: 'Your binder', color: COVERS[0][0] };
+  main.replaceChildren(h('div', { class: 'join' }, h('div', {}, h('h1', {}, 'Pick a display name'), h('p', { class: 'soft lead' }, 'People see it on binders you share, so it doesn’t have to be your real name. You can change it any time.'),
+      nameForm('Save and continue', '', () => { render(); scrollTo(0, 0); main.focus({ preventScroll: true }); }, name => { seen.textContent = name || '…'; }),
+      h('p', { class: 'soft small' }, `You’re signed in as ${S.user.email}. `, h('button', { type: 'button', class: 'link', onclick: e => signOut(e.currentTarget) }, 'Sign out'))),
+    h('div', { class: 'preview one' }, cover(b), h('p', {}, 'Shared binders say', h('span', {}, 'collected by ', seen)))));
+}
+
+const section = (name, title, ...body) => h('section', { class: name }, h('h2', {}, title), ...body);
+const initial = text => (window.Intl && Intl.Segmenter ? [...new Intl.Segmenter().segment(text)].map(x => x.segment) : [...text])[0].toUpperCase();
+function profileBox() {
+  const face = h('span', { class: 'avatar', 'aria-hidden': 'true' }), who = h('b');
+  const fill = () => { face.textContent = initial(myName() || S.user.email || '?'); who.textContent = myName() || 'No display name yet'; }; fill();
+  return section('me', 'Profile', h('div', { class: 'plate' }, face, h('p', {}, who, h('span', {}, S.user.email), h('span', { class: 'small' }, 'Member since ' + new Date(S.user.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })))),
+    nameForm('Save', 'People see this name on binders you share.', fill));
+}
+
+// Supabase keeps a list of the ways someone can sign in. A person who came with Google and set a password later can sign in with
+// that too, but it isn't always on the list. So their account remembers it.
+const wayIn = id => (S.user.identities || []).find(i => i.provider === id);
+const hasPassword = () => !!wayIn('email') || !!(S.user.user_metadata || {}).has_password;
+// Draws both boxes again, but only when something changed. A message stays, and so does the place the keyboard is at.
+const waysNow = () => JSON.stringify([waysOn() && on, (S.user.identities || []).map(i => i.identity_id), hasPassword()]);
+function repaintWays() {
+  const at = $('.account .in'); if (!at || !S.user || at.dataset.now === waysNow()) return;
+  const was = document.activeElement, row = was.closest('[data-way]'), i = [...document.querySelectorAll('.security button')].indexOf(was), text = at.querySelector('.error').textContent; if (text) said = { text };
+  at.replaceWith(waysBox()); $('.account .security').replaceWith(securityBox());
+  if (row || i >= 0) (row && $(`[data-way=${row.dataset.way}] button`) || document.querySelectorAll('.security button')[Math.max(i, 0)]).focus();
+}
+function waysBox() {
+  const err = h('p', { class: 'error', role: 'alert' }, said && said.text), ways = waysOn() || []; said = null;
+  const row = (id, mark, name, about, ...side) => h('li', { 'data-way': id }, h('span', { class: 'mark' }, mark), h('p', {}, h('b', {}, name), about && h('span', { class: 'soft small' }, about)), h('div', { class: 'state' }, side));
+  const yes = () => h('span', { class: 'yes' }, icon(I.check), 'Connected');
+  const others = WAYS.filter(w => wayIn(w.id) || ways.includes(w)).map(w => {
+    const mine = wayIn(w.id), logo = h('img', { src: w.logo, alt: '' });
+    if (!mine) return row(w.id, logo, w.name, '', h('button', { class: 'btn quiet', 'aria-label': 'Connect ' + w.name, onclick: async e => {
+      err.textContent = ''; const stop = stay = working(e.currentTarget, 'Opening…'); try { await leave(w, 'connect'); } catch (x) { stop(); err.textContent = plain(x); }
+    } }, 'Connect'));
+    // Supabase only takes one off the list if there's another. What's left also has to be something that still works.
+    const left = S.user.identities.filter(i => i !== mine && (i.provider === 'email' || ways.some(o => o.id === i.provider))), about = (mine.identity_data || {}).email;
+    return row(w.id, logo, w.name, about, yes(), left.length ? h('button', { class: 'btn quiet', 'aria-label': 'Disconnect ' + w.name, onclick: () => confirmBox(`Disconnect ${w.name}?`, `From now on you’ll sign in with ${hasPassword() ? `${S.user.email} and your password` : listed(WAYS.filter(o => o !== w && wayIn(o.id)).map(o => o.name), 'or')}.`, 'Disconnect', async () => {
+      try { await S.disconnect(mine); toast(`${w.name} is disconnected`); } catch (x) { toast(plain(x)); }
+      sheet.close(); repaintWays();
+    }, true, 'Disconnecting…') }, 'Disconnect') : !hasPassword() && h('span', { class: 'soft small' }, 'Your only way in'));
+  });
+  if (on == null) askWays().then(repaintWays, () => {});
+  const box = section('in', 'Sign-in methods', h('ul', { class: 'rows' }, row('email', icon(I.mail), 'Email and password', S.user.email, hasPassword() ? yes() : h('button', { class: 'btn quiet', 'aria-label': 'Connect email and password', onclick: passwordBox }, 'Connect')), others), err);
+  box.dataset.now = waysNow(); return box;
+}
+function securityBox() {
+  const row = (sign, text, note, go) => h('li', {}, h('button', { onclick: go }, h('span', { class: 'mark' }, icon(sign)), h('span', {}, h('b', {}, text), note && h('span', { class: 'soft small' }, note))));
+  return section('security', 'Security', h('ul', { class: 'rows' }, row(I.key, hasPassword() ? 'Change password' : 'Set a password', hasPassword() ? '' : 'To sign in with your email too', passwordBox), row(I.out, 'Sign out', '', e => signOut(e.currentTarget)),
+    row(I.devices, 'Sign out on all devices', 'For a lost phone or a shared computer', () => confirmBox('Sign out on all devices?', 'This signs you out here too. A device that’s using your account right now can take up to an hour to follow.', 'Sign out everywhere', async () => {
+      const { error } = await sb.auth.signOut({ scope: 'global' }).catch(error => ({ error })); toast(error ? 'Not signed out. ' + plain(error) : 'Signed out on all devices');
+    }, true, 'Signing out…'))));
+}
+// This browser forgets who's signed in first, so it works without a connection too.
+async function signOut(btn) { btn.disabled = true; (btn.querySelector('b') || btn).textContent = 'Signing out…'; await sb.auth.signOut({ scope: 'local' }).catch(() => {}); toast('Signed out'); }
+const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
+  try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
+}, false, 'Deleting…') }, 'Delete account'));
+
+function passwordForm(done, cancel) {
+  const first = !hasPassword(), err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { class: 'btn' }, 'Save password');
+  const form = h('form', { class: 'form', onsubmit: async e => {
+    e.preventDefault(); err.textContent = ''; const stop = working(btn, 'Saving…');
+    const { data, error } = await sb.auth.updateUser({ password: new FormData(form).get('password'), ...!wayIn('email') && { data: { has_password: true } } }).catch(error => ({ error }));
+    if (error) { stop(); err.textContent = plain(error); return; }
+    S.user = data.user; toast(first ? 'Password set' : 'Password changed'); done();
+  } }, h('input', { type: 'email', name: 'username', autocomplete: 'username', value: S.user.email || '', readonly: true, hidden: true }),       // so a password manager knows which account it's for
+    h('label', {}, 'New password', h('input', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: 8, required: true }), h('span', { class: 'soft small' }, 'At least 8 characters')), err, h('div', { class: 'actions' }, btn, cancel && h('button', { type: 'button', class: 'btn quiet', onclick: cancel }, 'Cancel')));
   return form;
 }
-function passwordForm() {
-  const err = h('p', { class: 'error', role: 'alert' });
-  const form = h('form', { class: 'form', onsubmit: async e => { e.preventDefault(); const { error } = await sb.auth.updateUser({ password: new FormData(form).get('password') }).catch(error => ({ error })); if (error) { err.textContent = plain(error); return; } mode = 'signin'; toast('Password changed'); accountPage(); } },
-    h('label', {}, 'New password', h('input', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: 8, required: true })), err, h('div', { class: 'actions' }, h('button', { class: 'btn' }, 'Save password'), h('button', { type: 'button', class: 'btn quiet', onclick: () => { mode = 'signin'; accountPage(); } }, 'Cancel')));
-  main.replaceChildren(h('h1', {}, 'Choose a new password'), form);
-}
+const passwordBox = () => dialog(hasPassword() ? 'Change password' : 'Set a password', !hasPassword() && h('p', {}, `Then you can also sign in with ${S.user.email} and this password.`), passwordForm(() => { sheet.close(); repaintWays(); }, () => sheet.close()));
 
 /* ---------- shared binder ---------- */
 let shared = null;
@@ -978,6 +1100,7 @@ function render() {
   if (!['search', 'sets'].includes(r.name)) ui.slot = null;
   if (!one || r.name !== 'binder') ui.marking = null;
   if (r.name !== 'new') ui.waiting = null;
+  if (S.user && S.profile && !myName() && mode !== 'newpass' && r.name !== 'b') return namePage();
   if (r.name === 'search') return searchPage();
   if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
@@ -1011,7 +1134,7 @@ addEventListener('keydown', e => { if (sheet.open || /INPUT|SELECT|TEXTAREA/.tes
 const relayout = () => { if (pages && pages.busy()) setTimeout(relayout, 100); else if (pages) render(); };
 wide.addEventListener('change', relayout);
 
-const busy = () => sheet.open || pages && pages.busy() || many.on || !!$('.make');       // don't redraw over a form someone is filling in, or cards they're selecting
+const busy = () => sheet.open || pages && pages.busy() || many.on || !!$('.make,.form,.naming');       // don't redraw over a form someone is filling in, or cards they're selecting
 S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
@@ -1030,27 +1153,44 @@ function listsFor(cards) {
   let late = false; const here = Promise.all(need.map(lang => CARDS.load(lang).catch(() => {}))).then(() => { if (late && !busy()) render(); });
   return Promise.race([here, wait(900).then(() => { late = true; })]);
 }
-async function start(user) {
+// Someone Google sent back, or who tapped a link in an email: where they start, and what they're told. Gives back what to say once it's open.
+async function landed(user) {
+  const { via, why, reset, code, error } = S.back, way = WAYS.find(w => w.id === via), go = hash => history.replaceState(null, '', home() + hash); if (!code && !error) return;
+  if (!error && user && !(await sb.auth.initialize()).error) {
+    if (reset) mode = 'newpass';
+    go(reset || why === 'connect' ? '#/account' : ''); return way && why === 'connect' && `${way.name} is connected`;
+  }
+  const canceled = error === 'access_denied', name = way && way.name;
+  go(user && !way && !reset ? '' : '#/account'); if (user && !way) return;
+  if (user) said = { text: canceled ? `You canceled, so ${name} isn’t connected.` : error === 'identity_already_exists' ? `That ${name} account is already connected to a ${CONFIG.siteName} account.` : `${name} couldn’t be connected. Try again.` };
+  else if (way) { mode = why === 'signup' ? why : 'signin'; said = { text: canceled ? 'You canceled, so you’re not signed in. Try again, or use your email.' : `Signing in with ${name} didn’t work. Try again, or use your email.` }; }
+  else if (reset) { mode = 'forgot'; said = { text: error ? 'That link has expired or was used already. Get a new one here.' : 'That link only works in the browser where you asked for it. Get a new one here.' }; }
+  else { mode = 'signin'; said = error ? { text: 'That link has expired or was used already. Try signing in. If that doesn’t work, create your account again to get a new link.' } : { text: 'Your email address is confirmed. Sign in to continue.', good: true }; }
+}
+async function start(user, came) {
   S.user = user; found = null; shared = null; ui.moving = ui.marking = null;
+  const slow = setTimeout(() => { if (user && !ui.ready) main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening your binders…')); }, 700);
   try { await S.load(); }
-  catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user) }, 'Try again')); return; }
+  catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user, came) }, 'Try again')); return; } finally { clearTimeout(slow); }
   await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
-  ui.ready = true; render(); refreshPrices();
+  ui.ready = true; if (came && route().name === 'account') location.hash = '#/'; else render();         // came: they just signed in on the account page
+  refreshPrices();
   // Searching and looking through sets need the card list, so get it while nothing else is going on.
-  (window.requestIdleCallback || setTimeout)(() => CARDS.load(ui.lang).catch(() => {}));
+  (window.requestIdleCallback || setTimeout)(() => { CARDS.load(ui.lang).catch(() => {}); if (sb && !user && on == null) askWays().catch(() => {}); });
 }
 if (!sb) start(null);
 else {
-  if (new URLSearchParams(location.search).get('reset')) mode = 'newpass';
+  if (S.back.code) main.replaceChildren(h('p', { class: 'soft', role: 'status' }, S.back.why === 'connect' ? 'Connecting…' : S.back.reset ? 'One moment…' : 'Signing you in…'));
   let current;
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') mode = 'newpass';
     const user = session ? session.user : null, id = user ? user.id : null;
     const first = current === undefined, same = current === id; current = id;
     // Supabase asks that no other calls run inside this callback, so step out of it.
-    setTimeout(() => {
+    setTimeout(async () => {
+      const news = first && await landed(user);
       if (mode === 'newpass' && user) { history.replaceState(null, '', location.pathname + '#/account'); }
-      if (first || !same) { if (!first && mode !== 'newpass') { mode = 'signin'; if (!id) location.hash = '#/'; } start(user); }
+      if (first || !same) { if (!first && mode !== 'newpass') { mode = 'signin'; if (!id) location.hash = '#/'; } await start(user, !first && mode !== 'newpass'); if (news) toast(news); }
       else if (event === 'PASSWORD_RECOVERY') render();
       else S.user = user;
     });

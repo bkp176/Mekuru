@@ -20,6 +20,34 @@ If you downloaded a zip on Windows, right-click it and choose **Extract All** fi
 4. While testing, turn off **Confirm email** in the Email sign-in settings. Supabase's built-in email only
    sends to your own team, so anyone else would never get their confirmation.
 
+### Continue with Google
+
+The button shows up by itself once Google is switched on in Supabase, and goes away when it's off. Nothing in the code has
+to change.
+
+1. In [Google Cloud](https://console.cloud.google.com), make a project and open **Google Auth Platform**. Fill in
+   **Branding** (name, support email, your web address, and the links to `/privacy.html` and `/terms.html`). Under
+   **Audience**, pick **External** and publish the app.
+2. Under **Clients**, make one of the type **Web application**:
+   - Authorized JavaScript origins: `https://your-address`
+   - Authorized redirect URIs: `https://your-project-id.supabase.co/auth/v1/callback`
+3. In Supabase, under **Authentication > Sign In / Providers > Google**, switch it on and paste in the client ID and the
+   client secret. The secret belongs there and nowhere else: not in `config.js`, not in this project.
+4. In the same place, switch on **Allow manual linking**. Without it, people can't connect or disconnect Google on their
+   account page.
+5. Under **URL Configuration**, the Site URL and redirect URLs from step 4 below have to be right, or people don't come
+   back to the site.
+
+How it works:
+
+- Someone with an email account who uses Google with the same address gets into the same account. Supabase sees to that.
+- Google's name isn't used, because the display name is public on shared binders. New people pick one the first time.
+- Binders made before signing in stay in the browser, and people are asked whether to move them, like with email.
+- Nobody can disconnect their only way in.
+
+To add Discord or Apple: switch it on in Supabase, add a line to `WAYS` in `js/app.js` and its logo to `providers/`, and give
+its button the look that company asks for in `styles.css`.
+
 ## 3. Turn on daily prices
 
 A small program on Supabase (an Edge Function) looks up prices every day and keeps them in the database, so visitors'

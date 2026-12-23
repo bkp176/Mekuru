@@ -7,6 +7,15 @@
     try { return JSON.parse(atob(k.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role === 'service_role'; } catch { return false; }
   }
   const wrongKey = isSecret(cfg.supabaseKey || '');
+  // Google sends people back here, and so do the links in emails. The address then says what it was about (?via and ?for, or
+  // ?reset) and how it went: a code to sign in with, or what went wrong. What went wrong is read and taken out here, before
+  // Supabase looks at the address. app.js decides what to say about it.
+  const back = (() => {
+    const at = new URL(location.href), q = at.searchParams, hash = new URLSearchParams(at.hash.slice(1)), get = k => q.get(k) || hash.get(k);
+    const out = { via: q.get('via'), why: q.get('for'), reset: q.has('reset'), code: q.has('code'), error: get('error_code') || get('error') };
+    if (out.error) { at.search = at.hash = ''; history.replaceState(null, '', at); }
+    return out;
+  })();
   const sb = cfg.supabaseUrl && cfg.supabaseKey && !wrongKey
     ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce' } })
     : null;
@@ -14,7 +23,7 @@
   const uid = () => crypto.randomUUID ? crypto.randomUUID()
     : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
   // prices: "en:base1-4" -> what's known about that card's price, whoever has it (see js/prices.js)
-  const S = { sb, wrongKey, user: null, profile: null, binders: [], cards: [], prices: new Map(), onError: () => {}, onChange: () => {} };
+  const S = { sb, wrongKey, back, user: null, profile: null, binders: [], cards: [], prices: new Map(), onError: () => {}, onChange: () => {} };
 
   const blank = () => ({ binders: [], cards: [] });
   // look = { name, color, page_cols, page_rows }, and goal if it's for a set: { lang, set, goal, groups, sort } (see js/groups.js)
@@ -56,7 +65,7 @@
     // Prices can come a little later. Nobody should have to wait for them, or see nothing when they don't come at all.
     let late = false; const prices = sb.rpc('my_prices').then(({ data }) => { for (const [k, p] of Object.entries(data || {})) S.prices.set(k, p); if (late) PRICES.onChange(); }, () => {});
     const [binders, cards, profile] = await Promise.all([all('binders'), all('cards'),
-      ok(sb.from('profiles').select('display_name,has_paid').eq('id', user.id).maybeSingle())]);
+      ok(sb.from('profiles').select('*').eq('id', user.id).maybeSingle())]);
     await Promise.race([prices, new Promise(done => setTimeout(done, 1500))]); late = true;
     if (!S.user || S.user.id !== user.id) return;
     Object.assign(S, { binders, cards, profile });
@@ -211,6 +220,18 @@
   };
 
   S.setName = async name => { await ok(sb.from('profiles').update({ display_name: name }).eq('id', S.user.id)); S.profile = { ...S.profile, display_name: name }; };
+  // The ways to sign in that are switched on in Supabase, like ['email', 'google']. A button for any other would lead nowhere.
+  let asked = null;
+  S.waysIn = () => asked ||= fetch(cfg.supabaseUrl + '/auth/v1/settings', { headers: { apikey: cfg.supabaseKey }, signal: AbortSignal.timeout?.(10000) })
+    .then(r => r.ok ? r.json() : Promise.reject(new Error('No settings: ' + r.status)))
+    .then(({ external }) => Object.keys(external).filter(k => external[k] === true)).catch(e => { asked = null; throw e; });
+  // Someone's own account, as Supabase has it now. Another device can have changed it.
+  S.checkUser = async () => { const { data, error } = await sb.auth.getUser(); if (!error && S.user && data.user.id === S.user.id) S.user = data.user; };
+  // Takes one way to sign in off the account. Supabase refuses if it's the last one.
+  S.disconnect = async way => {
+    await ok(sb.auth.unlinkIdentity(way)); S.user = { ...S.user, identities: S.user.identities.filter(i => i !== way) };
+    const { data } = await sb.auth.refreshSession(); if (data.user && S.user && data.user.id === S.user.id) S.user = data.user;        // so the browser's own copy knows too
+  };
   S.shared = async id => sb ? ok(sb.rpc('get_shared_binder', { p_share_id: id })) : null;
   S.shareCode = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
   S.deleteAccount = async () => { await ok(sb.rpc('delete_my_account')); await sb.auth.signOut({ scope: 'local' }); };
