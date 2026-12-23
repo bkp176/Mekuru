@@ -241,5 +241,16 @@
     setTimeout(() => { if (!frame && art.isConnected) { lean(.42, -.12, .9); setTimeout(() => { if (!from && goal.x === .42) rest(); }, 420); } }, 260);
   }
 
-  window.MOTION = { pager, carry, open, shut, closed, clear, tilt, calm };
+  /* ---------- a card that comes closer ---------- */
+  // Flies big, in the middle of the screen, from where the card is in its window, or back there. Done when it has landed.
+  function zoom(box, big, from, back) {
+    if (calm.matches) return Promise.resolve();
+    const r = from.getBoundingClientRect(), pad = getComputedStyle(from), left = parseFloat(pad.paddingLeft), width = r.width - left - parseFloat(pad.paddingRight), to = big.getBoundingClientRect();
+    const start = { left: r.left + left, top: r.top + parseFloat(pad.paddingTop), width, height: width * to.height / to.width };
+    const how = { duration: back ? 240 : 340, easing: back ? 'cubic-bezier(.4,0,.3,1)' : 'cubic-bezier(.2,.8,.25,1)', direction: back ? 'reverse' : 'normal', fill: back ? 'both' : 'none' };
+    box.animate([{ backgroundColor: 'transparent' }, {}], how);
+    return big.animate([{ transform: between(start, to) }, { transform: 'none' }], how).finished.catch(() => {});
+  }
+
+  window.MOTION = { pager, carry, open, shut, closed, clear, tilt, zoom, calm };
 })();

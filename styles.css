@@ -613,6 +613,14 @@ dialog::backdrop{background:rgb(9 6 4/.78)}
   -webkit-mask:linear-gradient(112deg,transparent 30%,#000 46%,#000 54%,transparent 70%) calc(50% - var(--x)*62% - var(--y)*22%) 0/280% 100%;mask:linear-gradient(112deg,transparent 30%,#000 46%,#000 54%,transparent 70%) calc(50% - var(--x)*62% - var(--y)*22%) 0/280% 100%}
 .shiny .foil{display:block}
 .art:has(.noimg) .foil{display:none}
+.art[role=button]{cursor:zoom-in}
+.art[role=button]:focus-visible{outline-offset:0;border-radius:12px}
+/* the same card, as big as the screen allows */
+#zoom{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;overflow:hidden;background:rgb(9 6 4/.88);box-shadow:none;animation:none;cursor:zoom-out}
+#zoom[open]{display:grid;place-items:center}
+#zoom::backdrop{background:none}
+#zoom .art{width:min(92vw,(100dvh - 40px)*.716,600px);margin:0;padding:0;transform-origin:0 0}
+#zoom .x{position:absolute;top:calc(12px + env(safe-area-inset-top));right:calc(12px + env(safe-area-inset-right));margin:0;border-radius:50%;background:rgb(9 6 4/.7);color:#f6ecdc}
 .pick{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:28px 1fr auto;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);width:100%;overflow-wrap:anywhere}
 .pick:focus-visible{outline:3px solid var(--brass)}
 

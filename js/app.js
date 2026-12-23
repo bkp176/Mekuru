@@ -902,9 +902,30 @@ function saveDraft(cards) {
 }
 
 /* ---------- card windows ---------- */
-// The big card. Drag it to tilt it. Holo cards also get a foil shine.
+// The big card. Drag it to tilt it, tap it to see it even bigger. Holo cards also get a foil shine.
 const shine = (el, c) => el.classList.toggle('shiny', versionOf(c).shiny);
-function art(c) { const el = h('div', { class: 'art' }, h('div', { class: 'leans' }, face(c, 'high'), h('span', { class: 'foil' }))); shine(el, c); MOTION.tilt(el); return el; }
+function tilting(c, props) { const el = h('div', { class: 'art', ...props }, h('div', { class: 'leans' }, face(c, 'high'), h('span', { class: 'foil' }))); shine(el, c); MOTION.tilt(el); return el; }
+// Runs fn when el is tapped, but not after dragging it to tilt it
+function onTap(el, fn) {
+  let at = null;
+  el.addEventListener('pointerdown', e => { at = [e.clientX, e.clientY]; });
+  el.addEventListener('click', e => { const far = at && e.detail && Math.hypot(e.clientX - at[0], e.clientY - at[1]) > 10; at = null; if (!far) fn(); });
+}
+function art(c) {
+  const el = tilting(c, { role: 'button', tabindex: 0, 'aria-label': `Zoom in on ${label(c)}` });
+  onTap(el, () => zoom(c, el)); el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) zoom(c, el); } });
+  return el;
+}
+// The card flies from its window to the middle of the screen. A tap anywhere, or Escape, sends it back.
+function zoom(c, from) {
+  if ($('#zoom')) return;
+  const big = tilting(c), box = h('dialog', { id: 'zoom', 'aria-label': label(c) }, big, h('button', { class: 'x', 'aria-label': 'Close' }, icon(I.close))); let leaving = false;
+  big.classList.toggle('shiny', from.classList.contains('shiny'));          // the version that's picked in the window
+  const gone = () => { from.style.opacity = ''; sheet.removeEventListener('close', gone); if (box.open) box.close(); box.remove(); };
+  const back = () => { if (leaving) return; leaving = true; MOTION.zoom(box, big, from, true).then(gone); };
+  onTap(box, back); box.addEventListener('cancel', e => { e.preventDefault(); back(); }); box.addEventListener('close', gone); sheet.addEventListener('close', gone);
+  document.body.append(box); box.showModal(); MOTION.zoom(box, big, from); from.style.opacity = 0;
+}
 // Versions and prices need the card list. It's nearly always here already.
 const listFor = c => byHand(c) || CARDS.ready(c.lang) ? null : Promise.race([CARDS.load(c.lang).catch(() => {}), wait(1500)]);
 function facts(c, version) {
