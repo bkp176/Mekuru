@@ -930,7 +930,7 @@ function accountPage() {
   if (!sb) return main.replaceChildren(h('h1', {}, 'Accounts aren’t connected yet'), h('p', { style: { 'max-width': '56ch', 'margin-top': '10px' } }, 'Everything else works, and your cards are saved in this browser. To let people sign up, follow step 2 in README.md.'));
   if (!S.user) return signInPage();
   if (mode === 'newpass') return main.replaceChildren(h('h1', {}, 'Choose a new password'), passwordForm(() => { mode = 'signin'; accountPage(); }));
-  main.replaceChildren(h('h1', {}, 'Your account'), h('div', { class: 'account' }, profileBox(), waysBox(), securityBox(), deleteBox()));
+  main.replaceChildren(h('h1', {}, 'Your account'), h('div', { class: 'account' }, profileBox(), waysBox(), securityBox(), lookBox(), deleteBox()));
   S.checkUser().then(repaintWays, () => {});
 }
 
@@ -1050,6 +1050,56 @@ function securityBox() {
 }
 // This browser forgets who's signed in first, so it works without a connection too.
 async function signOut(btn) { btn.disabled = true; (btn.querySelector('b') || btn).textContent = 'Signing out…'; await sb.auth.signOut({ scope: 'local' }).catch(() => {}); toast('Signed out'); }
+
+// The background of the whole site. What someone picks is on the page right away, and goes to their account a moment after the
+// last change, so dragging a slider is one save and not fifty. This browser's own copy (LOOK.keep) is only of what's saved.
+const looks = { soon: 0, busy: false, say: () => {} };
+function wear(look) { LOOK.apply(look); looks.say('Saving…'); clearTimeout(looks.soon); looks.soon = setTimeout(saveLook, 500); }
+async function saveLook() {
+  looks.soon = 0; if (looks.busy || !S.user) return;
+  const user = S.user.id, look = LOOK.now; let bad = null; looks.busy = true;
+  try { await S.setLook(look); } catch (e) { bad = e; }
+  looks.busy = false; if (!S.user || S.user.id !== user) return;
+  if (!bad) LOOK.keep(look);
+  if (looks.soon) return; if (LOOK.now !== look) return saveLook();          // they picked another one meanwhile
+  const why = bad && 'Not saved. ' + (['PGRST204', '42501', '23514'].includes(bad.code) ? 'This site’s database isn’t ready for backgrounds yet.' : plain(bad)), again = () => wear(LOOK.now);
+  if (bad && !$('.looks')) toast(why, ['Try again', again]); else looks.say(why || 'Saved', bad && again);
+}
+// What's saved in their account counts, unless they're changing it right now. Someone who isn't signed in gets the default.
+function dress() { if (looks.soon || looks.busy) return; const look = S.user && S.profile ? S.profile.background : null; LOOK.apply(look); LOOK.keep(look); }
+const colorCode = text => { const t = text.trim().replace(/^#/, '').toLowerCase(); return /^[0-9a-f]{6}$/.test(t) ? '#' + t : /^[0-9a-f]{3}$/.test(t) ? '#' + t.replace(/./g, '$&$&') : null; };
+function lookBox() {
+  let { strength } = LOOK.now || LOOK.DEFAULT, frame = 0, gone = 0;
+  const pick = (change, typing) => { wear({ ...LOOK.now || LOOK.DEFAULT, strength, ...change }); cancelAnimationFrame(frame); frame = requestAnimationFrame(() => paint(typing)); };
+  const choice = (kind, value, name) => h('label', {}, h('input', { type: 'radio', name: 'look-' + kind, value, onchange: () => pick({ [kind]: value }) }), h('i', { style: kind === 'color' && { background: value } }), name);
+  const colors = LOOK.COLORS.map(([name, c]) => choice('color', c, name)), patterns = Object.entries(LOOK.PATTERNS).map(([id, [name]]) => choice('pattern', id, name));
+  const err = h('p', { class: 'error', id: 'code-e', role: 'alert' }), wheel = h('input', { type: 'color', 'aria-label': 'Color picker', oninput: () => pick({ color: wheel.value }) });
+  const code = h('input', { id: 'code', type: 'text', maxlength: 7, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-describedby': 'code-e', oninput: () => { wrong(''); const c = colorCode(code.value); if (c && code.value.length > 5) pick({ color: c }, true); },
+    onchange: () => { const c = colorCode(code.value); if (c) { pick({ color: c }); code.value = c; } else wrong('Use a code like #1d2a44.'); } });
+  const wrong = text => { err.textContent = text; code.setAttribute('aria-invalid', !!text); };
+  const slider = h('input', { type: 'range', min: 1, max: LOOK.MOST, 'aria-describedby': 'soft-strong', oninput: () => { strength = +slider.value; pick({}); } });
+  const force = h('div', { class: 'force' }, h('label', {}, 'Strength', slider), h('p', { class: 'soft small', id: 'soft-strong' }, h('span', {}, 'Subtle'), ' ', h('span', {}, 'Strong')));
+  const says = h('div', { class: 'says', role: 'status' });
+  looks.say = (text, again) => {
+    says.className = again ? 'says bad' : 'says'; clearTimeout(gone); if (text === 'Saved') gone = setTimeout(() => says.replaceChildren(), 3000);
+    says.replaceChildren(h('span', {}, text), ...again ? [h('button', { class: 'link', onclick: again }, 'Try again')] : []);
+  };
+  // The pictures of the patterns are on the chosen color, and always strong enough to see.
+  const paint = typing => {
+    const { color, pattern } = LOOK.now || LOOK.DEFAULT, { print } = LOOK.shades(color, true);
+    for (const l of colors) l.firstChild.checked = l.firstChild.value === color;
+    for (const l of patterns) { const id = l.firstChild.value, [, w] = LOOK.PATTERNS[id]; l.firstChild.checked = id === pattern; if (w) l.children[1].style.background = `${LOOK.tile(id, print, 8)} 0 0/${Math.round(w * .46)}px var(--bg)`; }
+    wheel.value = color; if (!typing) { code.value = color; wrong(''); }
+    slider.value = strength; force.hidden = pattern === 'none';
+  };
+  paint();
+  return section('looks', 'Appearance', h('div', { class: 'rail' }, says), h('p', { class: 'soft' }, 'The background of the whole site, on every device you sign in on. Only you see it.'),
+    h('div', {}, h('fieldset', { class: 'swatches' }, h('legend', {}, 'Color'), colors), h('div', { class: 'own' }, h('label', { for: 'code' }, 'Your own color'), wheel, code, err)),
+    h('div', {}, h('fieldset', { class: 'swatches prints' }, h('legend', {}, 'Pattern'), patterns), force),
+    h('button', { class: 'btn quiet', onclick: () => { strength = LOOK.DEFAULT.strength; wrong(''); wear(null); paint(); } }, 'Reset to default'));
+}
+addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
+
 const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
   try { await S.deleteAccount(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
@@ -1138,10 +1188,10 @@ const busy = () => sheet.open || pages && pages.busy() || many.on || !!$('.make,
 S.onChange = () => { if (ui.ready && !busy()) render(); };
 let hiddenAt = 0;       // coming back after a while: pick up changes made on another device
 document.addEventListener('visibilitychange', async () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); if (looks.soon) { clearTimeout(looks.soon); saveLook(); } return; }          // don't wait with saving: they may be closing the page
   if (Date.now() - hiddenAt > HOUR) refreshPrices();
   if (!S.user || busy() || Date.now() - hiddenAt < 30000 || !['home', 'binder', 'sets'].includes(route().name)) return;
-  try { await S.load(); if (!busy()) render(); } catch {}
+  try { await S.load(); dress(); if (!busy()) render(); } catch {}
 });
 
 /* ---------- start ---------- */
@@ -1168,11 +1218,11 @@ async function landed(user) {
   else { mode = 'signin'; said = error ? { text: 'That link has expired or was used already. Try signing in. If that doesn’t work, create your account again to get a new link.' } : { text: 'Your email address is confirmed. Sign in to continue.', good: true }; }
 }
 async function start(user, came) {
-  S.user = user; found = null; shared = null; ui.moving = ui.marking = null;
+  S.user = user; found = null; shared = null; ui.moving = ui.marking = null; clearTimeout(looks.soon); looks.soon = 0; looks.busy = false;
   const slow = setTimeout(() => { if (user && !ui.ready) main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening your binders…')); }, 700);
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user, came) }, 'Try again')); return; } finally { clearTimeout(slow); }
-  await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
+  dress(); await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
   ui.ready = true; if (came && route().name === 'account') location.hash = '#/'; else render();         // came: they just signed in on the account page
   refreshPrices();
   // Searching and looking through sets need the card list, so get it while nothing else is going on.

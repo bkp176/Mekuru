@@ -10,6 +10,7 @@
   const COLUMNS = {
     binders: ['id', 'user_id', 'name', 'color', 'share_id', 'share_values', 'page_cols', 'page_rows', 'goal', 'created_at'],
     cards: ['id', 'user_id', 'binder_id', 'card_id', 'lang', 'name', 'number', 'set_id', 'set_name', 'set_total', 'image', 'position', 'finish', 'grader', 'grade', 'cert', 'custom_usd', 'prices', 'missing', 'quantity', 'created_at'],
+    profiles: ['id', 'display_name', 'has_paid', 'background', 'created_at'],
   };
   const EMPTY = { cards: { missing: false, quantity: 1, prices: null }, binders: { goal: null } }, copy = x => JSON.parse(JSON.stringify(x));
   // Says no to the same things as the real one: columns it doesn't have, and rows with different columns in one request.

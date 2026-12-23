@@ -220,6 +220,8 @@
   };
 
   S.setName = async name => { await ok(sb.from('profiles').update({ display_name: name }).eq('id', S.user.id)); S.profile = { ...S.profile, display_name: name }; };
+  // Their background (js/look.js), or null for the default
+  S.setLook = async background => { const { id } = S.user; await ok(sb.from('profiles').update({ background }).eq('id', id)); if (S.user && S.user.id === id) S.profile = { ...S.profile, background }; };
   // The ways to sign in that are switched on in Supabase, like ['email', 'google']. A button for any other would lead nowhere.
   let asked = null;
   S.waysIn = () => asked ||= fetch(cfg.supabaseUrl + '/auth/v1/settings', { headers: { apikey: cfg.supabaseKey }, signal: AbortSignal.timeout?.(10000) })

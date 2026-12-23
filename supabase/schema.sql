@@ -4,6 +4,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,
   display_name text check (char_length(display_name) <= 40),
   has_paid boolean not null default false,       -- for the one-time fee later; users can't change it
+  background jsonb,                              -- the site's background they picked. null = the default. What's allowed is below
   created_at timestamptz not null default now()
 );
 create table if not exists public.binders (
@@ -65,6 +66,14 @@ alter table public.binders add column if not exists page_rows smallint not null 
 alter table public.binders add column if not exists goal jsonb check (jsonb_typeof(goal) = 'object' and pg_column_size(goal) < 2000);
 alter table public.cards add column if not exists missing boolean not null default false;
 alter table public.cards add column if not exists quantity smallint not null default 1 check (quantity between 1 and 999);
+alter table public.profiles add column if not exists background jsonb;
+-- A background is a color, one of the patterns in js/look.js, and how strong that is (1 to 10), and nothing else.
+alter table public.profiles drop constraint if exists profiles_background_check;
+alter table public.profiles add constraint profiles_background_check check (background is null or (
+  jsonb_typeof(background) = 'object' and background ?& array['color', 'pattern', 'strength'] and background - array['color', 'pattern', 'strength'] = '{}'
+  and jsonb_typeof(background -> 'color') = 'string' and background ->> 'color' ~ '^#[0-9a-f]{6}$'
+  and jsonb_typeof(background -> 'pattern') = 'string' and background ->> 'pattern' in ('none', 'grass', 'vines', 'flames', 'ripples', 'bolts', 'stars', 'crystals', 'foil')
+  and jsonb_typeof(background -> 'strength') = 'number' and background ->> 'strength' ~ '^([1-9]|10)$'));
 
 create index if not exists cards_user on public.cards (user_id);
 create index if not exists cards_binder on public.cards (binder_id);
@@ -79,7 +88,7 @@ alter table public.price_days enable row level security;
 
 revoke all on public.profiles, public.binders, public.cards, public.prices, public.price_days from anon, authenticated;
 grant select on public.profiles to authenticated;
-grant update (display_name) on public.profiles to authenticated;
+grant update (display_name, background) on public.profiles to authenticated;
 grant select, insert, update, delete on public.binders, public.cards to authenticated;
 
 drop policy if exists "read own profile" on public.profiles;

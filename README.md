@@ -219,11 +219,14 @@ the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't o
 
 The page each binder was last on, and recent searches, stay in that browser. They aren't part of the account.
 
+The background is part of the account. The browser keeps a copy, so the right one is there from the first moment.
+
 ## Tests
 
-- Open `tests/index.html` in a browser. It checks the card lists, binders that fill themselves, adding many cards at once, and
-  price totals. It uses made-up binders and a stand-in for the database, so it can't touch anyone's real ones.
+- Open `tests/index.html` in a browser. It checks the card lists, binders that fill themselves, adding many cards at once,
+  price totals and backgrounds. It uses made-up binders and a stand-in for the database, so it can't touch anyone's real ones.
 - `python tests/test_import.py` checks the scripts that make the card lists, and the lists themselves.
+- `python tests/test_site.py` checks that files that belong together match, like the patterns on the site and in the database.
 
 ## Covers
 
@@ -232,6 +235,23 @@ The pictures in `textures/` are see-through light and shadow, so the color shows
 
 To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles.css` next to `.silk`, and add a line to
 `COVERS` at the top of `js/app.js`. Don't change a color people already use, or their binders lose the material.
+
+## Backgrounds
+
+Signed-in people can change the background of the whole site under **Account > Appearance**: any color, and one of eight
+patterns over it. Someone who isn't signed in sees the default. On a shared binder, visitors see their own background, not
+the owner's.
+
+- All of it is in `js/look.js`. It runs before the page is drawn, so nobody sees the default flash by first.
+- The page gets exactly the color someone picked. The other shades (boxes, lines, text, buttons) are worked out from it, so
+  that text always has a contrast of at least 4.5 and edges at least 3 (WCAG AA). Light colors get dark text.
+- The default isn't worked out. It's at the top of `styles.css`.
+- Binders, the shelf and cards keep their own colors, and patterns are behind everything.
+
+To add a ready-made color, add it to `COLORS` in `js/look.js`. To add a pattern, add a drawing to `PATTERNS` there *and* its name
+to `profiles_background_check` in `supabase/schema.sql`, then run that file again. The database refuses names it doesn't know.
+Don't rename or remove a pattern people already use. Changing a ready-made color is fine: people who picked the old one keep
+it.
 
 ## Where things are
 
@@ -253,6 +273,7 @@ To add one: put a repeating 256-pixel picture in `textures/`, name it in `styles
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |
 | `js/motion.js` | Turning pages, opening a binder, tilting a card |
+| `js/look.js` | Backgrounds: the colors, the patterns, and the shades that go with them |
 | `js/names.js` | English and Japanese Pokémon names, used by search |
 | `styles.css` | How it looks |
 | `textures/` | Cover materials and the paper strip |

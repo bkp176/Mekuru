@@ -1,6 +1,6 @@
 // Tests for the parts of the site that decide things: what's in a set, how a binder fills itself, adding many cards at once,
-// and adding up prices. Open tests/index.html to run them. They run on the real card lists, with stand-ins for the
-// database, the internet and the browser's storage (tests/stand-ins.js).
+// adding up prices, and the shades that go with a background. Open tests/index.html to run them. They run on the real card
+// lists, with stand-ins for the database, the internet and the browser's storage (tests/stand-ins.js).
 (async () => {
   const { db, storage, reset } = STAND_INS, S = STORE, list = document.getElementById('list'), result = document.getElementById('result');
   if (localStorage !== storage) { result.textContent = 'This browser won’t give the tests a storage of their own, so they didn’t run. They must never touch real binders.'; window.RESULT = { passed: 0, failed: ['storage'] }; return; }
@@ -172,6 +172,39 @@
     const { page_cols, page_rows, ...old } = BINDER, cards = [c151('001'), c151('002', { position: 9 })]; await start({ guest: true, binders: [old], cards }); await S.put('b1', [brief('sv03.5-003')]).saved;
     const kept = JSON.parse(storage.getItem('mekuru.guest')); same(kept.cards.slice(0, 2), cards, 'The old cards'); same(kept.binders, [old], 'The binder'); same(kept.cards.map(c => c.position), [0, 9, 1], 'The pockets');
     S.user = { id: 'me' }; await S.importGuest(); same([db.binders.length, db.cards.length, storage.getItem('mekuru.guest')], [1, 3, null], 'What’s in the account'); same(inside().map(c => [c.position, c.card_id]), [[0, 'sv03.5-001'], [1, 'sv03.5-003'], [9, 'sv03.5-002']], 'Its cards');
+  });
+
+  /* ---------- backgrounds ---------- */
+  about('Backgrounds');
+  test('Every word, line and button can be read on any color, with a pattern or without', () => {
+    const steps = ['00', '33', '66', '99', 'cc', 'ff'], colors = [...steps.flatMap(r => steps.flatMap(g => steps.map(b => '#' + r + g + b))), ...LOOK.COLORS.slice(1).map(([, color]) => color), '#777777', '#ffe600', '#39ff14', '#ff10f0'];
+    for (const color of colors) for (const pattern of [false, true]) {
+      const { vars, print } = LOOK.shades(color, pattern), page = ['--bg', '--raise', '--high', '--glow', '--tabs'].map(k => vars[k]).concat(print), { contrast } = LOOK;
+      const least = (what, want, on = page) => { const worst = Math.min(...on.map(c => contrast(vars[what], c))); yes(worst >= want, `${what} on ${color} is only ${worst.toFixed(2)}`); };
+      same(vars['--bg'], color, 'The page'); for (const words of ['--text', '--soft', '--brass', '--bad', '--up']) least(words, 4.5);
+      least('--edge', 3); least('--hint', 4.5, [vars['--raise']]); least('--on-brass', 4.5, [vars['--brass']]); if (vars['--btn']) { least('--on-btn', 4.5, [vars['--btn']]); least('--on-btn', 4.5, [vars['--btn-hover']]); least('--btn', 3); }
+    }
+  });
+  test('The default changes nothing, and going back to it leaves nothing behind', () => {
+    const { style } = document.documentElement; same(LOOK.shades(LOOK.DEFAULT.color, false).vars, {}, 'Its shades'); LOOK.apply({ color: '#ffffff', pattern: 'foil', strength: 10 });
+    const during = [LOOK.now?.pattern, style.getPropertyValue('--bg'), style.getPropertyValue('color-scheme')]; LOOK.apply(null); same(during, ['foil', '#ffffff', 'light'], 'White with card foil'); same([LOOK.now, style.length], [null, 0], 'And then the default');
+  });
+  test('Only a background this site can draw counts', () => {
+    const good = { color: '#1a2747', pattern: 'stars', strength: 4 }; same(LOOK.valid({ ...good, more: 1 }), good, 'A good one, without what else is in it');
+    const wrong = [{ color: 'red' }, { color: '#FFFFFF' }, { color: '#fff' }, { color: '#1a2747;' }, { pattern: 'dots' }, { pattern: 'toString' }, { pattern: null }, { strength: 0 }, { strength: 11 }, { strength: 2.5 }, { strength: '4' }].map(l => ({ ...good, ...l }));
+    for (const bad of [null, 'stars', [], {}, ...wrong]) same(LOOK.valid(bad), null, text(bad));
+  });
+  test('Patterns are plain drawings, and a stronger one has more color', () => {
+    for (const name of Object.keys(LOOK.PATTERNS).filter(n => n !== 'none')) {
+      const draw = strength => new DOMParser().parseFromString(decodeURIComponent(LOOK.tile(name, '#523e2d', strength).slice('url("data:image/svg+xml,'.length, -2)), 'image/svg+xml'), svg = draw(1), strong = d => +d.querySelector('g').getAttribute('opacity');
+      yes(svg.documentElement.localName === 'svg' && !svg.querySelector('parsererror'), `${name} isn’t a drawing`); same([...svg.querySelectorAll('script,style,image,text,a,foreignObject,animate,animateTransform,set')].map(e => e.localName), [], `What doesn’t belong in ${name}`);
+      yes(strong(svg) < strong(draw(5)) && strong(draw(5)) < strong(draw(10)) && strong(draw(10)) === 1, `${name} doesn’t get stronger`);
+    }
+  });
+  test('It’s kept in one’s own account and in the browser, and nothing is kept for the default', async () => {
+    const look = { color: '#1a2747', pattern: 'stars', strength: 4 }, people = () => copy(db.profiles).map(p => [p.id, p.display_name, p.background]); await start({ profiles: [{ id: 'me', display_name: 'Ann', background: null }, { id: 'you', display_name: 'Bo', background: null }] });
+    await S.setLook(look); same(people(), [['me', 'Ann', look], ['you', 'Bo', null]], 'The accounts'); same(S.profile.background, look, 'What the site knows'); await S.setLook(null); same(people(), [['me', 'Ann', null], ['you', 'Bo', null]], 'Back to the default');
+    LOOK.keep(look); same(JSON.parse(storage.getItem('mekuru.look')), look, 'The browser’s copy'); LOOK.keep({ ...LOOK.DEFAULT }); same(storage.getItem('mekuru.look'), null, 'For the default');
   });
 
   /* ---------- running them ---------- */
