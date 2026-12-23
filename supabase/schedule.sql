@@ -2,7 +2,7 @@
 -- Safe to run again. On another project, put in its own address and publishable key first: the same two as in config.js.
 
 create extension if not exists pg_cron with schema pg_catalog;
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 -- Every 10 minutes: if any card is due, look up 250 of them. That's up to 36,000 cards a day.
 select cron.schedule('mekuru-prices', '*/10 * * * *', $$
