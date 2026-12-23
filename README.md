@@ -263,6 +263,8 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 
 - **To fill in:** whatever looks like `<mark>[CONTACT EMAIL]</mark>`. Take the `<mark>` away with it. An email address should be
   a link: `<a href="mailto:you@example.com">you@example.com</a>`.
+- **When the owner moves:** the country, or the state in the US, is in `terms.html` (whose law applies), `privacy.html` and
+  `contact.html`.
 - **When the site stores, shows, keeps or contacts something new,** say so in `privacy.html`. `tests/test_site.py` has lists of
   all that, and fails when the code no longer matches them. It can't see what you set up elsewhere. If you connect your own email
   sender, for example, it belongs under "Who else is contacted".
