@@ -58,7 +58,7 @@
     const [binders, cards, profile] = await Promise.all([all('binders'), all('cards'),
       ok(sb.from('profiles').select('display_name,has_paid').eq('id', user.id).maybeSingle())]);
     await Promise.race([prices, new Promise(done => setTimeout(done, 1500))]); late = true;
-    if (S.user !== user) return;
+    if (!S.user || S.user.id !== user.id) return;
     Object.assign(S, { binders, cards, profile });
     // Two devices adding at once can pick the same pocket. Move the second card, never hide it.
     for (const b of S.binders) {

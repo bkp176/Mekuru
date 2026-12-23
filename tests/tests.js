@@ -165,6 +165,9 @@
     const { page_cols, page_rows, ...old } = BINDER; await start({ binders: [old], cards: [c151('001', { prices: { at: iso(30), usd: { normal: 4 }, eur: 3 } }), c151('002', { position: 9 })] }); const before = copy([db.binders, db.cards]); await S.load(); await PRICES.want(S.cards);
     same([db.binders, db.cards], before, 'What’s saved'); same(S.size(S.binders[0]), { cols: 3, rows: 3 }, 'Its size'); same(PRICES.worth(S.cards[0]).usd, 4, 'A price that was saved with the card'); yes(!db.log.some(([what]) => ['insert', 'upsert', 'update', 'delete'].includes(what)), 'Something was saved');
   });
+  test('Supabase says twice who’s signed in, as it does after an hour away: the binders still open', async () => {
+    await start({ binders: [BINDER], cards: [card('sv03.5-001', 0)] }); S.binders = S.cards = []; const loading = S.load(); S.user = { id: 'me' }; await loading; same([S.binders.length, S.cards.length], [1, 1], 'Binders and cards');
+  });
   test('Not signed in: adding cards keeps the old ones as they are, and signing up brings all of it along', async () => {
     const { page_cols, page_rows, ...old } = BINDER, cards = [c151('001'), c151('002', { position: 9 })]; await start({ guest: true, binders: [old], cards }); await S.put('b1', [brief('sv03.5-003')]).saved;
     const kept = JSON.parse(storage.getItem('mekuru.guest')); same(kept.cards.slice(0, 2), cards, 'The old cards'); same(kept.binders, [old], 'The binder'); same(kept.cards.map(c => c.position), [0, 9, 1], 'The pockets');

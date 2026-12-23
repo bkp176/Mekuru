@@ -1034,7 +1034,7 @@ async function start(user) {
   S.user = user; found = null; shared = null; ui.moving = ui.marking = null;
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user) }, 'Try again')); return; }
-  await listsFor(S.cards); if (S.user !== user) return;
+  await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
   ui.ready = true; render(); refreshPrices();
   // Searching and looking through sets need the card list, so get it while nothing else is going on.
   (window.requestIdleCallback || setTimeout)(() => CARDS.load(ui.lang).catch(() => {}));
