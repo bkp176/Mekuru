@@ -246,6 +246,12 @@
   };
   S.shared = async id => sb ? ok(sb.rpc('get_shared_binder', { p_share_id: id })) : null;
   S.shareCode = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => 'abcdefghjkmnpqrstuvwxyz23456789'[n % 31]).join('');
+  // Links to one page: { id: the code in it, name, color, page_cols, page_rows, cards: an ID or null for every pocket }. A link never
+  // changes. id: to put one back that was just deleted.
+  S.linkPage = async ({ name, color, page_cols, page_rows, cards, id = S.shareCode() }) => { await ok(sb.from('shared_pages').insert({ id, name, color, page_cols, page_rows, cards })); return id; };
+  S.pageLinks = () => ok(sb.from('shared_pages').select('id,name,color,page_cols,page_rows,cards,created_at').order('created_at', { ascending: false }));
+  S.unlinkPage = id => ok(sb.from('shared_pages').delete().eq('id', id));
+  S.linkedPage = async id => sb ? ok(sb.rpc('get_shared_page', { p_id: id })) : null;
   S.deleteAccount = async () => { await ok(sb.rpc('delete_my_account')); await sb.auth.signOut({ scope: 'local' }); };
   S.newId = uid;
   window.STORE = S;

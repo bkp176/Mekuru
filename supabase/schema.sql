@@ -206,6 +206,35 @@ $$;
 revoke execute on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
+-- Links to one page. A page the way it was when someone made a link to it. Whoever has the link can look at it and make their own
+-- version of it. cards: the ID of the card in every pocket, or null if it's empty. Nothing that was said in the chat about it.
+create table if not exists public.shared_pages (
+  id text primary key check (id ~ '^[a-z0-9]{16}$'),          -- the code in the link
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  name text not null check (char_length(name) between 1 and 60),
+  color text not null check (color ~ '^#[0-9a-f]{6}$'),
+  page_cols smallint not null check (page_cols between 2 and 4),
+  page_rows smallint not null check (page_rows between 2 and 4),
+  cards jsonb not null check (case when cards::text ~ '^\[(null|"[A-Za-z0-9_.%!?-]{1,60}")(, (null|"[A-Za-z0-9_.%!?-]{1,60}"))*\]$'
+    then jsonb_array_length(cards) = page_cols * page_rows and cards::text ~ '"' else false end),
+  created_at timestamptz not null default now()
+);
+create index if not exists shared_pages_user on public.shared_pages (user_id);
+alter table public.shared_pages enable row level security;
+revoke all on public.shared_pages from anon, authenticated;
+grant select, insert, delete on public.shared_pages to authenticated;          -- a link always shows the same page, so no update
+drop policy if exists "own shared pages" on public.shared_pages;
+create policy "own shared pages" on public.shared_pages for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+-- The only way a stranger can see one: they need the code in the link.
+create or replace function public.get_shared_page(p_id text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('name', s.name, 'color', s.color, 'page_cols', s.page_cols, 'page_rows', s.page_rows, 'cards', s.cards, 'owner', p.display_name)
+  from public.shared_pages s left join public.profiles p on p.id = s.user_id where s.id = p_id
+$$;
+revoke execute on function public.get_shared_page(text) from public;
+grant execute on function public.get_shared_page(text) to anon, authenticated;
+
 -- The AI binder builder. Nobody reaches these two tables directly. Only the server does, through the functions below.
 -- What it knows about every English card. shows and colors are what's in the picture: an AI looks at each picture once
 -- (supabase/functions/card-facts). The rest is from supabase/facts/cards.json.
