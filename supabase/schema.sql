@@ -239,10 +239,15 @@ create table if not exists public.ai_runs (
   ok boolean,                                                -- null = still running, or it never came back
   at timestamptz not null default now()
 );
+-- Someone without an account: their internet address, scrambled (see guest() in supabase/functions/_shared/picks.js). It's taken
+-- out again within 3 days, by supabase/schedule.sql. '' = it was a guest, but not which one anymore.
+alter table public.ai_runs add column if not exists guest text;
+alter table public.ai_runs add column if not exists fresh boolean not null default false;      -- a guest's new page, not a change
 alter table public.ai_runs drop constraint if exists ai_runs_kind_check;
 alter table public.ai_runs add constraint ai_runs_kind_check check (kind in ('read', 'fill', 'hear', 'page', 'pictures'));
 create index if not exists ai_runs_at on public.ai_runs (at);
 create index if not exists ai_runs_user on public.ai_runs (user_id, at);
+create index if not exists ai_runs_guest on public.ai_runs (guest, at) where guest is not null;
 alter table public.card_facts enable row level security;
 alter table public.ai_runs enable row level security;
 revoke all on public.card_facts, public.ai_runs from anon, authenticated;
@@ -265,6 +270,26 @@ begin
   if spent + p_most > (p_limits ->> 'month')::numeric then return '{"no": "month"}'; end if;
   insert into public.ai_runs (user_id, kind, usd) values (p_user, p_kind, p_most) returning id into run;
   return jsonb_build_object('run', run, 'left', (p_limits ->> 'day')::int - made, 'later', (p_limits ->> 'person')::int - ever);
+end $$;
+-- The same for a guest in the page chat. p_fresh: is it for a new page, or to change one? p_limits: { pages, changes: how many
+-- of each a day, calls: questions a day, today, guests: dollars a day and in a calendar month for all guests together, month:
+-- dollars a month for everyone, like above }. A new page only counts once there is one, a change as soon as it's understood.
+create or replace function public.ai_start_guest(p_guest text, p_kind text, p_fresh boolean, p_most numeric, p_limits jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = '' as $$
+declare pages int; heard int; changed int; asked int; spent numeric; ours numeric; today numeric; run uuid; begins timestamptz := date_trunc('month', now());
+begin
+  if coalesce(p_guest, '') = '' or p_kind not in ('hear', 'page') then raise exception 'Not a guest in the page chat'; end if;
+  perform pg_advisory_xact_lock(hashtext('ai_start'));
+  select count(*) filter (where good and kind = 'page' and fresh), count(*) filter (where good and kind = 'hear' and not fresh), count(*) filter (where good and kind = 'page' and not fresh), count(*) into pages, heard, changed, asked
+    from (select kind, fresh, ok or ok is null and at > now() - interval '5 minutes' as good from public.ai_runs where guest = p_guest and at > now() - interval '1 day') mine;
+  select coalesce(sum(usd), 0), coalesce(sum(usd) filter (where guest is not null), 0) into spent, ours from public.ai_runs where kind <> 'pictures' and at >= begins;
+  select coalesce(sum(usd), 0) into today from public.ai_runs where guest is not null and at > now() - interval '1 day';
+  if spent + p_most > (p_limits ->> 'month')::numeric then return '{"no": "month"}'; end if;
+  if p_fresh and pages >= (p_limits ->> 'pages')::int or not p_fresh and (case p_kind when 'hear' then heard else changed end) >= (p_limits ->> 'changes')::int
+    or asked >= (p_limits ->> 'calls')::int then return '{"no": "day"}'; end if;
+  if today + p_most > (p_limits ->> 'today')::numeric or ours + p_most > (p_limits ->> 'guests')::numeric then return '{"no": "guests"}'; end if;
+  insert into public.ai_runs (guest, fresh, kind, usd) values (p_guest, p_fresh, p_kind, p_most) returning id into run;
+  return jsonb_build_object('run', run, 'pages', (p_limits ->> 'pages')::int - pages, 'changes', (p_limits ->> 'changes')::int - greatest(heard, changed));
 end $$;
 create or replace function public.ai_done(p_run uuid, p_usd numeric, p_ok boolean) returns void
 language sql volatile security definer set search_path = '' as $$
@@ -358,7 +383,7 @@ language sql volatile security definer set search_path = '' as $$
   update public.card_facts f set batch = null, tries = f.tries - (p_usd is null)::int, shows = coalesce(r.shows, f.shows), colors = coalesce(r.colors, f.colors)
   from public.card_facts o left join rows r on r.id = o.card_id where o.batch = p_batch and f.card_id = o.card_id
 $$;
-revoke execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
+revoke execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_start_guest(text, text, boolean, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
   public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int, text[]), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) from public, anon, authenticated;
-grant execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
+grant execute on function public.ai_start(uuid, text, numeric, jsonb), public.ai_start_guest(text, text, boolean, numeric, jsonb), public.ai_done(uuid, numeric, boolean), public.ai_find(uuid, jsonb, boolean, text[], text[], int),
   public.facts_put(jsonb), public.facts_state(), public.facts_take(text, int, text[]), public.facts_sent(text, text), public.facts_save(text, jsonb, numeric) to service_role;

@@ -1,22 +1,28 @@
 // Designs one binder page together with someone, in a chat. For each message an AI first works out what should change, and
 // then picks cards out of a list from our own database. The rules in js/theme.js decide what really happens: every pocket the
 // message isn't about stays exactly as it was, and a card that isn't on the list never gets through.
-// Call it with the publishable key in the apikey header, the person's own sign-in in Authorization, and one of these. Both have
-// page: { theme, cols, rows, slots, locked, must, budget, own, without, seen } (see page() in js/theme.js).
+// Call it with the publishable key in the apikey header, the person's own sign-in in Authorization, and one of these. Without a
+// sign-in it's a guest, who can try it a few times. Both have page: { theme, cols, rows, slots, locked, must, budget, own,
+// without, seen } (see page() in js/theme.js).
 //   { step: "hear", page, say, chat }     what the message asks for: { theme, pockets, clear, moves, arrange, ask, named, rules,
 //                                         size, reply, left, later }. chat: the last few messages, [{ who, text }]
 //   { step: "page", page, say, change: { pockets, arrange, ask }, euro }
 //                                         the page after that: { slots, spares, open, few, why, name }
-// Anything else that can happen is { error: "signin" | "day" | "person" | "month" | "off" | "busy" | "refused" | "failed" |
-// "wrong" }, or { error: "trouble", trouble } when it can't work.
+// A guest gets tries: { pages, changes } instead of left and later, with both. That's how many new pages and changes they have left.
+// Anything else that can happen is { error: "signin" | "day" | "person" | "guests" | "month" | "off" | "busy" | "refused" |
+// "failed" | "wrong" }, or { error: "trouble", trouble } when it can't work.
 import '../../../js/theme.js';
-import { ask, FACETS, line, pricesOf, RARITIES, tidy, TYPES, whose } from '../_shared/picks.js';
+import { ask, FACETS, guest, line, pricesOf, RARITIES, tidy, TYPES, whose } from '../_shared/picks.js';
 import { choices, db, on, serve, shape, words } from '../_shared/server.js';
 
 // How much one person can use this: messages a day, messages in a calendar month, and questions to the AI a day, which are two
 // for most messages. Everyone together can't cost more than the last one in a month, in dollars. "Create with AI" counts too.
 const MESSAGES_A_DAY = 30, MESSAGES_A_MONTH = 150, QUESTIONS_A_DAY = 90, DOLLARS_A_MONTH = 5;
 const LIMITS = { day: MESSAGES_A_DAY, person: MESSAGES_A_MONTH, calls: QUESTIONS_A_DAY, month: DOLLARS_A_MONTH };
+// How much someone can try without an account: new pages, changes, and questions to the AI a day, for each internet address. And
+// what all guests together can cost in a day and in a month, in dollars. That's part of the limit for everyone.
+const GUEST_PAGES_A_DAY = 2, GUEST_CHANGES_A_DAY = 4, GUEST_QUESTIONS_A_DAY = 16, GUEST_DOLLARS_A_DAY = 0.3, GUEST_DOLLARS_A_MONTH = 1.5;
+const GUEST = { pages: GUEST_PAGES_A_DAY, changes: GUEST_CHANGES_A_DAY, calls: GUEST_QUESTIONS_A_DAY, today: GUEST_DOLLARS_A_DAY, guests: GUEST_DOLLARS_A_MONTH, month: DOLLARS_A_MONTH };
 const T = globalThis.THEME, SAY = 300, sizes = T.SIZES.map(s => `${s.cols}x${s.rows}`), only = list => [...new Set(list)];
 const clean = (text, most) => String(text || '').replace(/\s+/g, ' ').trim().slice(0, most);
 
@@ -75,11 +81,14 @@ function honest(text, slots, cards) {
   return [...cards.values()].some(c => { const name = bare(c.name); return name.length > 2 && all.includes(` ${name} `) && ![...on].some(x => ` ${x} `.includes(` ${name} `)); }) ? '' : said;
 }
 
-async function hear(user, p, say, chat) {
-  const { cards, lost } = await known(user, p); if (lost.length) return [400, { error: 'wrong', lost }];
+// One question about page p. who: { user } or { guest }
+const put = (who, kind, p, question, done) => ask(who.user, kind, who.guest ? GUEST : LIMITS, question, done, who.guest && { id: who.guest, fresh: !p.slots.some(Boolean) });
+
+async function hear(who, p, say, chat) {
+  const { cards, lost } = await known(who.user, p); if (lost.length) return [400, { error: 'wrong', lost }];
   const n = p.slots.length, some = p.slots.some(Boolean), talk = chat.map(m => `${m.who === 'ai' ? 'You' : 'They'}: ${JSON.stringify(m.text)}`);
   const text = [`The page is ${p.cols} across and ${p.rows} down.`, ...rules(p), '', some ? 'The page now, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:' : 'The page has no cards yet. This is their first message, so it describes the whole page.', ...some ? layout(p, id => cards.get(id)) : [], talk.length && '\nThe last messages:', ...talk, '', `Their new message: ${JSON.stringify(say)}`].filter(x => x !== 0 && x !== false).join('\n');
-  return ask(user, 'hear', LIMITS, { system: HEAR, text, format: HEAR_SHAPE, effort: 'low', out: 5000 }, (a, { left, later }) => {
+  return put(who, 'hear', p, { system: HEAR, text, format: HEAR_SHAPE, effort: 'low', out: 5000 }, (a, may) => {
     const at = list => only((Array.isArray(list) ? list : []).map(i => i - 1)).filter(i => Number.isInteger(i) && i >= 0 && i < n), free = list => at(list).filter(i => !T.held(p, i)), clear = free(a.clear).filter(i => p.slots[i]);
     const names = list => new Set(list.filter(Boolean).flatMap(id => [T.plain(cards.get(id).name), bare(cards.get(id).name)])), here = names(p.slots), going = names(at([...(a.pockets || []), ...(a.clear || [])]).map(i => p.slots[i])), theirs = (a.named || []).map(s => T.plain(String(s)));
     // A number for the budget has to be in what they typed, unless they wrote it in words
@@ -90,7 +99,8 @@ async function hear(user, p, say, chat) {
       ask: tidy(a), named: T.allNamed(say, a.named || []).filter(x => { const name = T.plain(x.said); return !going.has(name) && (theirs.includes(name) || !here.has(name)); }),
       stuck: at([...(a.pockets || []), ...(a.clear || [])]).filter(i => T.held(p, i)),          // cards they wanted changed, but that are locked or must stay
       rules: { ...budget !== null ? { budget } : a.no_budget === true ? { budget: null } : {}, ...a.own === 'yes' ? { own: true } : a.own === 'no' ? { own: false } : {}, without: T.page({ ...p, without: a.without }).without },
-      size: size && (size.cols !== p.cols || size.rows !== p.rows) ? size : null, reply: honest(a.reply, p.slots, cards), left: left - 1, later: later - 1 };
+      size: size && (size.cols !== p.cols || size.rows !== p.rows) ? size : null, reply: honest(a.reply, p.slots, cards),
+      ...who.guest ? { tries: { pages: may.pages, changes: may.changes - some } } : { left: may.left - 1, later: may.later - 1 } };
   });
 }
 
@@ -123,9 +133,9 @@ const about = (c, ask) => { const shows = ` ${T.plain(c.shows || '')}`, name = `
 const LITTLE = new Set('and the for are has have all its with from that this they their into onto over under more much very like some about after before page card pokemon color'.split(' '));
 const wider = ask => tidy({ ...ask, looks: only(ask.looks.flatMap(x => T.plain(x).split(' ')).filter(w => w.length > 2 && !LITTLE.has(w))) });
 
-async function pick(user, p, say, change, euro) {
-  const wish = tidy(change.ask), n = p.slots.length, fresh = !p.slots.some(Boolean), find = async (ask, limit) => (await db('ai_find', { p_user: user, p_ask: ask, p_own: p.own, p_ids: [], p_seen: p.seen, p_limit: limit })).found;
-  const [{ found, cards, lost }, arts] = await Promise.all([known(user, p, { ask: wish, limit: 300 }), wish.rarities.length ? [] : find({ ...wish, rarities: FULL, only: [...wish.only, 'rarities'] }, 70)]); if (lost.length) return [400, { error: 'wrong', lost }];
+async function pick(who, p, say, change, euro) {
+  const wish = tidy(change.ask), n = p.slots.length, fresh = !p.slots.some(Boolean), find = async (ask, limit) => (await db('ai_find', { p_user: who.user, p_ask: ask, p_own: p.own, p_ids: [], p_seen: p.seen, p_limit: limit })).found;
+  const [{ found, cards, lost }, arts] = await Promise.all([known(who.user, p, { ask: wish, limit: 300 }), wish.rarities.length ? [] : find({ ...wish, rarities: FULL, only: [...wish.only, 'rarities'] }, 70)]); if (lost.length) return [400, { error: 'wrong', lost }];
   const full = arts.filter(c => !found.some(x => x.id === c.id) && about(c, wish)); for (const c of full) cards.set(c.id, c);
   const prices = [], look = async list => { if (p.budget !== null) prices.push(await pricesOf(list.filter(c => !c.owned).map(c => c.id), euro)); }, price = id => prices.reduce((usd, of) => usd ?? of(id), null), costs = id => cards.get(id).owned ? 0 : price(id), usd = id => costs(id) || 0;
   await look([...cards.values()]);
@@ -170,13 +180,13 @@ async function pick(user, p, say, change, euro) {
     ...fresh ? [`All ${n} pockets are open. Pocket 1 is at the top left, and ${n} at the bottom right.`] : ['The page, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:', ...layout(p, id => cards.get(id), i => open.has(i) ? p.slots[i] ? ' <- OPEN, this card goes' : ' <- OPEN' : stays.includes(i) ? ' <- OPEN, this card stays on the page, in any open pocket' : '')],
     arrange && 'Put the cards that stay in a better order, as they asked. Give every open pocket a card, also the ones that keep theirs.', p.budget !== null && `The new cards may cost $${Math.max(0, left).toFixed(2)} together at most. The price is at the end of each line. Cards at $0.00 are already owned. ${swaps.length > 1 ? `That's about $${(Math.max(0, left) / swaps.length).toFixed(2)} for each one. ` : ''}Don't add the prices up. That's done afterwards.`, '',
     'Cards to choose from, as ID | name | set | colors of the picture | what the picture shows | what the card looks like:', ...waiting.map(id => line(cards.get(id), tags(art(cards.get(id)), 'MUST'))), ...pool.map(c => line(c, tags(art(c), p.budget !== null && `$${costs(c.id).toFixed(2)}`)))].filter(x => x !== false).join('\n');
-  return ask(user, 'page', LIMITS, { system: PICK, text, format: PICK_SHAPE, effort: 'medium', out: 10000 }, a => finish((Array.isArray(a.cards) ? a.cards : []).map(c => [c.pocket - 1, c.id]), a.spares, a));
+  return put(who, 'page', p, { system: PICK, text, format: PICK_SHAPE, effort: 'medium', out: 10000 }, (a, may) => ({ ...finish((Array.isArray(a.cards) ? a.cards : []).map(c => [c.pocket - 1, c.id]), a.spares, a), ...who.guest && { tries: { pages: may.pages - fresh, changes: may.changes } } }));
 }
 
 serve(async (body, req) => {
-  const user = await whose(req); if (!user) return [401, { error: 'signin' }];
+  const user = await whose(req), who = { user, guest: user ? null : await guest(req) }; if (!user && !who.guest) return [401, { error: 'signin' }];
   if (!on()) return [503, { error: 'off' }];
   const p = T.page(body.page), say = clean(body.say, SAY + 1), chat = (Array.isArray(body.chat) ? body.chat : []).slice(-6).map(m => ({ who: m && m.who === 'ai' ? 'ai' : 'me', text: clean(m && m.text, SAY) })).filter(m => m.text); if (!p || !say || say.length > SAY) return [400, { error: 'wrong' }];
-  if (body.step === 'hear') return hear(user, p, say, chat);
-  return body.step === 'page' ? pick(user, p, say, body.change && typeof body.change === 'object' ? body.change : {}, body.euro > .5 && body.euro < 2 ? body.euro : 1.15) : [400, { error: 'wrong' }];
+  if (body.step === 'hear') return hear(who, p, say, chat);
+  return body.step === 'page' ? pick(who, p, say, body.change && typeof body.change === 'object' ? body.change : {}, body.euro > .5 && body.euro < 2 ? body.euro : 1.15) : [400, { error: 'wrong' }];
 });

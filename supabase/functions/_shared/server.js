@@ -13,6 +13,12 @@ export async function db(name, args) {
   return text ? JSON.parse(text) : null;
 }
 
+// Scrambles a text with our key: always the same way, and nobody without the key can tell what it was
+export async function scramble(text) {
+  const bytes = s => new TextEncoder().encode(s), key = await crypto.subtle.importKey('raw', bytes(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(text))), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // Answers requests from a browser. work gives back [status, what to say].
 export const serve = work => Deno.serve(async req => {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'apikey, authorization, content-type', 'Access-Control-Max-Age': '86400', 'Content-Type': 'application/json' };

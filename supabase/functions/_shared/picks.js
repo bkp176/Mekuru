@@ -1,6 +1,6 @@
 // What the functions that pick cards with an AI have in common: the words to search with, prices, the limits, and who asks.
 import '../../../js/theme.js';
-import { answer, broke, cost, db, env, gpt, MODEL, most, publishable, refused } from './server.js';
+import { answer, broke, cost, db, env, gpt, MODEL, most, publishable, refused, scramble } from './server.js';
 
 const T = globalThis.THEME;
 export const FACETS = ['names', 'colors', 'types', 'artists', 'rarities', 'sets'];
@@ -34,9 +34,10 @@ export async function pricesOf(ids, euro) {
 
 /* ---------- asking ---------- */
 // One question to the AI, within the limits (see ai_start in supabase/schema.sql). done turns its answer into ours, and gets
-// what's left of the limits.
-export async function ask(user, kind, limits, { system, text, format, effort, out }, done) {
-  const hold = most(system + text + JSON.stringify(format), out), may = await db('ai_start', { p_user: user, p_kind: kind, p_most: hold, p_limits: limits }); if (may.no) return [429, { error: may.no }];
+// what's left of the limits. guest: { id, fresh }, for someone without an account (see ai_start_guest there).
+export async function ask(user, kind, limits, { system, text, format, effort, out }, done, guest) {
+  const hold = most(system + text + JSON.stringify(format), out), start = { p_kind: kind, p_most: hold, p_limits: limits };
+  const may = await (guest ? db('ai_start_guest', { ...start, p_guest: guest.id, p_fresh: guest.fresh }) : db('ai_start', { ...start, p_user: user })); if (may.no) return [429, { error: may.no }];
   const over = (usd, ok) => db('ai_done', { p_run: may.run, p_usd: usd, p_ok: ok });
   let reply;
   try { reply = await gpt('responses', { model: MODEL, instructions: system, input: text, text: { format }, reasoning: { effort }, max_output_tokens: out, store: false }); }
@@ -56,4 +57,15 @@ export async function whose(req) {
   const token = req.headers.get('authorization'); if (!/^Bearer \S+$/.test(token || '')) return null;
   const r = await fetch(`${env('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: req.headers.get('apikey'), Authorization: token } });
   return r.ok ? (await r.json()).id || null : null;
+}
+
+// Which guest this is: the internet address it comes from, scrambled, so we never keep the address itself. Cloudflare, which all
+// requests to Supabase go through, writes it in this header, whatever the browser sends. Null without one, and for someone who
+// did send a sign-in: if that's no good anymore, they have to sign in again. One home has millions of the long addresses with
+// colons, which all start the same, so only that start counts.
+export async function guest(req) {
+  const from = (req.headers.get('cf-connecting-ip') || '').trim().toLowerCase(); if (!from || req.headers.has('authorization')) return null;
+  const short = from.match(/(?:^|:)(\d+(?:\.\d+){3})$/); if (short) return scramble('guest ' + short[1]);
+  const [start, end] = from.split('::').map(s => s ? s.split(':') : []), all = end ? [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end] : start;
+  return all.length === 8 && all.every(x => /^[0-9a-f]{1,4}$/.test(x)) ? scramble('guest ' + all.slice(0, 4).map(x => parseInt(x, 16).toString(16)).join(':')) : null;
 }

@@ -35,3 +35,6 @@ select cron.schedule('mekuru-new-pictures', '7 4 * * *', $$
 $$);
 -- And once a day: throw away the notes about who used it when, after 100 days. The cost of the pictures stays, for its limit.
 select cron.schedule('mekuru-old-ai', '37 3 * * *', $$ delete from public.ai_runs where at < now() - interval '100 days' and kind <> 'pictures' $$);
+-- The same for guests, but sooner: once a day, everything that says which guest it was, if it's older than 2 days. Only that a
+-- guest used it stays, for the limit of all guests together.
+select cron.schedule('mekuru-old-guests', '47 3 * * *', $$ update public.ai_runs set guest = '' where guest <> '' and at < now() - interval '2 days' $$);
