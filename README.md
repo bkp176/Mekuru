@@ -46,7 +46,7 @@ to change.
 How it works:
 
 - Someone with an email account who uses Google with the same address gets into the same account. Supabase sees to that.
-- Google's name isn't used, because the display name is public on shared binders. New people pick one the first time.
+- Google's name isn't used, because the display name is public on shared binders and pages. New people pick one the first time.
 - Binders made before signing in stay in the browser, and people are asked whether to move them, like with email.
 - Nobody can disconnect their only way in.
 
@@ -202,6 +202,22 @@ make for it. People who share an address, like at a school, share the tries too.
 
 The address comes from `cf-connecting-ip`, which Cloudflare sets in front of Supabase. If the functions run anywhere else, guests
 are turned away until `guest` in `supabase/functions/_shared/picks.js` reads the right one.
+
+## Share a page
+
+**Share** in the page chat, or **Share > Share one page** in a binder, opens one window for both ways:
+
+- **An image.** The browser draws it (`js/snap.js`), with the title and a small Mekuru logo under the page. It works without an
+  account, and nothing is uploaded. The pictures come from other sites, and a browser only lets a page save them if those sites
+  allow it. All three do. `images.pokemontcg.io` only says so when it's asked in a certain way, so those pictures are loaded a
+  second time. If a picture doesn't load, the card is drawn with its name and number, like in a binder.
+- **A link**, like `#/p/abcdefgh12345678`. It needs an account, a page from 2×2 to 4×4, and English cards from the list. The database
+  keeps the title, the color, the size and the card IDs in `shared_pages`, never the chat. A link always shows the page as it was
+  when the link was made. People delete their links on the account page, and they go when the account is deleted.
+
+Whoever opens a link can press **Remix**. That puts a copy in their own page chat, also without an account, and the first message
+counts as a change, not as a new page. The title of a shared page never goes to the AI, because someone else wrote it. When a link is
+sent in a chat, the preview is always `share.png`. A preview of the page itself would need a server.
 
 ## Create with AI
 
@@ -422,6 +438,7 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 | `logos/` | Logos drawn for sets that have no free one. Made by `scripts/logos/draw.py` |
 | `js/store.js` | Saving: Supabase if signed in, this browser if not |
 | `js/app.js` | Every screen |
+| `js/snap.js` | Draws the image of a page |
 | `js/motion.js` | Turning pages, opening a binder, tilting a card |
 | `js/look.js` | Backgrounds: the colors, the patterns, and the shades that go with them |
 | `js/names.js` | English and Japanese Pokémon names, used by search |

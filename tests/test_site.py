@@ -141,6 +141,7 @@ class Privacy(unittest.TestCase):
             'binders': ['id', 'user_id', 'name', 'color', 'page_cols', 'page_rows', 'share_id', 'share_values', 'goal', 'created_at'],
             'cards': ['id', 'user_id', 'binder_id', 'card_id', 'lang', 'name', 'number', 'set_id', 'set_name', 'set_total', 'image',
                       'position', 'finish', 'grader', 'grade', 'cert', 'custom_usd', 'prices', 'missing', 'quantity', 'created_at'],
+            'shared_pages': ['id', 'user_id', 'name', 'color', 'page_cols', 'page_rows', 'cards', 'created_at'],
             'ai_runs': ['id', 'user_id', 'kind', 'usd', 'ok', 'at'],
             # these three are about cards, not people
             'card_facts': ['card_id', 'name', 'key', 'set_id', 'set_name', 'rarity', 'kind', 'types', 'artist', 'picture', 'pictured', 'shows', 'colors', 'tries', 'batch', 'sent_at', 'words'],
@@ -169,6 +170,19 @@ class Privacy(unittest.TestCase):
             'name', 'color', 'page_cols', 'page_rows', 'share_values', 'goal', 'owner', 'cards', 'id', 'card_id', 'lang', 'name', 'number',
             'set_id', 'set_name', 'set_total', 'image', 'position', 'finish', 'grader', 'grade', 'missing', 'quantity'])
         self.assertEqual(re.findall(r"'(\w+)', (?:[bc]\.|\(|coalesce)", only_with_values), ['custom_usd', 'prices'])
+
+    def test_what_a_link_to_a_page_shows(self):
+        sql = read('supabase/schema.sql')
+        shared = sql[sql.index('function public.get_shared_page'):].split('$$')[1]
+        self.assertEqual(re.findall(r"'(\w+)', (?:\w\.|\()", shared), ['name', 'color', 'page_cols', 'page_rows', 'cards', 'owner'])
+        table = sql[sql.index('create table if not exists public.shared_pages'):]
+        self.assertRegex(table[:table.index(');')], r'user_id .*references auth\.users.* on delete cascade')          # deleting an account deletes its links
+        self.assertRegex(sql, r'alter table public\.shared_pages enable row level security')
+
+    def test_an_image_of_a_page_stays_in_the_browser(self):
+        code = read('js/snap.js')
+        self.assertEqual(re.findall(r'\bfetch\((\w+)', code), ['url'])          # only the pictures of the cards
+        self.assertNotRegex(code, r"method:|body:|sendBeacon|XMLHttpRequest|\bS\.")
 
     def test_what_stays_in_the_browser(self):
         kept = set()

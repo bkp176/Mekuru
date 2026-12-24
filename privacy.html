@@ -48,12 +48,13 @@
 <li>your binders: their names, covers, page sizes, the set each one is for, whether you made it with AI, whether you share it, and when you made it</li>
 <li>your cards: which ones, which version, how many, where they are in the binder, which ones you still need, and when you added them</li>
 <li>what you add to a card yourself: who graded it, its grade and cert number, and your own price</li>
+<li>pages you made a link to: the title, the color, the page size, which cards are on it, and when you made the link</li>
 <li>your appearance settings: the background color, the pattern and how strong it is</li>
 <li>when you used “Create with AI” or sent a message in “Design a page”, whether it worked and what it cost us, for 100 days, to keep to the limits</li>
 <li>for every device you’re signed in on: its IP address, the kind of browser, and when it was last used</li>
 </ul>
-<p>It’s there to sign you in, to show you your binders on any device, and to show a binder to people you share it with. Your email address is used to sign you in and to send the emails you ask for, like a link for a new password.</p>
-<p>The database is run by Supabase, on servers in the United States. It’s set up so that only you can change your binders, and other people can only see one if you share it. Whoever runs Mekuru can open the database, to keep the site working and to answer requests.</p>
+<p>It’s there to sign you in, to show you your binders on any device, and to show a binder or a page to people you share it with. Your email address is used to sign you in and to send the emails you ask for, like a link for a new password.</p>
+<p>The database is run by Supabase, on servers in the United States. It’s set up so that only you can change your binders, and other people can only see a binder or a page if you share it. Whoever runs Mekuru can open the database, to keep the site working and to answer requests.</p>
 </div>
 </section>
 <section id="google">
@@ -113,7 +114,7 @@
 </div>
 </section>
 <section id="shared">
-<h2>What people see on a shared binder</h2>
+<h2>What people see when you share</h2>
 <div>
 <p>Nobody else sees a binder until you share it. Then anyone who has the link can open it, without an account. They see:</p>
 <ul>
@@ -122,14 +123,17 @@
 <li>every card in it: which version, how many, who graded it and its grade, and which ones you still need</li>
 <li>what the cards are worth and your own prices, only if you switch that on</li>
 </ul>
-<p>They don’t see your email address, cert numbers, background or other binders. When you stop sharing, the link stops working for good. What someone saved or copied before that can’t be taken back.</p>
+<p>They don’t see your email address, cert numbers, background or other binders. When you stop sharing, the link stops working for good.</p>
+<p>You can also make a link to a single page. Anyone who has it can open that page and make their own version of it. They see your display name, the page’s title, its color and its cards, the way they were when you made the link. They don’t see your chat with the AI. You can delete the link on your <a href="./#/account">account page</a>, and then it doesn’t open anymore.</p>
+<p>An image of a page is made in your browser. It isn’t sent to us, only to the people or apps you send it to. It shows the cards and the title.</p>
+<p>What someone saved or copied can’t be taken back.</p>
 </div>
 </section>
 <section id="how-long">
 <h2>How long it’s kept</h2>
 <div>
 <p>What’s in your account stays until you delete it. When you delete a card or a binder, it’s gone from the database right away. The record of a device goes when you sign out on it.</p>
-<p>To delete everything, open your <a href="./#/account">account page</a>, choose “Delete account” at the bottom and confirm. That removes your account, name, email address, binders, cards, background, the records of your devices and what Google gave us. It happens right away and can’t be undone. Links to binders you shared stop working.</p>
+<p>To delete everything, open your <a href="./#/account">account page</a>, choose “Delete account” at the bottom and confirm. That removes your account, name, email address, binders, cards, links to pages, background, the records of your devices and what Google gave us. It happens right away and can’t be undone. Links to binders and pages you shared stop working.</p>
 <p>A few things can last a little longer: technical notes about a recent sign-in (about a day), a note that the AI was used, which no longer says by whom (100 days), what OpenAI keeps (see above), the logs of Netlify and Supabase named above, and backups, if Supabase has any, until they’re replaced.</p>
 </div>
 </section>
