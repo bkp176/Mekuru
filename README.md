@@ -2,7 +2,8 @@
 
 # Mekuru
 
-An online binder for a trading card collection. English and Japanese cards, phone and computer.
+Say what binder page you want, and an AI designs it with you from real cards. It's also an online binder for a whole trading card
+collection. English and Japanese cards, phone and computer.
 
 The name is from めくる, Japanese for flipping a page or a card. To change it, edit `config.js`, `index.html`,
 `manifest.webmanifest` and the legal pages. The logo is a drawing, so a new name needs a new one: at the top of `index.html` and of
@@ -160,7 +161,11 @@ takes all of it back. In a set binder the cards go into their own pockets, in an
 Someone picks a page size and, if they want, cards that must be on the page, and says what it should look like. The AI fills the
 page and says in one sentence why the cards go together. After that they keep chatting: "make it darker", "swap the middle card",
 "keep it under $30", "only use cards I have". Undo goes back up to 20 steps. They can also swap, lock, move and remove cards by
-hand. A page is saved as a new binder, or as the next page of one with the same page size. It needs an account.
+hand. A page is saved as a new binder, or as the next page of one with the same page size. Saving needs an account, trying it out
+doesn't.
+
+This is also the first page of the site for anyone without binders. The examples there are pages the AI really made from those words
+(`EXAMPLES` in `js/app.js`). If you add one, use a page it made, not one you put together.
 
 What happens with a message, in `supabase/functions/page-ai`:
 
@@ -175,6 +180,28 @@ What happens with a message, in `supabase/functions/page-ai`:
 The limits are at the top of `page-ai/index.js`: `MESSAGES_A_DAY` (30) and `MESSAGES_A_MONTH` (150) for each account, and
 `DOLLARS_A_MONTH` (5) for everyone together, binders made with **Create with AI** included. After a change, deploy it again. Undo
 and changes by hand don't count. The database keeps when someone sent a message and what it cost, never what it said.
+
+### Without an account
+
+People can try it before they sign up. The page stays in their browser, and comes along when they make an account. "Only use cards I
+have" doesn't work for them, because the server can't know what they have. Their limits are in the same place:
+
+| | |
+|---|---|
+| `GUEST_PAGES_A_DAY` (2) | New pages for one internet address. Only pages that worked count |
+| `GUEST_CHANGES_A_DAY` (4) | Messages after that, on the same address |
+| `GUEST_QUESTIONS_A_DAY` (16) | Everything one address asks, also what goes wrong |
+| `GUEST_DOLLARS_A_DAY` (0.3) | What all guests together can cost in a day |
+| `GUEST_DOLLARS_A_MONTH` (1.5) | The same for a month. It's part of the 5 dollars for everyone, so guests can't use up all of it |
+
+A day here is the last 24 hours. The function and the database keep to these, not the browser. The address is saved scrambled, with
+the secret key of the Supabase project, and `supabase/schedule.sql` takes it away within 3 days.
+
+Someone can still get more tries with another internet address (a VPN, or a phone that switches networks), or with an account they
+make for it. People who share an address, like at a school, share the tries too. What nobody gets around is the limit in dollars.
+
+The address comes from `cf-connecting-ip`, which Cloudflare sets in front of Supabase. If the functions run anywhere else, guests
+are turned away until `guest` in `supabase/functions/_shared/picks.js` reads the right one.
 
 ## Create with AI
 
@@ -317,7 +344,8 @@ the last known rate is used, or `dollarsPerEuro` in `config.js` if there isn't o
 ## Kept on each device
 
 The page each binder was last on, recent searches, and a binder or page made with AI that isn't saved yet, with the chat about it,
-stay in that browser. They aren't part of the account, but deleting the account clears them.
+stay in that browser. They aren't part of the account, but deleting the account clears them. A page someone makes without an account
+is kept apart from the one of an account that was used there before, and goes to the account they sign in with.
 
 The background is part of the account. The browser keeps a copy, so the right one is there from the first moment.
 
@@ -408,7 +436,7 @@ and without JavaScript. The footer and the menu are the same on each of them, so
 | `supabase/functions/card-facts/` | Has the AI look at every card picture once |
 | `supabase/functions/_shared/` | What those three have in common: the model, its price, the limits, and the key |
 | `supabase/facts/cards.json` | Types, artist and more of every English card, for the server. Made by `scripts/build_facts.py` |
-| `supabase/schedule.sql` | Has the database do prices every day, and pictures until they're done |
+| `supabase/schedule.sql` | Has the database do prices every day, and pictures until they're done, and delete what's only kept for a while |
 | `tests/` | See Tests |
 | `vendor/supabase.js` | Supabase's own code, version 2.121.0. Don't edit it |
 

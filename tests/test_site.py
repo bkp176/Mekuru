@@ -68,6 +68,20 @@ class Backgrounds(unittest.TestCase):
             self.assertLess(head.index('src="js/look.js"'), head.index('href="styles.css"'), page)
 
 
+class FirstPage(unittest.TestCase):
+    def test_the_examples_are_full_pages_of_real_cards(self):
+        """The AI made them. This only checks that nothing in them was broken since."""
+        app, facts = read('js/app.js'), json.loads(read('supabase/facts/cards.json'))
+        pictured = {card[0] for card in facts['cards'] if card[facts['columns'].index('pictured')]}
+        found = re.findall(r"^  \{ name: '[^']+', say: '([^']+)', cols: (\d), rows: (\d), cards: '([^']+)'", app[app.index('const EXAMPLES = ['):], re.M)
+        self.assertEqual(len(found), 4)
+        for say, cols, rows, cards in found:
+            cards = cards.split(' ')
+            self.assertEqual(len(cards), int(cols) * int(rows), say)
+            self.assertEqual(len(set(cards)), len(cards), say)
+            self.assertLessEqual(set(cards), pictured, say)
+
+
 class LegalPages(unittest.TestCase):
     def test_the_footer_is_the_same_everywhere(self):
         footer = re.search(r'<footer>.*?</footer>', read('index.html'), re.S).group()
@@ -132,6 +146,20 @@ class Privacy(unittest.TestCase):
             'card_facts': ['card_id', 'name', 'key', 'set_id', 'set_name', 'rarity', 'kind', 'types', 'artist', 'picture', 'pictured', 'shows', 'colors', 'tries', 'batch', 'sent_at', 'words'],
             'prices': ['lang', 'card_id', 'source', 'prices', 'checked_at', 'due_at'],
             'price_days': ['lang', 'card_id', 'day', 'prices']})
+        later = re.findall(r'^alter table public\.(\w+) add column if not exists (\w+) ', read('supabase/schema.sql'), re.M)
+        new = {(table, column) for table, column in later if column not in re.findall(r'^  (\w+) ', tables[table], re.M)}
+        # guest: the scrambled address of someone without an account. fresh: whether it was for a new page
+        self.assertEqual(new, {('ai_runs', 'guest'), ('ai_runs', 'fresh')})
+
+    def test_a_guest_s_address_is_scrambled_and_goes_away(self):
+        picks, server, jobs = read('supabase/functions/_shared/picks.js'), read('supabase/functions/_shared/server.js'), read('supabase/schedule.sql')
+        self.assertIn('return scramble(', picks[picks.index('function guest('):])
+        self.assertIn("name: 'HMAC', hash: 'SHA-256'", server[server.index('scramble'):])
+        self.assertNotRegex(read('supabase/functions/page-ai/index.js'), r'cf-connecting-ip|x-forwarded-for')
+        time, days = re.search(r"'mekuru-old-guests', '([^']*)', \$\$\s*update public\.ai_runs set guest = '' where guest <> '' and at < now\(\) - interval '(\d+) days'", jobs).groups()
+        self.assertRegex(time, r'^\d+ \d+ \* \* \*$')          # once a day, so it's gone a day after that at the latest
+        self.assertIn(f'The scrambled address is deleted within {int(days) + 1} days', read('privacy.html'))
+        self.assertIn(f'within {int(days) + 1} days', read('README.md'))
 
     def test_what_a_shared_binder_shows(self):
         sql = read('supabase/schema.sql')
@@ -146,7 +174,7 @@ class Privacy(unittest.TestCase):
         kept = set()
         for file in (ROOT / 'js').glob('*.js'):
             kept.update(re.findall(r"'mekuru\.([\w-]+)'|(?:mem|memory)\.set\('([\w-]+)'", file.read_text(encoding='utf-8')))
-        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at', 'ai', 'chat'})
+        self.assertEqual({a or b for a, b in kept}, {'guest', 'look', 'recent', 'binder', 'pages', 'emptied', 'lang', 'ways', 'euro', 'euro-at', 'ai', 'chat', 'chat-guest', 'after'})
 
     def test_what_the_ai_gets(self):
         """The text of a question to the AI has nothing in it about who asks."""
@@ -155,16 +183,21 @@ class Privacy(unittest.TestCase):
         server = shared + picks + binder + page
         asked = re.findall(r"gpt\('responses', \{(.*?)\}\);", server)
         self.assertEqual(asked, [" model: MODEL, instructions: system, input: text, text: { format }, reasoning: { effort }, max_output_tokens: out, store: false "])
-        texts = [code[m.start():code.index('return ask(user', m.start())] for code in (binder, page) for m in re.finditer(r'const (?:text|must) =', code)]
+        texts = [code[m.start():code.index(end, m.start())] for code, end in ((binder, 'return ask(user'), (page, 'return put(who')) for m in re.finditer(r'const (?:text|must) =', code)]
         self.assertEqual(len(texts), 3)          # a binder, what a message is about, and a page
         for text in texts:
-            self.assertNotRegex(text, r'\b(?:user|email|req)\b')
+            self.assertNotRegex(text, r'\b(?:user|email|req|who|guest)\b')
 
     def test_the_limits_are_in_the_readme(self):
         page, readme = read('supabase/functions/page-ai/index.js'), read('README.md')
         for name in ('MESSAGES_A_DAY', 'MESSAGES_A_MONTH', 'DOLLARS_A_MONTH'):
             most = re.search(name + r' = (\d+)', page)[1]
             self.assertIn(f'`{name}` ({most})', readme)
+        guests = re.findall(r'\b(GUEST_\w+) = ([\d.]+)', page)
+        self.assertEqual(len(guests), 5)
+        for name, most in guests:
+            self.assertIn(f'`{name}` ({most})', readme)
+        self.assertLess(float(dict(guests)['GUEST_DOLLARS_A_MONTH']), float(re.search(r'DOLLARS_A_MONTH = (\d+)', page)[1]))
 
     def test_who_is_contacted(self):
         names = {'assets.tcgdex.net': 'TCGdex', 'api.tcgdex.net': 'TCGdex', 'api.frankfurter.dev': 'Frankfurter', 'images.pokemontcg.io': 'images.pokemontcg.io', 'images.scrydex.com': 'images.scrydex.com',
