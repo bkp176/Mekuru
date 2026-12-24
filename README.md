@@ -102,11 +102,14 @@ is somewhere else, and push before you deploy.
 Connect this repo to a static host such as Cloudflare Pages or Netlify. Leave the build command empty and
 publish the main folder. After that, every push updates the site.
 
-Two things to know about Netlify's free plan:
+Three things to know about Netlify's free plan:
 
 - Keep the GitHub repo public. Pushes from a private one were blocked with "Unrecognized Git contributor".
 - New projects are private, so only you can open the site. To let everyone in, change it under
   **Project configuration > General > Visitor access > Project visibility**.
+- It has 300 credits a month, and every push to `main` costs 15, so that's about 20 updates. After that, Netlify skips new ones
+  until the next month starts, and when nothing is left at all, the site goes offline until then. Put several changes in one
+  push, and look under **Deploys** if it went through. Previews of pull requests cost nothing.
 
 Then in Supabase under **Authentication > URL Configuration**, set the Site URL to your web address
 and add `https://your-address/**` to the redirect URLs. Password reset links need this.
