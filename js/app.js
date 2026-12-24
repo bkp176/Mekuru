@@ -79,10 +79,11 @@ function confirmBox(title, text, label, fn, safe, doing) {
 // Cards without a picture get a blank card with their name, number and set on it. Every card from one set shares a color.
 const TINTS = ['#dba58d', '#dcc07a', '#afc286', '#8fbcae', '#98b3d2', '#b3a8cd', '#d3a1b8', '#c4b79f'];
 const tint = id => TINTS[[...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % TINTS.length];
+const onBlank = c => ({ name: label(c), no: (API.printed(c) || c.number).replace(/\/\d+$/, ''), set: setName(c) });
 // now: load it right away, even if it isn't on screen yet
 function face(c, quality = 'low', now) {
-  const no = (API.printed(c) || c.number).replace(/\/\d+$/, '');
-  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(byHand(c) ? c.set_name : c.set_id), '--len': no.length || 1 } }, h('div', {}, h('b', {}, label(c)), h('i', {}, no), h('span', {}, setName(c))));
+  const { name, no, set } = onBlank(c);
+  const blank = () => h('div', { class: 'face noimg', style: { '--tint': tint(byHand(c) ? c.set_name : c.set_id), '--len': no.length || 1 } }, h('div', {}, h('b', {}, name), h('i', {}, no), h('span', {}, set)));
   const links = API.pictures(c, quality);
   if (!links.length) {
     const el = blank();
@@ -326,7 +327,7 @@ function pocket(c, pos, o) {
   const inside = c && [face(c, o.quality, true), c.grader && h('span', { class: 'grade' }, h('span', {}, c.grader), ' ', h('span', {}, c.grade || '')), tag && h('span', { class: 'tag' }, tag), !c.missing && copies(c) > 1 && h('span', { class: 'times' }, '×' + copies(c)), c.lock && h('span', { class: 'held' }, icon(I.lock)),
     (c.missing || o.marking) && h('span', { class: 'cap' }, h('span', {}, h('b', {}, API.printed(c) || c.number), tag && h('i', {}, tag)), h('span', {}, label(c)))];
   if (!c && (o.readOnly || o.marking)) return h('div', { class: 'pocket' });
-  if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => viewCard(c) }, inside);
+  if (o.readOnly) return h('button', { ...props, 'aria-label': about(c), onclick: () => o.open ? o.open(c) : viewCard(c) }, inside);
   if (o.marking) return h('button', { ...props, role: 'checkbox', 'aria-checked': String(!c.missing), 'aria-label': about({ ...c, missing: false }), onclick: e => {
     const got = !!c.missing, el = e.currentTarget; quiet(S.updateCards([c.id], { missing: !got }));
     el.classList.toggle('missing', !got); el.setAttribute('aria-checked', String(got)); paintStats();
@@ -355,7 +356,8 @@ function move(id, pos) {
 }
 
 // The open binder. b: its color and size. o: where to keep the page we're on, and if it can only be looked at. o.pages: exactly
-// this many pages. o.hands: see HANDS. o.single: just this one page. o.busy: the pockets an AI is picking new cards for.
+// this many pages. o.hands: see HANDS. o.single: just this one page. o.busy: the pockets an AI is picking new cards for. o.open:
+// what tapping a card does in one that can only be looked at.
 function book(b, cards, o) {
   const byPos = new Map(cards.map(c => [c.position, c])), size = S.size(b), n = perPage(size), step = wide.matches && !o.single ? 2 : 1;
   const last = cards.reduce((m, c) => Math.max(m, c.position), -1);
@@ -435,13 +437,13 @@ function onPage(cards, size, o) {
     refill(box, () => Array.from({ length: step }, (_, i) => first + i).filter(p => p < o.count).map(p => {
       const here = cards.filter(c => Math.floor(c.position / n) === p), sum = PRICES.sum(here.map(c => ({ ...c, missing: false }))), late = PRICES.waiting(here); if (!here.length) return null;
       return h('div', {}, h('h2', {}, `Page ${p + 1}`, h('span', {}, sum.counted ? money(sum) : late ? 'Checking prices…' : 'No price')),
-        h('ul', { class: 'lines' }, here.map(c => h('li', {}, h('button', { onclick: () => o.open(c) }, h('span', {}, h('b', {}, label(c)), h('span', { class: 'small' }, h('span', { class: 'soft' }, where(c)), ' ', got(c) ? h('span', { class: 'got' }, 'You have it') : h('span', { class: 'soft' }, 'You need it'))), c.lock && h('span', { class: 'held', role: 'img', 'aria-label': 'Locked' }, icon(I.lock)), h('span', { class: 'cost' }, priceText(c)))))),
+        h('ul', { class: 'lines' }, here.map(c => h('li', {}, h('button', { onclick: () => o.open(c) }, h('span', {}, h('b', {}, label(c)), h('span', { class: 'small' }, h('span', { class: 'soft' }, where(c)), ' ', o.bare ? null : got(c) ? h('span', { class: 'got' }, 'You have it') : h('span', { class: 'soft' }, 'You need it'))), c.lock && h('span', { class: 'held', role: 'img', 'aria-label': 'Locked' }, icon(I.lock)), h('span', { class: 'cost' }, priceText(c)))))),
         sum.none > 0 && !late && h('p', { class: 'soft small' }, leftOut(sum)));
     }));
   };
   return box;
 }
-const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text), toStart = () => back('#/', S.binders.length ? 'All binders' : 'Back');
+const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), h('span', {}, text)), toStart = () => back('#/', S.binders.length ? 'All binders' : 'Back');
 // Where someone was going before they had to sign in. It stays in this browser for a day, because Google and the link in an email
 // open the site again.
 const comeBack = to => mem.set('after', JSON.stringify({ to, at: Date.now() }));
@@ -665,20 +667,88 @@ function makePage(b, lang, setId) {
   if (fill) useSet(lang, setId);
 }
 const home = () => location.href.split(/[?#]/)[0];
+// A link in a window, with ways to copy it or send it to someone
+const linkTools = (url, title, ...more) => [h('input', { readonly: true, value: url, 'aria-label': 'Link', onfocus: e => e.target.select() }),
+  h('div', { class: 'actions' }, h('button', { class: 'btn', 'data-copy': true, onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Press and hold the link to copy it'); } } }, 'Copy link'),
+    navigator.share && h('button', { class: 'btn quiet', onclick: () => navigator.share({ title, url }).catch(() => {}) }, 'Send to…'), more),
+  location.protocol === 'file:' && h('p', { class: 'error' }, 'This link only works once your site is online.')];
 function shareBinder(b) {
-  if (!S.user) return dialog('Share this binder', h('p', {}, 'You need an account to share, so the link keeps working when you close this page.'), h('div', {}, h('a', { class: 'btn', href: '#/account', onclick: () => sheet.close() }, 'Go to account')));
+  const one = S.inBinder(b.id).length > 0 && h('div', { class: 'also' }, h('p', {}, 'Or only one page of it, as an image.'), h('button', { class: 'btn quiet', onclick: () => sharePageOf(b) }, 'Share one page'));
+  if (!S.user) return dialog('Share this binder', h('p', {}, 'You need an account to share, so the link keeps working when you close this page.'), h('div', {}, h('a', { class: 'btn', href: '#/account', onclick: () => sheet.close() }, 'Go to account')), one);
   const url = b.share_id && `${home()}#/b/${b.share_id}`;
   const again = async p => { await quiet(p); if (sheet.open) shareBinder(b = S.binders.find(x => x.id === b.id)); };
   dialog('Share this binder',
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!b.share_id, onchange: e => again(S.updateBinder(b.id, { share_id: e.target.checked ? S.shareCode() : null })) }), 'Anyone with the link can look through it'),
     b.share_id ? [
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: b.share_values, onchange: e => again(S.updateBinder(b.id, { share_values: e.target.checked })) }), 'Show what the cards are worth'),
-      h('input', { readonly: true, value: url, 'aria-label': 'Link', onfocus: e => e.target.select() }),
-      h('div', { class: 'actions' }, h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { toast('Press and hold the link to copy it'); } } }, 'Copy link'),
-        navigator.share && h('button', { class: 'btn quiet', onclick: () => navigator.share({ title: b.name, url }).catch(() => {}) }, 'Send to…')),
-      location.protocol === 'file:' && h('p', { class: 'error' }, 'This link only works once your site is online.'),
-      h('p', { class: 'soft small' }, 'Turning this off breaks the old link for good. Turning it back on makes a new one.')] : h('p', { class: 'soft' }, 'Right now only you can see this binder.'));
+      linkTools(url, b.name),
+      h('p', { class: 'soft small' }, 'Turning this off breaks the old link for good. Turning it back on makes a new one.')] : h('p', { class: 'soft' }, 'Right now only you can see this binder.'), one);
 }
+
+/* ---------- one page, as an image or a link ---------- */
+// p: { name, color, cols, rows, slots }, with a card or null for every pocket. The image is drawn in the browser (js/snap.js) and
+// needs no account. A link does. o.rename: what to do with another title. o.top: something to put above the title.
+// o.back: where someone goes on after signing up for a link.
+let sharing = null;          // stops the one that's open
+function sharePage(p, o = {}) {
+  if (sharing) sharing(); const stop = new AbortController(), cards = p.slots.map(c => c && { links: API.pictures(c, 'high'), ...onBlank(c), tint: tint(byHand(c) ? c.set_name : c.set_id) });
+  let name = p.name, pictures = null, file = null, url = '', turn = 0, timer = 0; const over = () => stop.signal.aborted;
+  const [w, tall] = SNAP.size(p), img = h('img', { alt: '', hidden: true }), says = h('div', { role: 'status' }), view = h('div', { class: 'snap', style: { '--w': w, '--h': tall } }, img, says);
+  const can = (() => { try { return navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] }); } catch { return false; } })(), phone = coarse.matches && can;
+  const send = can && h('button', { class: phone ? 'btn' : 'btn quiet', disabled: true, onclick: () => navigator.share({ files: [file] }).catch(e => { if (e.name !== 'AbortError') toast('That didn’t work here. Save the image instead.'); }) }, 'Send image');
+  const save = h('button', { class: phone ? 'btn quiet' : 'btn', disabled: true, onclick: () => h('a', { href: url, download: file.name }).click() }, 'Save image');
+  const say = (text, again) => says.replaceChildren(...text ? [h('p', { class: again ? 'error' : 'soft' }, text), ...again ? [h('button', { class: 'btn quiet', onclick: load }, 'Try again')] : []] : []);
+  // Sending has to start right at the tap, so the image is always made before that
+  const draw = async () => {
+    const me = ++turn; if (!pictures) return;
+    try {
+      const blob = await SNAP.draw({ ...p, cards, title: name.trim() }, pictures); if (me !== turn || over()) return;
+      const words = name.normalize('NFKD').replace(/[^\w\s-]+/g, '').trim().replace(/[\s_-]+/g, '-').toLowerCase(), old = url; file = new File([blob], `mekuru-${words || 'page'}.jpg`, { type: blob.type });
+      url = URL.createObjectURL(blob); Object.assign(img, { src: url, alt: `The image: ${p.slots.filter(Boolean).map(label).join(', ')}`, hidden: false }); if (old) URL.revokeObjectURL(old); for (const b of [send, save]) if (b) b.disabled = false;
+      const n = pictures.lost; if (n) say(`${plural(n, 'card')} ${n === 1 ? 'is' : 'are'} blank, because the picture${n === 1 ? '' : 's'} didn’t load.`, true); else say('');
+    } catch { if (me === turn && !over()) say('That didn’t work. Your page is fine, only the image is missing.', true); }
+  };
+  async function load() {
+    pictures = null; img.hidden = true; for (const b of [send, save]) if (b) b.disabled = true; say('Making the image…');
+    try { const got = await SNAP.load(cards, stop.signal); if (over()) return; pictures = got; } catch { return; } draw();
+  }
+  const title = h('input', { name: 'title', maxlength: 60, value: name, autocomplete: 'off', oninput: () => { name = title.value; clearTimeout(timer); timer = setTimeout(draw, 250); if (name.trim() && o.rename) o.rename(name.trim()); links.changed(); } });
+  const links = linkBox(p, () => name.trim() || p.name, o.back || '#/');
+  sharing = () => { stop.abort(); clearTimeout(timer); sheet.removeEventListener('close', shut); sharing = null; const was = url; setTimeout(() => URL.revokeObjectURL(was), 6e4); };          // saving it can still be going on
+  const shut = () => { if (!sheet.open && sharing) sharing(); }; sheet.addEventListener('close', shut);
+  dialog('Share this page', h('div', { class: 'snapview' }, view, h('div', { class: 'fields' }, o.top, h('label', {}, 'Title', title), h('div', { class: 'actions' }, phone ? [send, save] : [save, send]), coarse.matches && h('p', { class: 'soft small' }, 'You can also press and hold the image to save it.'), links)));
+  load();
+}
+// A page of a binder. at: which one
+function sharePageOf(b, at = pageAt(b.id), name = b.name) {
+  const size = S.size(b), n = perPage(size), cards = S.inBinder(b.id), full = ONLY(cards.map(c => Math.floor(c.position / n))), page = full.includes(at) ? at : full[0], slots = Array(n).fill(null);
+  for (const c of cards) if (Math.floor(c.position / n) === page) slots[c.position % n] = c;
+  sharePage({ name, color: b.color, cols: size.cols, rows: size.rows, slots }, { top: full.length > 1 && h('label', {}, 'Page', h('select', { name: 'page', onchange: e => { sharePageOf(b, Number(e.target.value), sheet.querySelector('[name=title]').value); sheet.querySelector('[name=page]').focus(); } }, full.map(i => h('option', { value: i, selected: i === page }, `Page ${i + 1}`)))) });
+}
+const linkNot = e => /^(?:PGRST20[25]|42P01)$/.test(e && e.code) ? 'Links to a page aren’t switched on yet.' : plain(e);
+const pageUrl = id => `${home()}#/p/${id}`;
+// The part of that window about the link. A link always shows the page as it was when the link was made.
+function linkBox(p, named, back) {
+  const box = h('section', { class: 'also' }), err = h('p', { class: 'error', role: 'alert' }); let made = null;
+  const fits = () => THEME.SIZES.some(z => sizeText(z) === sizeText(p)) && p.slots.every(c => !c || c.lang === 'en' && briefOf(c.card_id)), look = () => ({ name: named(), color: p.color, page_cols: p.cols, page_rows: p.rows, cards: p.slots.map(c => c && c.card_id) });
+  const same = l => { const x = look(); return l.name === x.name && JSON.stringify([l.page_cols, l.page_rows, l.cards]) === JSON.stringify([x.page_cols, x.page_rows, x.cards]); };
+  const draw = () => {
+    if (!S.user) return box.replaceChildren(h('h3', {}, 'Or send a link'), h('p', { class: 'soft' }, 'With a free account you can also make a link. Whoever opens it can make their own version of the page.'), h('div', { class: 'actions' }, toAccount('btn quiet', back), toAccount('link', back, 'signin')));
+    if (!fits()) return box.replaceChildren(h('h3', {}, 'Or send a link'), h('p', { class: 'soft' }, 'A link to one page only works with English cards from our list, on pages from 2×2 to 4×4. You can still share the whole binder.'));
+    if (made) return box.replaceChildren(...[h('h3', {}, 'Anyone with this link can open the page'), linkTools(pageUrl(made.id), made.name, h('button', { class: 'btn quiet', onclick: gone }, 'Delete link')), err, h('p', { class: 'soft small' }, 'It shows the page the way it is now, not what you change later. Your account page has all your links, if you want to delete one.')].flat().filter(Boolean));
+    box.replaceChildren(h('h3', {}, 'Or send a link'), h('p', { class: 'soft' }, `Whoever has it sees this page, its title and your name, ${myName()}. They can make their own version, and yours stays the same.`), err, h('div', { class: 'actions' }, h('button', { class: 'btn quiet', onclick: make }, 'Make a link')));
+  };
+  // The same page twice gets the same link, so there's only one to delete
+  const make = async e => {
+    const stop = working(e.currentTarget, 'Making a link…'); err.textContent = '';
+    try { const x = look(), old = (await S.pageLinks()).find(same); made = old || { ...x, id: await S.linkPage(x) }; draw(); if (sheet.contains(box)) box.querySelector('[data-copy]').focus(); } catch (x) { stop(); err.textContent = linkNot(x); }
+  };
+  const gone = async e => { const stop = working(e.currentTarget, 'Deleting…'); err.textContent = ''; try { await dropLink(made); made = null; draw(); box.querySelector('button').focus(); } catch (x) { stop(); err.textContent = plain(x); } };
+  draw(); if (S.user && !CARDS.ready('en')) CARDS.load('en').then(draw, () => {});
+  return Object.assign(box, { changed: () => { if (made && !same(made)) { made = null; draw(); } } });
+}
+// Deletes a link for good, unless they take that back. after: what to draw again then
+async function dropLink(l, after = () => {}) { await S.unlinkPage(l.id); toast('Link deleted. It doesn’t open anymore', ['Undo', () => { S.linkPage(l).then(() => { toast('The link works again'); after(); }, e => toast(linkNot(e))); }]); }
 
 /* ---------- a binder from a theme, with AI ---------- */
 // They type a theme, and on the server an AI picks cards out of our own list (supabase/functions/binder-ai). What it sends back
@@ -898,7 +968,7 @@ function draftValue(cards, d) {
   if (!cards.length) return []; const all = PRICES.sum(cards), own = PRICES.sum(cards.filter(c => c.own)), buy = PRICES.sum(cards.filter(c => !c.own)), late = PRICES.waiting(cards), n = cards.filter(c => c.own).length, over = d.budget !== null && buy.usd - d.budget;
   const tile = (name, sum, note) => h('div', {}, h('dt', {}, name), h('dd', {}, sum.counted ? money(sum) : late ? 'Checking…' : 'No price'), h('dd', { class: 'soft small' }, note, sum.none > 0 && !late && h('p', {}, leftOut(sum))));
   return [h('h2', {}, 'Value', h('span', {}, late ? 'Updating prices…' : all.at ? `Updated ${ago(all.at)}` : '')),
-    h('dl', {}, tile(d.talked ? 'Whole page' : 'Whole binder', all, h('p', {}, plural(cards.length, 'card'))), n > 0 && tile('Cards you have', own, h('p', {}, plural(n, 'card'))), n < cards.length && tile('Cards to buy', buy, [h('p', {}, plural(cards.length - n, 'card')), over !== false && h('p', { class: over > .004 ? 'error' : '' }, over > .004 ? `${usd(over)} over your limit of ${usd(d.budget)}` : `Within your limit of ${usd(d.budget)}`)])),
+    h('dl', {}, tile(d.talked ? 'Whole page' : 'Whole binder', all, h('p', {}, plural(cards.length, 'card'))), n > 0 && tile('Cards you have', own, h('p', {}, plural(n, 'card'))), n < cards.length && !d.bare && tile('Cards to buy', buy, [h('p', {}, plural(cards.length - n, 'card')), over !== false && h('p', { class: over > .004 ? 'error' : '' }, over > .004 ? `${usd(over)} over your limit of ${usd(d.budget)}` : `Within your limit of ${usd(d.budget)}`)])),
     h('p', { class: 'soft small' }, `In US dollars, for ungraded cards in the regular version${cards.some(c => c.own && (c.finish || c.grader)) ? ', or the one you have' : ''}. ${PRICES.shops} prices via ${PRICES.source}, which doesn’t say which condition they’re for.${all.about ? ' ≈ is turned from euros into dollars.' : ''}`)];
 }
 // Saves it as a new binder. A page can also go into one that's there already, after its last page, if the pages have the same
@@ -1058,9 +1128,10 @@ const badChat = () => chat.bad && h('div', { class: 'error', role: 'alert', 'dat
 const leftOver = () => !S.user ? chat.tries ? `${chat.page ? plural(chat.tries.changes, 'change') : plural(chat.tries.pages, 'new page')} left today` : '' : chat.left == null ? '' : `${plural(Math.max(0, Math.min(chat.left, chat.later ?? chat.left)), 'message')} left ${chat.later != null && chat.later < chat.left ? 'this month' : 'today'}`;
 const toOpenAI = () => ['What you write is sent to OpenAI, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy')];
 
-// #/page: the form for the first message, and then the page with the chat. #/page/save is for someone who just signed in to save it.
+// #/page: the form for the first message, and then the page with the chat. #/page/save and #/page/share are for someone who just
+// signed in to do that.
 function chatPage(step) {
-  openChat(); if (step) { history.replaceState(null, '', '#/page'); ui.save = step === 'save' && !!S.user; }
+  openChat(); if (step) { history.replaceState(null, '', '#/page'); ui.then = S.user ? step : ''; }
   document.title = `Design a page, ${CONFIG.siteName}`; return chat.page ? designPage() : chat.job ? drawingPage() : startPage();
 }
 // Pages the AI really made from these words, so people can see what to expect. A tap fills in the words and the size.
@@ -1134,9 +1205,10 @@ function designPage() {
   const form = h('form', { class: 'say', onsubmit: e => { e.preventDefault(); if (box.value.trim()) tell(box.value); else box.focus(); } }, box, job ? h('button', { type: 'button', class: 'btn quiet', onclick: stopChat }, 'Cancel') : h('button', { class: 'btn' }, 'Send'));
   const said = chat.talk.map((m, i) => h('li', { class: (m.who === 'me' ? 'asked' : 'answer') + (m.quiet ? ' quiet' : '') + (i < chat.talk.length - 1 ? ' old' : '') }, h('span', { class: 'unseen' }, m.who === 'me' ? 'You: ' : 'AI: '), h('p', {}, m.text), (m.more || []).map(x => h('p', { class: 'soft small' }, x))));
   const log = h('ol', { class: 'said' + (chat.all ? ' all' : '') }, said, job && h('li', { class: 'answer' }, h('p', { class: 'soft', role: 'status', 'data-says': true }, job.says)));
+  const share = () => sharePage({ name: d.name, color: d.color, ...size, slots: d.slots.map(s => s && briefOf(s.id)) }, { back: '#/page/share', rename: name => { d.name = name; keepChat(); $('.binder-head h1').textContent = name; } });
   const older = chat.talk.length > 1 && !chat.all && h('button', { type: 'button', class: 'link older', onclick: () => { chat.all = true; render(); } }, 'Show the whole chat');
-  main.replaceChildren(h('div', { class: 'binder-head' }, toStart(),
-      h('div', { class: 'head-actions' }, h('button', { class: 'btn quiet', disabled: !!job, onclick: another }, 'New page'), h('button', { class: 'btn', disabled: !!job || !cards.length, onclick: () => S.user ? saveDraft(cards, PAGE) : askAccount('Save this page', 'With a free account it goes into a binder that you can open on any device. The page stays here while you sign up.') }, 'Save')),
+  main.replaceChildren(h('div', { class: 'binder-head tight' }, toStart(),
+      h('div', { class: 'head-actions' }, h('button', { class: 'btn quiet', disabled: !!job, onclick: another }, 'New page'), h('button', { class: 'btn quiet', disabled: !!job || !cards.length, onclick: share }, 'Share'), h('button', { class: 'btn', disabled: !!job || !cards.length, onclick: () => S.user ? saveDraft(cards, PAGE) : askAccount('Save this page', 'With a free account it goes into a binder that you can open on any device. The page stays here while you sign up.') }, 'Save')),
       h('div', { class: 'title' }, h('h1', {}, d.name))),
     h('div', { class: 'desk' },
       h('div', { class: 'board' }, moving && movingNote(moving, true), el),
@@ -1152,7 +1224,7 @@ function designPage() {
         list, sums, h('p', { class: 'hint soft small' }, toOpenAI(), S.user && leftOver() && ` ${leftOver()}.`))));
   paintPages = () => { list.paint(); sums.replaceChildren(...draftValue(cards, d)); }; PRICES.want(cards); paintPages(); fit();
   const pane = $('.log'); pane.scrollTop = pane.scrollHeight; if (typing) { box.focus({ preventScroll: true }); box.setSelectionRange(...typing.map(n => Math.min(n, box.value.length))); }
-  if (ui.save) { ui.save = false; if (cards.length) saveDraft(cards, PAGE); }
+  const { then } = ui; ui.then = ''; if (cards.length && then === 'save') saveDraft(cards, PAGE); if (cards.length && then === 'share') share();
 }
 
 /* ---------- card windows ---------- */
@@ -1461,7 +1533,7 @@ function accountPage() {
   if (!sb) return main.replaceChildren(h('h1', {}, 'Accounts aren’t connected yet'), h('p', { style: { 'max-width': '56ch', 'margin-top': '10px' } }, 'Everything else works, and your cards are saved in this browser. To let people sign up, follow step 2 in README.md.'));
   if (!S.user) return signInPage();
   if (mode === 'newpass') return main.replaceChildren(h('h1', {}, 'Choose a new password'), passwordForm(() => { mode = 'signin'; accountPage(); }));
-  main.replaceChildren(h('h1', {}, 'Your account'), h('div', { class: 'account' }, profileBox(), waysBox(), securityBox(), lookBox(), deleteBox()));
+  main.replaceChildren(h('h1', {}, 'Your account'), h('div', { class: 'account' }, profileBox(), waysBox(), securityBox(), lookBox(), linksBox(), deleteBox()));
   S.checkUser().then(repaintWays, () => {});
 }
 
@@ -1637,9 +1709,21 @@ function lookBox() {
 }
 addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
 
+// The links to single pages they made, to look at or to delete. Nothing here if there are none.
+function linksBox() {
+  const list = h('ul', { class: 'rows' }), err = h('p', { class: 'error', role: 'alert' }), box = section('links', 'Links to your pages', h('p', { class: 'soft' }, 'Anyone who has one of these can open that page.'), list, err); box.hidden = true;
+  const load = async () => {
+    try {
+      const all = await S.pageLinks(); box.hidden = !all.length; err.replaceChildren();
+      list.replaceChildren(...all.map(l => h('li', {}, h('p', {}, h('b', {}, l.name), h('span', { class: 'soft small' }, `${l.page_cols}×${l.page_rows}, ${new Date(l.created_at).toLocaleDateString('en-US', { dateStyle: 'medium' })}`)), h('div', { class: 'state' }, h('a', { class: 'btn quiet', href: '#/p/' + l.id, 'aria-label': 'Open ' + l.name }, 'Open'),
+        h('button', { class: 'btn quiet', 'aria-label': 'Delete the link to ' + l.name, onclick: async e => { const stop = working(e.currentTarget, 'Deleting…'); try { await dropLink(l, load); await load(); (box.querySelector('li button') || main).focus({ preventScroll: true }); } catch (x) { stop(); toast('Not deleted. ' + plain(x)); } } }, 'Delete')))));
+    } catch (e) { if (/^(?:PGRST205|42P01)$/.test(e.code)) return; box.hidden = false; err.replaceChildren(plain(e) + ' ', h('button', { class: 'link', onclick: load }, 'Try again')); }
+  };
+  load(); return box;
+}
 // What this browser remembers about someone who deleted their account goes too: which binders and pages they had open, and their searches.
 function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = chat.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}', chat: '{}', 'chat-guest': '{}', after: '{}' })) mem.set(k, v); }
-const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
+const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder, every card in it and your links.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder, every card in it and your links. It can’t be undone.', 'Delete my account', async () => {
   try { await S.deleteAccount(); forget(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
 
@@ -1675,11 +1759,38 @@ async function sharedPage(id) {
   if (!shared.opened) { shared.opened = true; MOTION.open($('.book'), sharedCover(d)); }
 }
 
+/* ---------- a page someone shared ---------- */
+let linked = null;
+async function linkedPage(id) {
+  if (!linked || linked.id !== id) {
+    main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening page…')); const here = location.hash, open = () => location.hash === here;
+    try { const [data] = await Promise.all([S.linkedPage(id), CARDS.load('en')]); if (!open()) return; linked = { id, data }; }
+    catch (e) { if (open()) main.replaceChildren(h('p', { class: 'error', role: 'alert' }, linkNot(e)), h('button', { class: 'btn', onclick: () => linkedPage(id) }, 'Try again')); return; }
+  }
+  const d = linked.data;
+  if (!d) return main.replaceChildren(h('h1', {}, 'This page isn’t shared anymore'), h('p', { style: { 'margin-top': '10px' } }, 'Ask the owner for a new link, or ', h('a', { href: '#/page' }, 'design your own page'), '.'));
+  document.title = `${d.name} on ${CONFIG.siteName}`; const size = { cols: d.page_cols, rows: d.page_rows }, ids = d.cards.map(x => x && briefOf(x) ? x : null), cards = draftCards({ slots: ids.map((x, i) => x && { key: 'p' + i, id: x, lock: false }) }), open = c => viewCard(briefOf(c.card_id), true), bare = !cards.some(c => c.own);
+  const list = onPage(cards, size, { count: 1, now: () => 0, open, bare }), sums = h('section', { class: 'value' });
+  main.replaceChildren(...[h('div', { class: 'binder-head shared' }, h('div', { class: 'title' }, h('h1', {}, d.name), h('div', { class: 'stats' }, h('span', { class: 'soft' }, plural(cards.length, 'card') + (d.owner ? `, page by ${d.owner}` : '')))),
+      h('div', { class: 'head-actions' }, h('button', { class: 'btn', onclick: () => remix(d, ids) }, 'Remix'))),
+    book({ id: 'link', color: d.color, ...d }, cards, { readOnly: true, open, pages: 1, single: true, page: () => 0, setPage: () => {} }),
+    h('p', { class: 'hint soft small' }, `Remix makes your own copy, and you change it in a chat with an AI.${S.user ? '' : ' You can try that without an account.'}`), list, sums]);
+  paintPages = () => { list.paint(); sums.replaceChildren(...draftValue(cards, { talked: true, budget: null, bare })); }; PRICES.want(cards); paintPages();
+}
+// Their own copy of it, in the page chat. If they were working on a page there, Undo goes back to it, right away or later.
+function remix(d, ids) {
+  openChat(); if (chat.job) return toast('The AI is still working on your own page', ['See it', () => { location.hash = '#/page'; }, true]);
+  const { page, talk, past, typed, bad } = chat, size = { cols: d.page_cols, rows: d.page_rows };
+  const copy = { ...newPage({ ...size, must: [] }), slots: ids.map((id, i) => id && ids.indexOf(id) === i ? { key: S.newId(), id, lock: false } : null), name: d.name, color: d.color };
+  Object.assign(chat, { page: copy, talk: [{ who: 'ai', text: 'This is your own copy now. What should change?' }], past: page ? [...past, JSON.stringify(page)] : [], typed: '', bad: null }); keepChat(); location.hash = '#/page';
+  if (page) toast(`“${page.name}” made room for this page`, ['Undo', () => { if (chat.job) stopChat(); Object.assign(chat, { page, talk, past, typed, bad }); keepChat(); render(); }]);
+}
+
 /* ---------- navigation ---------- */
 function route() { const [name = 'home', a, b] = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } }); return { name: name || 'home', a, b }; }
 function nav() {
   const r = route().name;
-  const tab = ['search', 'sets', 'account'].includes(r) ? r : r === 'b' ? null : '';
+  const tab = ['search', 'sets', 'account'].includes(r) ? r : ['b', 'p'].includes(r) ? null : '';
   $('nav').replaceChildren(...[['', 'Binders', I.binder], ['search', 'Add cards', I.search], ['sets', 'Sets', I.sets], ['account', S.user || !sb ? 'Account' : 'Sign up', I.user]].map(([k, t, i]) => h('a', { href: '#/' + k, 'aria-current': tab === k ? 'page' : null }, icon(i), t)));
 }
 function render() {
@@ -1689,11 +1800,12 @@ function render() {
   if (!['search', 'sets'].includes(r.name)) ui.slot = null;
   if (!one || r.name !== 'binder') ui.marking = null;
   if (r.name !== 'new') ui.waiting = null;
-  if (S.user && S.profile && !myName() && mode !== 'newpass' && r.name !== 'b') return namePage();
+  if (S.user && S.profile && !myName() && mode !== 'newpass' && !['b', 'p'].includes(r.name)) return namePage();
   if (r.name === 'search') return searchPage();
   if (r.name === 'sets') { if (r.a === 'ja' && !JAPANESE) history.replaceState(null, '', '#/sets'); else if (r.b) return setPage(r.a === 'ja' ? 'ja' : 'en', r.b); return setsPage(); }
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
+  if (r.name === 'p') return linkedPage(r.a);
   if (r.name === 'new' && r.a === 'ai' && sb) return aiPage(r.b);
   if (r.name === 'page' && sb) return chatPage(r.a);
   if (r.name === 'new') { const lang = r.a === 'ja' && JAPANESE ? 'ja' : 'en'; return r.b && API.setOf(lang, r.b) ? makePage(null, lang, r.b) : r.a === 'custom' || ui.waiting ? makePage() : kindPage(); }
@@ -1758,7 +1870,7 @@ async function landed(user) {
   else { mode = 'signin'; said = error ? { text: 'That link has expired or was used already. Try signing in. If that doesn’t work, create your account again to get a new link.' } : { text: 'Your email address is confirmed. Sign in to continue.', good: true }; }
 }
 async function start(user, came) {
-  S.user = user; found = null; shared = null; ui.moving = ui.marking = null; clearTimeout(looks.soon); looks.soon = 0; looks.busy = false;
+  S.user = user; found = shared = linked = null; ui.moving = ui.marking = null; clearTimeout(looks.soon); looks.soon = 0; looks.busy = false;
   const slow = setTimeout(() => { if (user && !ui.ready) main.replaceChildren(h('p', { class: 'soft', role: 'status' }, 'Opening your binders…')); }, 700);
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user, came) }, 'Try again')); return; } finally { clearTimeout(slow); }
