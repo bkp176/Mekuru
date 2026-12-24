@@ -441,7 +441,11 @@ function onPage(cards, size, o) {
   };
   return box;
 }
-const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text);
+const back = (href, text) => h('a', { class: 'back', href }, icon(I.left), text), toStart = () => back('#/', S.binders.length ? 'All binders' : 'Back');
+// Where someone was going before they had to sign in. It stays in this browser for a day, because Google and the link in an email
+// open the site again.
+const comeBack = to => mem.set('after', JSON.stringify({ to, at: Date.now() }));
+function cameFor() { let kept = {}; try { kept = JSON.parse(mem.get('after', '{}')) || {}; } catch {} mem.set('after', '{}'); return Date.now() - kept.at < 24 * HOUR ? kept.to : '#/'; }
 function binderPage(b) {
   const cards = S.inBinder(b.id), marking = ui.marking === b.id && cards.length > 0;
   if (ui.moving && !S.cards.some(c => c.id === ui.moving)) ui.moving = null;
@@ -485,8 +489,9 @@ function cover(b, cards = S.inBinder(b.id)) {
 }
 const chip = b => h('i', { class: 'chip ' + material(b.color), style: { '--cover': b.color } });
 function shelfPage() {
-  if (!S.binders.length) return S.user && S.guest() ? main.replaceChildren(h('h1', {}, 'Welcome'), guestNote(), h('a', { class: 'link', href: '#/new' }, 'Or start with a new binder')) : kindPage();
-  main.replaceChildren(...[S.user && S.guest() && guestNote(), h('h1', {}, 'Your binders'),
+  if (sb) openChat(); const moves = S.user && S.guest(), title = text => h('div', { class: 'shelf-head' }, h('h1', {}, text), sb && h('a', { class: 'btn', href: '#/page' }, chat.page || chat.job ? 'Go on with your page' : 'Design a page'));
+  if (!S.binders.length) return moves ? main.replaceChildren(title('Welcome'), guestNote(), h('a', { class: 'link', href: '#/new' }, 'Or start with a new binder')) : sb ? homePage() : kindPage();
+  main.replaceChildren(...[moves && guestNote(), title('Your binders'),
     h('ul', { class: 'shelf' },
       S.binders.map(b => h('li', {}, h('a', { href: '#/binder/' + b.id }, cover(b)))),
       h('li', {}, h('a', { href: '#/new' }, h('span', { class: 'cover new' }, icon(I.plus), h('span', { class: 'strip' }, h('b', {}, 'New binder'))))))].filter(Boolean));
@@ -527,19 +532,22 @@ function already(cards) {
   return out;
 }
 
-// A new binder starts with one question: what kind is it?
-function kindPage() {
-  const first = !S.binders.length, emptied = mem.get('emptied');
+// The kinds of binder to choose from, on a shelf. page: a page on its own is one of them.
+function binderKinds(page) {
   const kind = (color, name, note, inside) => h('span', { class: 'cover ' + material(color), style: { '--cover': color } }, h('span', { class: 'window', 'aria-hidden': 'true' }, inside),
     h('span', { class: 'strip' }, h('b', {}, name), h('span', { class: 'stats' }, h('span', { class: 'soft' }, note))));
   const pockets = full => miniPage(SIZES[2], i => i < full && h('b', { style: { '--tint': TINTS[i % 8] } }));
-  main.replaceChildren(...[!first && back('#/', 'All binders'), h('h1', {}, first ? emptied ? 'Your shelf is empty' : 'Make your first binder' : 'New binder'),
-    h('p', { class: 'soft' }, first && emptied ? 'Make a new binder to start again. What kind should it be?' : 'What kind of binder should it be?'),
-    h('ul', { class: 'shelf kinds' },
-      h('li', {}, h('button', { onclick: () => chooseSet((lang, id) => { location.hash = `#/new/${lang}/${encodeURIComponent(id)}`; }) }, kind(COVERS[3][0], 'Complete a set', 'Fills itself. You mark off the cards you have.', pockets(9)))),
-      h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))),
-      sb && h('li', {}, h('a', { href: '#/new/ai' }, kind(COVERS[4][0], 'Create with AI', 'Describe a theme. An AI fills up to 10 pages.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[2 + i % 3 + Math.floor(i / 3)] } }))))),
-      sb && h('li', {}, h('a', { href: '#/page' }, kind(COVERS[0][0], 'Design a page', 'Say what you want. Then chat to change it.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[[5, 6, 5, 6, 0, 6, 5, 6, 5][i]] } }))))))].filter(Boolean));
+  return h('ul', { class: 'shelf kinds' },
+    h('li', {}, h('button', { onclick: () => chooseSet((lang, id) => { location.hash = `#/new/${lang}/${encodeURIComponent(id)}`; }) }, kind(COVERS[3][0], 'Complete a set', 'Fills itself. You mark off the cards you have.', pockets(9)))),
+    h('li', {}, h('a', { href: '#/new/custom' }, kind(COVERS[1][0], 'Custom binder', 'Starts empty. Put in any cards you like.', pockets(0)))),
+    sb && h('li', {}, h('a', { href: '#/new/ai' }, kind(COVERS[4][0], 'Create with AI', 'Describe a theme. An AI fills up to 10 pages.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[2 + i % 3 + Math.floor(i / 3)] } }))))),
+    sb && page && h('li', {}, h('a', { href: '#/page' }, kind(COVERS[0][0], 'Design a page', 'Say what you want. Then chat to change it.', miniPage(SIZES[2], i => h('b', { style: { '--tint': TINTS[[5, 6, 5, 6, 0, 6, 5, 6, 5][i]] } }))))));
+}
+// A new binder starts with one question: what kind is it? Without a database, this is also the first page of the site.
+function kindPage() {
+  const first = !S.binders.length, emptied = mem.get('emptied');
+  main.replaceChildren(...[(sb || !first) && toStart(), h('h1', {}, first ? emptied ? 'Your shelf is empty' : 'Make your first binder' : 'New binder'),
+    h('p', { class: 'soft' }, first && emptied ? 'Make a new binder to start again. What kind should it be?' : 'What kind of binder should it be?'), binderKinds(true)].filter(Boolean));
 }
 // b: the binder to edit, or nothing for a new one. lang and setId: the set a new one should complete.
 function makePage(b, lang, setId) {
@@ -770,7 +778,7 @@ async function runAI(again) {
   }
 }
 const stopAI = () => { if (!ai.job) return; ai.job.stop.abort(); ai.job = null; render(); };
-const badNote = () => ai.bad && h('p', { class: 'error', role: 'alert', 'data-bad': true }, whyNot(ai.bad), ai.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => { ui.after = '#/new/ai'; } }, 'Sign in')]);
+const badNote = () => ai.bad && h('p', { class: 'error', role: 'alert', 'data-bad': true }, whyNot(ai.bad), ai.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => comeBack('#/new/ai') }, 'Sign in')]);
 
 // #/new/ai is the form, and #/new/ai/result the binder that came out
 function aiPage(step) {
@@ -801,7 +809,7 @@ function wishPage() {
   const count = h('input', { id: 'pages', name: 'pages', type: 'number', min: 1, max: THEME.MAX.pages, step: 1, required: true, inputmode: 'numeric', value: w.pages, oninput: () => pagesTo(count.value, true) });
   const pagesTo = (n, typing) => { n = Math.min(THEME.MAX.pages, Math.max(1, parseInt(n, 10) || 1)); if (!typing) count.value = n; set({ pages: n }); paint(); }, step = (by, sign, name) => h('button', { type: 'button', class: 'btn quiet', 'aria-label': name, onclick: () => pagesTo(ai.wish.pages + by) }, sign);
   const budget = h('input', { name: 'budget', type: 'number', min: 0, max: THEME.MAX.budget, step: '0.01', inputmode: 'decimal', placeholder: 'No limit', value: w.budget, oninput: () => set({ budget: budget.value }) });
-  const go = S.user ? h('button', { class: 'btn' }, ai.bad ? 'Try again' : 'Create binder') : h('a', { class: 'btn', href: '#/account', onclick: () => { ui.after = '#/new/ai'; } }, 'Sign in to create it');
+  const go = S.user ? h('button', { class: 'btn' }, ai.bad ? 'Try again' : 'Create binder') : h('a', { class: 'btn', href: '#/account', onclick: () => comeBack('#/new/ai') }, 'Sign in to create it');
   main.replaceChildren(...[back('#/new', 'New binder'), h('h1', {}, 'Create with AI'), h('p', { class: 'soft' }, 'Describe a theme, and an AI picks cards that fit and arranges them.'),
     ai.draft && h('div', { class: 'note' }, h('p', {}, `${ai.draft.name} isn’t saved yet.`), h('a', { class: 'btn quiet', href: '#/new/ai/result' }, 'Open it')),
     h('form', { class: 'make wish', onsubmit: e => { e.preventDefault(); if (!theme.value.trim()) { theme.value = ''; return theme.reportValidity(); } if (S.user) runAI(); } }, preview, h('div', { class: 'fields' },
@@ -932,15 +940,25 @@ function saveDraft(cards, k = DRAFT) {
 // js/theme.js, there and here again, so the rest of the page always stays as it was.
 // start: what's in the form before there's a page. page: the page, until it's saved. talk: what was said, [{ who, text, more }].
 // past: the pages before this one, to go back to. typed: a message that isn't sent yet. All of these stay in this browser.
-// job: the message that's being worked on. bad: why that one failed. of: whose all of this is.
-const chat = { of: 0, start: null, page: null, talk: [], past: [], typed: '', job: null, bad: null, left: null, later: null, all: false };
+// job: the message that's being worked on. bad: why that one failed. of: whose all of this is, null for a guest.
+// left, later: messages left today and this month. tries: { pages, changes }, what a guest has left today.
+const chat = { of: 0, start: null, page: null, talk: [], past: [], typed: '', job: null, bad: null, left: null, later: null, tries: null, all: false };
 const START = { cols: 3, rows: 3, must: [], say: '' };
-const keepChat = () => mem.set('chat', JSON.stringify({ by: chat.of, start: chat.start, page: chat.page, talk: chat.talk.slice(-40), past: chat.past.slice(-20), typed: chat.typed }));
+// A guest's page has a place of its own, so it never replaces the one of someone who signed out here.
+function keepChat() {
+  if (chat.of === 0) return;          // it's nobody's: the account was just deleted
+  const all = JSON.stringify({ by: chat.of, start: chat.start, page: chat.page, talk: chat.talk.slice(-40), past: chat.past.slice(-20), typed: chat.typed });
+  if (chat.of) mem.set('chat', all); else mem.set('chat-guest', all);
+}
+const keptChat = (key, by) => { let kept = {}; try { kept = JSON.parse(mem.get(key, '{}')) || {}; } catch {} return (kept.by || null) === by ? kept : {}; };
 function openChat() {
-  const me = S.user ? S.user.id : null; if (chat.of === me) return; let kept = {}; try { kept = JSON.parse(mem.get('chat', '{}')) || {}; } catch {}
-  if (kept.by && kept.by !== me) kept = {}; if (chat.job) chat.job.stop.abort();
-  Object.assign(chat, { of: me, start: { ...START, ...kept.start }, page: kept.page || null, talk: kept.talk || [], past: kept.past || [], typed: kept.typed || '', job: null, bad: null, left: null, later: null, all: false });
+  const me = S.user ? S.user.id : null; if (chat.of === me) return; if (chat.job) chat.job.stop.abort();
+  // Whoever signs in takes along what they made as a guest. If their account had a page here that isn't saved, Undo goes back to it.
+  const guest = keptChat('chat-guest', null), mine = me ? keptChat('chat', me) : {}, wrote = guest.start && (guest.start.say || guest.start.must.length), came = me && (guest.page || wrote);
+  const kept = !me ? guest : guest.page ? { ...guest, past: [...mine.past || [], ...mine.page ? [JSON.stringify(mine.page)] : [], ...guest.past || []] } : wrote ? { ...mine, start: guest.start } : mine;
+  Object.assign(chat, { of: me, start: { ...START, ...kept.start }, page: kept.page || null, talk: kept.talk || [], past: kept.past || [], typed: kept.typed || '', job: null, bad: null, left: null, later: null, tries: null, all: false });
   const last = chat.talk.at(-1); if (last && last.who === 'me' && !last.quiet) { chat.talk.pop(); chat.typed = chat.typed || last.text; }          // left while that one was still being worked on
+  if (came) { keepChat(); mem.set('chat-guest', '{}'); }
 }
 const PAGE = { get d() { return chat.page; }, set d(x) { chat.page = x; }, keep: keepChat, it: 'page', later: 'when you ask for changes', before: was => { chat.past.push(was); }, undo: () => undoPage(), done: () => Object.assign(chat, { page: null, talk: [], past: [], typed: '', bad: null }) };
 // The page the way the rules and the server know it, and back
@@ -949,8 +967,13 @@ function unwire(d, p) { const had = new Map(d.slots.filter(Boolean).map(s => [s.
 const newPage = ({ cols, rows, must }) => ({ talked: true, theme: '', cols, rows, pages: 1, page: 0, slots: Array(cols * rows).fill(null), must, spares: [], budget: null, own: false, without: [], seen: [], ask: null, read: { again: false }, name: '', color: COVERS[(S.binders.length + 3) % 7][0] });
 
 const nextMonth = () => { const now = new Date(); return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }); };
+// What a guest needs an account for. to: where they are once they're signed in.
+const toAccount = (look, to = '#/page', way = 'signup') => h('a', { class: look, href: '#/account', onclick: () => { mode = way; comeBack(to); } }, way === 'signup' ? 'Create a free account' : 'I already have an account');
+const askAccount = (title, text, ...more) => dialog(title, h('p', {}, text), h('div', { class: 'actions' }, toAccount('btn', '#/page/save'), ...more), toAccount('link', '#/page/save', 'signin'));
+const needsAccount = () => !S.user && !!chat.bad && ['day', 'guests', 'signin'].includes(chat.bad.why);
 function chatNot({ why, trouble: t, lost }) {
   const first = !chat.page, stays = first ? '' : ' Your page is still here.';
+  if (!S.user && ['day', 'guests', 'signin'].includes(why)) return `${why === 'day' ? `You’ve used your free ${first ? 'pages' : 'changes'} for today.` : why === 'guests' ? 'The free tries for people without an account are used up for now.' : 'This only works with an account here.'} With a free account you can go on right away.${first ? ' What you typed stays here.' : stays}`;
   if (why === 'trouble') return t.kind === 'none' ? (t.own ? 'You don’t have cards that fit this.' : 'No cards fit this. Try other words.') + (first ? '' : ' So the page stayed as it was.')
     : t.kind === 'room' ? `${plural(t.cards, 'card')} would have to be on it, and there ${t.pockets === 1 ? 'is 1 pocket' : `are ${t.pockets} pockets`}. Take a bigger page, or leave some out.` : `The cards that have to stay cost about ${usd(t.usd)}, and the limit is ${usd(t.budget)}. Raise it, or take one of them out.`;
   if (why === 'day') return `That was your last message for today. You get new ones within a day.${stays}`;
@@ -966,7 +989,7 @@ async function tell(say, again) {
   say = say.replace(/\s+/g, ' ').trim(); if (!say || chat.job) return; const first = !chat.page;
   if (!first && /^(?:undo|undo (?:that|it|this|the last one)|go back)[.!]*$/i.test(say)) { chat.typed = ''; return chat.past.length ? undoPage() : (render(), toast('There’s nothing to undo')); }
   const from = chat.page || newPage(chat.start), ids = wire(from).slots, job = { say, says: first ? 'Reading your idea…' : 'Reading your message…', busy: [], heard: again && again.heard, said: again && again.said || {}, stop: new AbortController() }, on = () => chat.job === job;
-  const ask = async body => { const r = await S.askAI(body, job.stop.signal, 'page-ai'); if (on() && r.left != null) { chat.left = r.left; chat.later = r.later; } return r; }, halt = (why, more) => { throw Object.assign(new Error(why), { why, ...more }); };
+  const ask = async body => { const r = await S.askAI(body, job.stop.signal, 'page-ai'); if (on() && r.left != null) { chat.left = r.left; chat.later = r.later; } if (on() && r.tries) chat.tries = r.tries; return r; }, halt = (why, more) => { throw Object.assign(new Error(why), { why, ...more }); };
   if (chat.bad && !again && !first) chat.talk.pop();          // the one that failed makes room for this one
   if (!first && !again) chat.talk.push({ who: 'me', text: say }); Object.assign(chat, { job, bad: null, typed: '' }); keepChat(); if (coarse.matches && document.activeElement) document.activeElement.blur(); render(); if (first) scrollTo(0, 0); else seeAnswer();
   try {
@@ -974,8 +997,10 @@ async function tell(say, again) {
     const got = job.heard || await ask({ step: 'hear', page: wire(from), say, chat: (first ? [] : chat.talk.slice(0, -1)).slice(-6).map(m => ({ who: m.who, text: m.text })) }); if (!on()) return; job.heard = got;
     const picked = await pickNamed(got.named, job.said, x => { job.said = x; }, 'message'); if (!on()) return; if (!picked) return stopChat();
 
-    // What code can do by itself: the rules, taking cards out, moving them, another size, and putting in the ones they named
-    let p = { ...THEME.page(wire(from)), theme: got.theme, ...got.rules }, pockets = got.pockets.filter(i => !THEME.held(p, i)), smaller = 0; const pictured = picked.filter(briefOf);
+    // What code can do by itself: the rules, taking cards out, moving them, another size, and putting in the ones they named.
+    // The server can't know which cards a guest has, so that rule isn't one for them, and they're told.
+    const unseen = !S.user && got.rules.own === true, rules = unseen ? { ...got.rules, own: false } : got.rules;
+    let p = { ...THEME.page(wire(from)), theme: got.theme, ...rules }, pockets = got.pockets.filter(i => !THEME.held(p, i)), smaller = 0; const pictured = picked.filter(briefOf);
     p.slots = p.slots.map((id, i) => got.clear.includes(i) && !THEME.held(p, i) ? null : id); for (const [a, b] of got.moves) p = THEME.swap(p, a, b);
     if (got.size) {
       const r = THEME.resize(p, got.size); if (!r) halt('trouble', { trouble: { kind: 'room', cards: p.slots.filter((_, i) => THEME.held(p, i)).length, pockets: got.size.cols * got.size.rows } });
@@ -1000,14 +1025,14 @@ async function tell(say, again) {
     const page = unwire(from, p), now = p.slots, gone = ids.filter(id => id && !now.includes(id)), changed = gone.length || now.some((id, i) => id !== ids[i]) || p.cols !== from.cols, empty = now.filter(id => !id).length;
     Object.assign(page, { ask: words, seen: ONLY([...from.seen, ...gone]).slice(-300), spares: ONLY([...(out && out.spares || []), ...from.spares]).filter(id => briefOf(id) && !now.includes(id)).slice(0, 40), name: (first || out && out.open.length === now.length) && out.name || from.name || say.slice(0, 60) });
     const stuck = got.stuck.map(i => from.slots[i]).filter(Boolean), stay = stuck.map(s => briefOf(s.id)).filter(Boolean).map(label), wanted = pockets.length || got.arrange;
-    const text = !first && wanted && !changed ? 'I couldn’t find other cards that fit, so the page stayed as it was.' : out && out.why || got.reply || (changed ? got.rules.budget != null ? `Everything on it fits within ${usd(got.rules.budget)} now.` : 'Done.' : got.rules.budget != null ? `Everything on it already fits within ${usd(got.rules.budget)}.` : got.rules.own ? 'You already have every card on it.' : 'Okay.');
-    const more = [stay.length && `${listed(stay)} stayed, because ${stay.length === 1 ? stuck[0].lock ? 'it’s locked' : 'you asked for it' : 'they’re locked or you asked for them'}.`, changed && !got.arrange && same > 0 && `${plural(same, 'card')} stayed, because I couldn’t find another one that fits.`, smaller > 0 && `${plural(smaller, 'card')} had to go, because the page is smaller.`, out && out.few && empty > 0 && emptyWhy(page, empty)].filter(Boolean);
+    const text = unseen && !changed ? 'I can’t see which cards you have without an account, so the page stayed as it was.' : !first && wanted && !changed ? 'I couldn’t find other cards that fit, so the page stayed as it was.' : out && out.why || got.reply || (changed ? rules.budget != null ? `Everything on it fits within ${usd(rules.budget)} now.` : 'Done.' : rules.budget != null ? `Everything on it already fits within ${usd(rules.budget)}.` : rules.own ? 'You already have every card on it.' : 'Okay.');
+    const more = [unseen && changed && 'I can’t see which cards you have without an account, so these can be any cards.', stay.length && `${listed(stay)} stayed, because ${stay.length === 1 ? stuck[0].lock ? 'it’s locked' : 'you asked for it' : 'they’re locked or you asked for them'}.`, changed && !got.arrange && same > 0 && `${plural(same, 'card')} stayed, because I couldn’t find another one that fits.`, smaller > 0 && `${plural(smaller, 'card')} had to go, because the page is smaller.`, out && out.few && empty > 0 && emptyWhy(page, empty)].filter(Boolean);
     if (first) chat.talk = [{ who: 'me', text: say }]; else if (changed || JSON.stringify(wire(page)) !== JSON.stringify(wire(from))) chat.past.push(JSON.stringify(from));
     chat.talk.push({ who: 'ai', text, ...more.length && { more } }); Object.assign(chat, { page, job: null, start: { ...START } }); keepChat();
-    if (route().name !== 'page') return toast('Your page is ready', ['See it', () => { location.hash = '#/page'; }, true]); render(); if (first) scrollTo(0, 0); else seeAnswer();
+    if (route().name === 'home' && !sheet.open) render(); if (route().name !== 'page') return toast('Your page is ready', ['See it', () => { location.hash = '#/page'; }, true]); render(); if (first) scrollTo(0, 0); else seeAnswer();
   } catch (e) {
     if (!on()) return; chat.job = null; chat.bad = { say, heard: job.heard, said: job.said, why: e.why, trouble: e.trouble, lost: e.lost }; keepChat();
-    if (route().name !== 'page') return toast(chatNot(chat.bad)); render(); const el = $('[data-bad]'); if (el) el.scrollIntoView({ block: 'nearest' });
+    if (route().name === 'home' && !sheet.open) render(); if (route().name !== 'page') return toast(chatNot(chat.bad)); render(); const el = $('[data-bad]'); if (el) el.scrollIntoView({ block: 'nearest' });
   }
 }
 // On a phone the chat is under the page, so the last thing said may have to come into view
@@ -1025,24 +1050,65 @@ function startOver() {
   const was = { page: chat.page, talk: chat.talk, past: chat.past }; Object.assign(chat, { page: null, talk: [], past: [], typed: '', bad: null, start: { ...START } }); keepChat(); render(); scrollTo(0, 0);
   toast('Started a new page', ['Undo', () => { if (chat.job) stopChat(); Object.assign(chat, was); keepChat(); render(); }]);
 }
-const badChat = () => chat.bad && h('div', { class: 'error', role: 'alert', 'data-bad': true }, h('p', {}, chatNot(chat.bad), chat.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => { ui.after = '#/page'; } }, 'Sign in')]));
-// "28 messages left today", or this month if that's sooner
-const leftOver = () => chat.left == null ? '' : `${plural(Math.max(0, Math.min(chat.left, chat.later ?? chat.left)), 'message')} left ${chat.later != null && chat.later < chat.left ? 'this month' : 'today'}`;
+// A guest's page isn't saved, so a new one would replace it.
+const another = () => S.user ? startOver() : chat.tries && !chat.tries.pages ? askAccount('Make another page', 'You’ve used your free pages for today. With a free account you can save this one and go on right away.')
+  : askAccount('Save this page first?', 'A new page takes the place of this one. With a free account you can keep it.', h('button', { type: 'button', class: 'btn quiet', onclick: () => { sheet.close(); startOver(); } }, 'Replace it'));
+const badChat = () => chat.bad && h('div', { class: 'error', role: 'alert', 'data-bad': true }, h('p', {}, chatNot(chat.bad), S.user && chat.bad.why === 'signin' && [' ', h('a', { href: '#/account', onclick: () => comeBack('#/page') }, 'Sign in')]));
+// "28 messages left today", or this month if that's sooner. For a guest: "3 changes left today"
+const leftOver = () => !S.user ? chat.tries ? `${chat.page ? plural(chat.tries.changes, 'change') : plural(chat.tries.pages, 'new page')} left today` : '' : chat.left == null ? '' : `${plural(Math.max(0, Math.min(chat.left, chat.later ?? chat.left)), 'message')} left ${chat.later != null && chat.later < chat.left ? 'this month' : 'today'}`;
 const toOpenAI = () => ['What you write is sent to OpenAI, the company behind the AI. ', h('a', { href: 'privacy.html' }, 'Privacy')];
 
-// #/page: the form for the first message, and then the page with the chat
-function chatPage() { openChat(); document.title = `Design a page, ${CONFIG.siteName}`; return chat.page ? designPage() : chat.job ? drawingPage() : startPage(); }
-function startPage() {
-  const set = patch => { chat.start = { ...chat.start, ...patch }; keepChat(); }, s = chat.start, preview = h('div', { class: 'preview solo', 'aria-hidden': 'true' }, h('i'));
-  const paint = () => { const cards = chat.start.must.map(briefOf).filter(Boolean); preview.firstElementChild.replaceWith(miniPage(chat.start, i => cards[i] && face(cards[i], 'low', true))); };
-  const say = h('textarea', { name: 'say', rows: 3, required: true, maxlength: THEME.MAX.theme, placeholder: 'A calm night page, with the moon and sleeping Pokémon', 'aria-describedby': 'say-tip', value: s.say, oninput: () => set({ say: say.value }) });
+// #/page: the form for the first message, and then the page with the chat. #/page/save is for someone who just signed in to save it.
+function chatPage(step) {
+  openChat(); if (step) { history.replaceState(null, '', '#/page'); ui.save = step === 'save' && !!S.user; }
+  document.title = `Design a page, ${CONFIG.siteName}`; return chat.page ? designPage() : chat.job ? drawingPage() : startPage();
+}
+// Pages the AI really made from these words, so people can see what to expect. A tap fills in the words and the size.
+const EXAMPLES = [
+  { name: 'Calm night', say: 'A calm night page, with the moon and sleeping Pokémon', cols: 3, rows: 3, cards: 'sv10.5w-101 sv10.5w-142 me01-143 sv10-183 sv10.5b-116 sv10.5b-117 me04-092 sv03-202 sv08.5-161'.split(' ') },
+  { name: 'Sea to sunset', say: 'From deep blue sea at the top to a warm orange sunset at the bottom', cols: 3, rows: 3, cards: 'sv04.5-225 sv09-162 sv04-192 sv10-195 me05-088 sv10.5w-107 sv04-203 sv10.5b-099 sv02-222'.split(' ') },
+  { name: 'Eevee’s family', say: 'Eevee and all its evolutions in soft pastel colors', cols: 4, rows: 3, cards: 'sv08.5-144 sv08.5-155 swsh7-75 sv08.5-150 swshp-SWSH065 sv08.5-156 sv08.5-149 sv08.5-153 sv08.5-146 swsh7-41 sv08.5-161 swsh7-65'.split(' ') },
+  { name: 'Autumn under $40', say: 'Cozy autumn day: brown and orange leaves, food and friends, under $40', cols: 2, rows: 2, cards: 'me03-093 sv04.5-235 sv03-227 sv10-205'.split(' ') },
+];
+// home: the same form, but as the first page of the site (see homePage)
+function startPage(home) {
+  const set = patch => { chat.start = { ...chat.start, ...patch }; keepChat(); }, s = chat.start; let shown = EXAMPLES.find(x => x.say === s.say) || EXAMPLES[0];
+  // The example, until they add cards or take another size: then it's their own page, with what's on it so far
+  const preview = h('div', { class: 'preview solo', 'aria-hidden': 'true' }, h('i')), caption = h('p', { class: 'soft small', role: 'status' }), picture = h('div', { class: 'example' }, preview, caption);
+  const paint = () => {
+    const { must, ...size } = chat.start, own = must.length > 0 || sizeText(size) !== sizeText(shown), cards = own ? must.map(briefOf).filter(Boolean) : shown.cards.map(briefOf);
+    preview.firstElementChild.replaceWith(miniPage(size, i => cards[i] && face(cards[i], 'low', true))); const text = own ? '' : `Example: the AI made this page from “${shown.say}”`; if (caption.textContent !== text) caption.textContent = text;
+  };
+  const say = h('textarea', { name: 'say', rows: 3, required: true, maxlength: THEME.MAX.theme, placeholder: EXAMPLES[0].say, 'aria-labelledby': home && 'ask', 'aria-describedby': 'say-tip', value: s.say, oninput: () => set({ say: say.value }) });
+  const sizes = sizeField(s, z => { set({ cols: z.cols, rows: z.rows }); paint(); }), fill = was => { set(was); say.value = was.say; sizes.querySelector(`[value="${sizeText(was)}"]`).checked = true; paint(); };
+  const ideas = h('div', { class: 'ideas', role: 'group', 'aria-label': 'Examples' }, h('span', { class: 'soft small' }, 'Or start with'), EXAMPLES.map(x => h('button', { type: 'button', class: 'rule', onclick: () => {
+    const was = { say: say.value, cols: chat.start.cols, rows: chat.start.rows }; shown = x; fill({ say: x.say, cols: x.cols, rows: x.rows });
+    if (was.say.trim() && !EXAMPLES.some(x => x.say === was.say)) toast('Your words made room for the example', ['Undo', () => fill(was)]);
+  } }, x.name)));
   const must = mustField(() => chat.start.must.map(id => [id, () => set({ must: chat.start.must.filter(x => x !== id) })]), id => set({ must: ONLY([...chat.start.must, id]) }), paint);
-  const go = S.user ? h('button', { class: 'btn' }, chat.bad ? 'Try again' : 'Design my page') : h('a', { class: 'btn', href: '#/account', onclick: () => { ui.after = '#/page'; } }, 'Sign in to design it');
-  main.replaceChildren(...[back('#/new', 'New binder'), h('h1', {}, 'Design a page'), h('p', { class: 'soft' }, 'Say what you want, and an AI picks the cards and arranges them. Then keep chatting to change it.'),
-    h('form', { class: 'make wish', onsubmit: e => { e.preventDefault(); if (!say.value.trim()) { say.value = ''; return say.reportValidity(); } if (S.user) tell(say.value, chat.bad && chat.bad.say === say.value.replace(/\s+/g, ' ').trim() ? chat.bad : null); } }, preview, h('div', { class: 'fields' },
-      h('div', { class: 'field' }, h('label', {}, 'What should the page look like?', say), h('p', { class: 'soft small', id: 'say-tip' }, 'You can also say “keep it under $30” or “only use cards I have”.')),
-      sizeField(s, z => { set({ cols: z.cols, rows: z.rows }); paint(); }), must.el, badChat(), h('p', { class: 'soft small' }, toOpenAI(), leftOver() && ` ${leftOver()}.`), h('div', { class: 'actions stick' }, go)))].filter(Boolean));
-  must.draw(); paint(); CARDS.load('en').catch(() => {});
+  const go = needsAccount() ? toAccount('btn') : h('button', { class: 'btn' }, chat.bad ? 'Try again' : 'Design my page');
+  main.replaceChildren(...[!home && toStart(), h('h1', { id: 'ask' }, home ? 'What page do you want to make?' : 'Design a page'),
+    h('p', { class: 'soft lead' }, 'Describe it, and an AI picks the cards and arranges them. Then keep chatting to change it.', home && !S.user && [' Already have binders here? ', h('a', { href: '#/account', onclick: () => { mode = 'signin'; } }, 'Sign in')]),
+    h('form', { class: 'make wish', onsubmit: e => {
+      e.preventDefault(); if (!say.value.trim()) { say.value = ''; return say.reportValidity(); } if (needsAccount()) return;
+      const again = chat.bad && chat.bad.say === say.value.replace(/\s+/g, ' ').trim() ? chat.bad : null; if (home) location.hash = '#/page'; tell(say.value, again);
+    } }, picture, h('div', { class: 'fields' },
+      h('div', { class: 'field' }, home ? say : h('label', {}, 'What should the page look like?', say), h('p', { class: 'soft small', id: 'say-tip' }, `You can also say “keep it under $30”${S.user ? ' or “only use cards I have”' : ' or “no Pikachu”'}.`), ideas),
+      sizes, must.el, badChat(), h('p', { class: 'soft small' }, leftOver() ? `${leftOver()}. ` : !S.user && !needsAccount() && 'You can try it without an account. ', toOpenAI()), h('div', { class: 'actions stick' }, go)))].filter(Boolean));
+  must.draw(); paint(); CARDS.load('en').then(() => { if (preview.isConnected) paint(); }, () => {});
+}
+// A page in small. The card list may still be on its way.
+function smallPage(d) {
+  const el = h('div', { class: 'preview solo', 'aria-hidden': 'true' }, h('i')), paint = () => el.firstElementChild.replaceWith(miniPage(d, i => { const c = d.slots[i] && briefOf(d.slots[i].id); return c && face(c, 'low', true); }));
+  paint(); if (!CARDS.ready('en')) CARDS.load('en').then(paint, () => {}); return el;
+}
+// What someone without binders sees first: the form for a page, or the page they're making, and under it the other ways to start
+function homePage() {
+  const d = chat.page, emptied = mem.get('emptied');
+  if (!d && !chat.job) startPage(true);
+  else main.replaceChildren(h('div', { class: 'still' }, h('div', {}, h('h1', {}, d ? 'Your page isn’t saved yet' : 'Your page is being made'), h('p', { class: 'soft lead' }, d ? `“${d.name}” is still here, in this browser.` : `“${chat.job.say}”`),
+    h('div', { class: 'actions' }, h('a', { class: 'btn', href: '#/page' }, d ? 'Go on with it' : 'See it'), d && !chat.job && h('button', { class: 'btn quiet', onclick: another }, 'New page'))), d && smallPage(d)));
+  main.append(h('section', { class: 'otherwise' }, h('h2', {}, emptied ? 'Your shelf is empty' : 'Or start a binder yourself'), h('p', { class: 'soft' }, emptied ? 'Make a page, or a new binder to start again.' : 'For cards you have, or a set you want to complete.'), binderKinds()));
 }
 function drawingPage() {
   const { cols, rows } = chat.start, color = COVERS[(S.binders.length + 3) % 7][0];
@@ -1069,12 +1135,13 @@ function designPage() {
   const said = chat.talk.map((m, i) => h('li', { class: (m.who === 'me' ? 'asked' : 'answer') + (m.quiet ? ' quiet' : '') + (i < chat.talk.length - 1 ? ' old' : '') }, h('span', { class: 'unseen' }, m.who === 'me' ? 'You: ' : 'AI: '), h('p', {}, m.text), (m.more || []).map(x => h('p', { class: 'soft small' }, x))));
   const log = h('ol', { class: 'said' + (chat.all ? ' all' : '') }, said, job && h('li', { class: 'answer' }, h('p', { class: 'soft', role: 'status', 'data-says': true }, job.says)));
   const older = chat.talk.length > 1 && !chat.all && h('button', { type: 'button', class: 'link older', onclick: () => { chat.all = true; render(); } }, 'Show the whole chat');
-  main.replaceChildren(h('div', { class: 'binder-head' }, back('#/new', 'New binder'),
-      h('div', { class: 'head-actions' }, h('button', { class: 'btn quiet', disabled: !!job, onclick: startOver }, 'New page'), h('button', { class: 'btn', disabled: !!job || !cards.length, onclick: () => saveDraft(cards, PAGE) }, 'Save')),
+  main.replaceChildren(h('div', { class: 'binder-head' }, toStart(),
+      h('div', { class: 'head-actions' }, h('button', { class: 'btn quiet', disabled: !!job, onclick: another }, 'New page'), h('button', { class: 'btn', disabled: !!job || !cards.length, onclick: () => S.user ? saveDraft(cards, PAGE) : askAccount('Save this page', 'With a free account it goes into a binder that you can open on any device. The page stays here while you sign up.') }, 'Save')),
       h('div', { class: 'title' }, h('h1', {}, d.name))),
     h('div', { class: 'desk' },
       h('div', { class: 'board' }, moving && movingNote(moving, true), el),
-      h('section', { class: 'talk', 'aria-label': 'Chat' }, h('div', { class: 'log', role: 'log', 'aria-live': 'polite' }, log, badChat(), chat.bad && h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn quiet', onclick: () => tell(chat.bad.say, chat.bad) }, 'Try again')), older), form),
+      h('section', { class: 'talk', 'aria-label': 'Chat' }, h('div', { class: 'log', role: 'log', 'aria-live': 'polite' }, log, badChat(), chat.bad && h('div', { class: 'actions' }, needsAccount() ? toAccount('btn') : h('button', { type: 'button', class: 'btn quiet', onclick: () => tell(chat.bad.say, chat.bad) }, 'Try again')),
+        !S.user && !job && !chat.bad && h('p', { class: 'soft small trying' }, leftOver() && `${leftOver()}. `, 'With a free account you can save this page and make more. ', toAccount('', '#/page/save')), older), form),
       h('div', { class: 'under' },
         h('div', { class: 'toolbar mid' }, h('button', { class: 'btn quiet', disabled: !!job || !chat.past.length, onclick: undoPage }, 'Undo'), h('label', {}, 'Page size', h('select', { name: 'layout', disabled: !!job, onchange: e => {
           const to = THEME.SIZES[e.target.selectedIndex], p = THEME.resize(wire(d), to); if (!p) { render(); return toast('There’s no room for the cards that have to stay'); }
@@ -1082,9 +1149,10 @@ function designPage() {
         } }, THEME.SIZES.map(z => h('option', { selected: sizeText(z) === sizeText(d) }, sizeText(z)))))),
         held.length > 0 && h('div', { class: 'rules' }, held),
         h('p', { class: 'hint soft small' }, `${coarse.matches ? 'Tap a card to swap, lock or remove it. Press and hold one to drag it.' : 'Click a card to swap, lock or remove it. Drag one to move it.'}${cards.length < d.slots.length ? ' Ask to have the empty pockets filled, or fill them yourself.' : ''}`),
-        list, sums, h('p', { class: 'hint soft small' }, toOpenAI(), leftOver() && ` ${leftOver()}.`))));
+        list, sums, h('p', { class: 'hint soft small' }, toOpenAI(), S.user && leftOver() && ` ${leftOver()}.`))));
   paintPages = () => { list.paint(); sums.replaceChildren(...draftValue(cards, d)); }; PRICES.want(cards); paintPages(); fit();
   const pane = $('.log'); pane.scrollTop = pane.scrollHeight; if (typing) { box.focus({ preventScroll: true }); box.setSelectionRange(...typing.map(n => Math.min(n, box.value.length))); }
+  if (ui.save) { ui.save = false; if (cards.length) saveDraft(cards, PAGE); }
 }
 
 /* ---------- card windows ---------- */
@@ -1406,6 +1474,7 @@ const agree = () => {
 };
 function signInPage() {
   const T = { signup: ['Create your account', 'Create account', 'Creating your account…'], forgot: ['Reset your password', 'Email me a link', 'Sending…'] }[mode] || ['Sign in', 'Sign in', 'Signing in…'];
+  openChat(); const page = chat.page;          // what they made as a guest
   const top = h('p', { class: said && said.good ? 'good' : 'error', role: 'alert' }, said && said.text), err = h('p', { class: 'error', role: 'alert' }), btn = h('button', { class: 'btn' }, T[1]); said = null;
   const email = h('input', { name: 'email', type: 'email', autocomplete: 'email', required: true, value: typed });
   const swap = (m, t) => h('button', { type: 'button', class: 'link', onclick: () => { typed = email.value; mode = m; accountPage(); main.focus({ preventScroll: true }); } }, t);
@@ -1418,7 +1487,7 @@ function signInPage() {
       if (r.error) throw r.error;
       typed = ''; if (mode !== 'forgot' && r.data.session) return;          // signed in: start() opens their binders
       const sure = mode === 'forgot' ? 'Look in your spam folder, and check that the address is right.' : 'Look in your spam folder. You may also have an account already, so try signing in.';
-      main.replaceChildren(h('h1', {}, 'Check your email'), h('p', { class: 'lead' }, `If ${to} can be used here, a link is on its way. Open it on this device to continue.`), h('p', { class: 'soft lead' }, `Nothing after a few minutes? ${sure}`), swap('signin', 'Back to sign in')); main.focus({ preventScroll: true });
+      main.replaceChildren(h('h1', {}, 'Check your email'), h('p', { class: 'lead' }, `If ${to} can be used here, a link is on its way. Open it on this device to continue.`), page && h('p', { class: 'lead' }, 'Your page stays in this browser. If the link opens in another one, come back here and sign in.'), h('p', { class: 'soft lead' }, `Nothing after a few minutes? ${sure}`), swap('signin', 'Back to sign in')); main.focus({ preventScroll: true });
     } catch (x) { err.textContent = plain(x) + (x.code === 'invalid_credentials' && (waysOn() || []).length ? ` If you came with ${listed(waysOn().map(w => w.name), 'or')} before, use that button.` : ''); stop(); }
   } },
     mode === 'signup' && h('label', {}, 'Display name', h('input', { name: 'name', autocomplete: 'nickname', maxlength: 40, required: true }), h('span', { class: 'soft small' }, 'People see this name on binders you share')),
@@ -1439,9 +1508,9 @@ function signInPage() {
   else { const was = on; paint(); askWays().then(() => { if (on !== was) paint(); }, () => { if (on == null) quick.hidden = true; }); }
   const mine = S.binders.slice(0, 3);
   main.replaceChildren(h('div', { class: 'join' },
-    h('div', {}, h('h1', {}, T[0]), h('p', { class: 'soft lead' + (mode === 'forgot' || mine.length ? '' : ' short') }, mode === 'forgot' ? 'Type your email and we’ll send a link to choose a new one.' : 'An account keeps your binders, opens them on any device, and lets you share them with a link.'),
+    h('div', {}, h('h1', {}, T[0]), h('p', { class: 'soft lead' + (mode === 'forgot' || page || mine.length ? '' : ' short') }, mode === 'forgot' ? 'Type your email and we’ll send a link to choose a new one.' : page ? 'Your page comes along. Then you can save it in a binder, and open that on any device.' : 'An account keeps your binders, opens them on any device, and lets you share them with a link.'),
       top, quick, form, h('div', { class: 'actions swaps' }, mode !== 'signin' && swap('signin', 'I already have an account'), mode !== 'signup' && swap('signup', 'Create an account'), mode === 'signin' && swap('forgot', 'Forgot password'))),
-    mine.length ? h('div', { class: 'preview', 'aria-hidden': 'true' }, mine.map(b => cover(b)))
+    page ? smallPage(page) : mine.length ? h('div', { class: 'preview', 'aria-hidden': 'true' }, mine.map(b => cover(b)))
       : h('ul', { class: 'preview' }, REASONS.map(([color, sign, title, text]) => h('li', {}, h('span', { class: 'cover ' + material(color), style: { '--cover': color } }, h('span', { class: 'window' }, icon(sign)), h('span', { class: 'strip' }, h('b', {}, title), h('span', { class: 'stats' }, text))))))));
 }
 
@@ -1569,7 +1638,7 @@ function lookBox() {
 addEventListener('storage', () => { if ($('.looks')) $('.looks').replaceWith(lookBox()); });          // changed in another tab
 
 // What this browser remembers about someone who deleted their account goes too: which binders and pages they had open, and their searches.
-function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = chat.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}', chat: '{}' })) mem.set(k, v); }
+function forget() { for (const id in lastPages) delete lastPages[id]; ui.binder = ui.query = ''; found = null; ai.of = chat.of = 0; for (const [k, v] of Object.entries({ binder: '', pages: '{}', recent: '[]', emptied: '', ai: '{}', chat: '{}', 'chat-guest': '{}', after: '{}' })) mem.set(k, v); }
 const deleteBox = () => section('leaving', 'Delete account', h('p', { class: 'soft' }, 'This deletes your account, every binder and every card in it.'), h('button', { class: 'btn bad', onclick: () => confirmBox('Delete your account?', 'This deletes your account, every binder and every card in it. It can’t be undone.', 'Delete my account', async () => {
   try { await S.deleteAccount(); forget(); location.hash = '#/'; toast('Account deleted'); } catch (e) { toast('Not deleted. ' + plain(e)); }
 }, false, 'Deleting…') }, 'Delete account'));
@@ -1626,7 +1695,7 @@ function render() {
   if (r.name === 'account') return accountPage();
   if (r.name === 'b') return sharedPage(r.a);
   if (r.name === 'new' && r.a === 'ai' && sb) return aiPage(r.b);
-  if (r.name === 'page' && sb) return chatPage();
+  if (r.name === 'page' && sb) return chatPage(r.a);
   if (r.name === 'new') { const lang = r.a === 'ja' && JAPANESE ? 'ja' : 'en'; return r.b && API.setOf(lang, r.b) ? makePage(null, lang, r.b) : r.a === 'custom' || ui.waiting ? makePage() : kindPage(); }
   if (one) return r.name === 'edit' ? makePage(one) : binderPage(one);
   if (r.a) history.replaceState(null, '', '#/');       // that binder is gone
@@ -1679,7 +1748,7 @@ async function landed(user) {
   const { via, why, reset, code, error } = S.back, way = WAYS.find(w => w.id === via), go = hash => history.replaceState(null, '', home() + hash); if (!code && !error) return;
   if (!error && user && !(await sb.auth.initialize()).error) {
     if (reset) mode = 'newpass';
-    go(reset || why === 'connect' ? '#/account' : ''); return way && why === 'connect' && `${way.name} is connected`;
+    go(reset || why === 'connect' ? '#/account' : cameFor()); return way && why === 'connect' && `${way.name} is connected`;
   }
   const canceled = error === 'access_denied', name = way && way.name;
   go(user && !way && !reset ? '' : '#/account'); if (user && !way) return;
@@ -1694,7 +1763,7 @@ async function start(user, came) {
   try { await S.load(); }
   catch (e) { main.replaceChildren(h('h1', {}, 'Couldn’t open your collection'), h('p', { style: { margin: '10px 0' } }, plain(e)), h('button', { class: 'btn', onclick: () => start(user, came) }, 'Try again')); return; } finally { clearTimeout(slow); }
   dress(); await listsFor(S.cards); if ((S.user || {}).id !== (user || {}).id) return;          // someone else signed in meanwhile
-  ui.ready = true; if (came && route().name === 'account') { location.hash = ui.after || '#/'; ui.after = ''; } else render();         // came: they just signed in on the account page
+  ui.ready = true; if (came && route().name === 'account') location.hash = cameFor(); else render();         // came: they just signed in on the account page
   refreshPrices();
   // Searching and looking through sets need the card list, so get it while nothing else is going on.
   (window.requestIdleCallback || setTimeout)(() => { CARDS.load(ui.lang).catch(() => {}); if (sb && !user && on == null) askWays().catch(() => {}); });

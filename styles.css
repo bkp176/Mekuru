@@ -21,7 +21,8 @@ html{-webkit-text-size-adjust:100%;background:var(--bg)}
 /* moving along with the keyboard: what you're on stays clear of the bars at the bottom */
 main{--bars:12px}
 main:has(.pickbar,.stick,.say){--bars:100px}
-main :is(a,button,input,select,.picks){scroll-margin-bottom:var(--bars)}
+main :is(a,button,input,select,.picks,[data-bad]){scroll-margin-bottom:var(--bars)}
+.log [data-bad]{scroll-margin-bottom:calc(var(--bars) + 64px)}          /* the button under it too */
 :is(.pickbar,.stick) :is(a,button){--bars:0px}
 body{margin:0;color:var(--text);overflow-x:clip;min-height:100dvh;display:flex;flex-direction:column}
 /* the background: a glow at the top, and the pattern if someone picked one. It stands still, behind everything. */
@@ -41,7 +42,7 @@ main:focus{outline:none}
 .small{font-size:.875rem}
 
 .btn{border:0;border-radius:7px;min-height:46px;padding:9px 20px;font-weight:900;background:var(--btn);color:var(--on-btn)}
-a.btn{display:inline-flex;align-items:center;text-decoration:none}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .btn:active{transform:translateY(1px)}
 .btn.quiet{background:none;box-shadow:inset 0 0 0 1.5px var(--edge);color:var(--text);font-weight:700}
 .btn.bad{background:none;color:var(--bad);padding-inline:8px;font-weight:700}
@@ -94,6 +95,7 @@ footer a{display:flex;align-items:center;min-height:44px;padding:0 11px;font-wei
 /* ---------- shelf ---------- */
 .shelf{--light:linear-gradient(#0e0a07,#241a13 30px,#33251a 62%,#2a1e15);isolation:isolate;list-style:none;margin:20px calc(50% - 50vw) 0;padding:12px max(24px,calc(50vw - 596px)) 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));column-gap:46px;overflow:clip;
   background:linear-gradient(#8a6246,#6c4a32 2px,#4a3120 10px,#2c1c12 12px,transparent 12px)}
+.shelf-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px}
 .shelf li{position:relative;display:grid;align-items:end;padding-top:36px;margin-bottom:24px}
 /* Every binder draws the whole width of its shelf, so a shelf that isn't full still reaches both ends. */
 .shelf li::before,.shelf li::after{content:"";position:absolute;left:-100vw;right:-100vw}
@@ -348,6 +350,19 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 .waiting{display:grid;gap:8px;justify-items:center;text-align:center;margin-top:24px}
 .waiting [role=status]{font-weight:900;font-size:1.15rem}
 [inert].reader{opacity:.55}
+/* what to make, with a page the AI made as an example next to it. On a phone that one goes under the words. */
+.example{position:sticky;top:20px;display:grid;gap:14px}
+.example .preview{position:relative;top:0}
+:is(.example,.still) .preview.solo{grid-template-columns:minmax(0,290px)}
+.example p{min-height:3em;text-align:center;text-wrap:balance}
+.wish .field{gap:10px}
+.ideas{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ideas .rule{padding:6px 16px}
+.otherwise{margin-top:52px}
+.otherwise .shelf{margin-top:14px}
+/* a page that isn't saved yet, on the first page of the site */
+.still{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px 48px;align-items:center}
+.still .actions{margin-top:22px}
 /* designing a page: the page, and the chat next to it. On a phone the chat goes under the page, and the box to type in stays in reach. */
 .solo.reader{grid-template-columns:auto}
 .solo[inert].reader{opacity:1}
@@ -365,7 +380,7 @@ legend{font-weight:700;padding:0;margin-bottom:8px}
 .said .asked{justify-self:end;max-width:86%;padding:9px 15px;border-radius:15px 15px 4px 15px;background:var(--high)}
 .said .quiet{color:var(--soft)}
 .said .answer{max-width:96%}
-.log .error,.log .actions{margin-top:12px}
+.log :is(.error,.actions,.trying){margin-top:12px}
 .older{display:none}
 .say{display:flex;gap:8px;align-items:end;padding:12px}
 .say textarea{flex:1;min-width:0;min-height:48px;resize:none;background:var(--bg)}
@@ -506,6 +521,7 @@ input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none;margin:0}
 .join .preview .window svg{width:46%;fill:none;stroke:var(--paper);stroke-width:1.600;stroke-linecap:round;stroke-linejoin:round}
 .join .preview li .stats{display:block;font-weight:500;line-height:1.25}
 .join .one{grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:clamp(30px,4vw,56px);align-items:center}
+.join .preview.solo{grid-template-columns:minmax(0,250px);padding-top:48px}
 .one p{display:grid;gap:4px;padding-bottom:40px;color:#c3b29d}
 .one p span{font-size:1.350rem;line-height:1.300;color:#f5ebdc;overflow-wrap:anywhere}
 /* Google and others come before the email form. Each button looks the way its own company wants it to.
@@ -760,10 +776,19 @@ dialog #toast{left:50%;transform:translateX(-50%)}
   .pickbar .verb,.pickbar .chip{display:none}
   .pickbar .target{padding-inline:12px 8px;font-size:.95rem}
   .pickbar .verb+b{display:-webkit-box}
-  .stick{bottom:calc(58px + env(safe-area-inset-bottom));padding-bottom:12px}
+  .stick{bottom:calc(58px + env(safe-area-inset-bottom));margin-inline:-16px;padding:26px 16px 12px}
   .stick .btn{flex:1}
   .say{bottom:calc(58px + env(safe-area-inset-bottom));padding-bottom:12px}
-  .wish .preview{display:none}
+  .wish>.preview{display:none}
+  .wish:has(.example)>.fields{display:contents}
+  .wish:has(.example) .field{order:-3}
+  .wish:has(.example) fieldset:has(.sizes){order:-2}
+  .wish:has(.example) .size{min-height:48px;padding:0;align-content:center}
+  .wish:has(.example) .size :is(.mini,.small){display:none}
+  .example{position:static;order:-1;gap:8px}
+  .example p{order:-1;min-height:0}
+  :is(.example,.still) .preview.solo{grid-template-columns:minmax(0,190px)}
+  .still{grid-template-columns:minmax(0,1fr)}
   .wish .sizes{gap:8px}
   .making .book{grid-column:1/-1}
   .stick .sum{width:100%;text-align:center;margin-bottom:-2px}
